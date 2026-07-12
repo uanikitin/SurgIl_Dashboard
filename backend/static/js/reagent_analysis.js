@@ -128,15 +128,36 @@
         document.getElementById('ra-choke').textContent =
             data.choke_mm != null ? data.choke_mm.toFixed(1) : 'н/д';
 
-        // Best reagent
-        if (data.best_reagent) {
-            const b = data.best_reagent;
-            document.getElementById('ra-best-name').textContent = b.reagent;
+        // ТОП-2 реагента: 1-е и 2-е место по Score (best_reagents / fallback scores[1]).
+        const _top = (Array.isArray(data.best_reagents) && data.best_reagents.length)
+            ? data.best_reagents.slice()
+            : (data.best_reagent ? [data.best_reagent] : []);
+        if (_top.length < 2 && data.scores && data.scores.length > 1 && _top[0]) {
+            const _s2 = data.scores.find(s => s.reagent !== _top[0].reagent);
+            if (_s2) _top[1] = _s2;
+        }
+        if (_top[0]) {
+            const b = _top[0];
+            document.getElementById('ra-best-name').textContent = '1. ' + b.reagent;
             const parts = [];
             if (b.median_q_per_unit != null) parts.push(b.median_q_per_unit.toFixed(2) + ' тыс. м\u00B3/шт');
             if (b.median_effect_hours != null) parts.push('эффект ' + b.median_effect_hours.toFixed(1) + ' ч');
             parts.push('Score ' + b.score.toFixed(2));
             document.getElementById('ra-best-detail').textContent = parts.join(' | ');
+        }
+        const secName = document.getElementById('ra-second-name');
+        const secDet = document.getElementById('ra-second-detail');
+        if (_top[1]) {
+            const b2 = _top[1];
+            const parts2 = [];
+            if (b2.median_q_per_unit != null) parts2.push(b2.median_q_per_unit.toFixed(2) + ' тыс. м³/шт');
+            if (b2.median_effect_hours != null) parts2.push('эффект ' + b2.median_effect_hours.toFixed(1) + ' ч');
+            parts2.push('Score ' + b2.score.toFixed(2));
+            secName.textContent = '2. ' + b2.reagent;
+            secDet.textContent = parts2.join(' | ');
+            secName.style.display = ''; secDet.style.display = '';
+        } else {
+            secName.style.display = 'none'; secDet.style.display = 'none';
         }
 
         // Well id раньше — нужен клику по столбику для открытия модалки
@@ -159,13 +180,19 @@
 
         scores.forEach(s => {
             const tr = document.createElement('tr');
+            // dp_area = ΔP × duration (главная метрика эффективности)
+            const dpArea = s.median_dp_area != null ? s.median_dp_area.toFixed(2) : '—';
+            // above_bl = % времени ΔP ≥ baseline (2ч до вброса)
+            const aboveBl = s.median_above_baseline != null ? Math.round(s.median_above_baseline) + '%' : '—';
             tr.innerHTML = `
                 <td><strong>${esc(s.reagent)}</strong></td>
                 <td>${s.irv_count}</td>
                 <td>${s.valid_irv_count}</td>
                 <td>${v(s.median_q_per_unit, 3)}</td>
-                <td>${v(s.median_dp_gain, 2)} кгс/см\u00B2</td>
-                <td>${v(s.median_effect_hours, 1)} ч</td>
+                <td>${v(s.median_dp_gain, 2)}</td>
+                <td>${v(s.median_effect_hours, 1)}</td>
+                <td title="ΔP × Длительность (атм·ч)"><strong>${dpArea}</strong></td>
+                <td title="% времени ΔP ≥ baseline (2ч до вброса)"><strong>${aboveBl}</strong></td>
                 <td><strong>${s.score.toFixed(2)}</strong></td>
                 <td><span class="score-badge score-${s.level}">${s.level_name}</span></td>
                 <td>${renderFlags(s.flags)}</td>
@@ -555,6 +582,7 @@
         const fmtV = (v) => (v === null || v === undefined) ? '—' : Number(v).toFixed(3);
         const n = ext.normalized || {};
 
+        const fmtPct = (p) => (p === null || p === undefined) ? '—' : Number(p).toFixed(1) + ' %';
         const rows = [
           {label: 'Время реагирования (T_resp)', val: fmtH(ext.response_time_h), n: n.resp,
            hint: 'От вброса до начала роста ΔP. Меньше — быстрее реагент включается.'},
@@ -568,6 +596,10 @@
            hint: 'Средний |slope| decay-сегментов. Меньше — медленнее спад, лучше.'},
           {label: 'Длительность спада', val: fmtH(ext.decay_total_h), n: n.decay_t,
            hint: 'Суммарное время decay. Дольше — постепенный возврат, лучше.'},
+          {label: '% выше local baseline', val: fmtPct(ext.above_baseline_pct), n: n.above_bl,
+           hint: 'Доля времени, когда ΔP ≥ baseline (2ч до вброса). Показывает реакцию на вброс.'},
+          {label: '% выше global baseline', val: fmtPct(ext.above_global_pct), n: n.above_gl,
+           hint: 'Доля времени, когда ΔP ≥ медианы за весь период. Показывает поддержание высокого ΔP.'},
           {label: 'Полное время эффекта', val: fmtH(ext.effect_total_h), n: null, hint: ''},
         ];
         let html =

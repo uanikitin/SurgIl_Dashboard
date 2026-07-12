@@ -31,6 +31,65 @@
     'данной скважины.';
   window.STABILITY_RECOMMENDATION_DEFAULT = STABILITY_RECOMMENDATION_DEFAULT;
 
+  // ===== REAGENT COLORS (из БД, загружаются 1 раз) =====
+  // Глобальный кэш цветов реагентов {name: '#rrggbb'}
+  window.REAGENT_COLORS = window.REAGENT_COLORS || {};
+  window.REAGENT_COLORS_LOADED = window.REAGENT_COLORS_LOADED || false;
+
+  // Дефолтная палитра (fallback для реагентов без цвета в БД)
+  const DEFAULT_PALETTE = ['#3b82f6', '#ef4444', '#16a34a', '#f59e0b', '#8b5cf6',
+                           '#ec4899', '#0ea5e9', '#22c55e', '#d946ef', '#14b8a6'];
+
+  /**
+   * Загружает цвета реагентов из БД (1 раз за сессию).
+   * Вызывается автоматически при первом использовании.
+   */
+  async function loadReagentColors() {
+    if (window.REAGENT_COLORS_LOADED) return;
+    try {
+      const resp = await fetch('/api/reagents/catalog/colors');
+      if (resp.ok) {
+        const data = await resp.json();
+        Object.assign(window.REAGENT_COLORS, data);
+      }
+    } catch (e) {
+      console.warn('Не удалось загрузить цвета реагентов:', e);
+    }
+    window.REAGENT_COLORS_LOADED = true;
+  }
+
+  /**
+   * Возвращает цвет для реагента (из БД или fallback из палитры).
+   * @param {string} name - название реагента
+   * @param {Object} fallbackMap - локальный fallback-словарь {name: color}
+   */
+  function getReagentColor(name, fallbackMap) {
+    return window.REAGENT_COLORS[name] || (fallbackMap && fallbackMap[name]) || '#9ca3af';
+  }
+
+  /**
+   * Строит локальный fallback-словарь для реагентов без цвета в БД.
+   * Сортирует по алфавиту и назначает из DEFAULT_PALETTE.
+   */
+  function buildFallbackColors(reagentNames) {
+    const fallback = {};
+    const sorted = [...reagentNames].sort();
+    sorted.forEach((name, i) => {
+      if (!window.REAGENT_COLORS[name]) {
+        fallback[name] = DEFAULT_PALETTE[i % DEFAULT_PALETTE.length];
+      }
+    });
+    return fallback;
+  }
+
+  // Экспорт для использования в других модулях
+  window.loadReagentColors = loadReagentColors;
+  window.getReagentColor = getReagentColor;
+  window.buildFallbackColors = buildFallbackColors;
+
+  // Автозагрузка при инициализации
+  loadReagentColors();
+
   // ===== PART_LABELS + _getPartsForBlock (извлечено 1-в-1) =====
   const PART_LABELS = {
     chapter_intro: [
@@ -189,6 +248,7 @@
       ['stats_table',        '📊 Статистические показатели'],
       ['events_table',       '📋 Таблица событий'],
       ['events_stats',       '🟦 Статистика событий (плитки)'],
+      ['purge_analysis',     '🌬️ Анализ продувок'],
       ['metrics_cards',      '🟧 Карточки метрик (R, R★, B2, B1)'],
       ['comparison_table',   '📋 Таблица сравнения (Наблюд. → Адапт.)'],
       ['trends',             '📉 Тренды (Q, ΔP)'],
@@ -205,6 +265,7 @@
       ['series_b1',          '🏢 Данные УзКорГаз (суточные сводки)'],
       ['series_b2',          '🔭 Данные наблюдения (B2)'],
       ['series_r',           '🧪 Данные адаптации (R)'],
+      ['series_rstar',       '⭐ Данные оптимума (R★)'],
       ['verdict',            '📝 Заключение'],
       ['recommendation',     '✍️ Рекомендации'],
       ['prefix_note',        '↑ Вступительный текст'],
@@ -242,9 +303,13 @@
   PART_LABELS.period_full_analysis = PART_LABELS.adaptation_period_analysis;
   // Сравнение метрик периода (parity с PERIOD_PART_LABELS в adaptation_wizard.html).
   PART_LABELS.period_comparison = [
+    ['intro',          '📝 Введение'],
     ['summary_table',  '📋 Таблица сравнения метрик'],
-    ['overlay_charts', '📈 Графики-оверлеи (Q / ΔP)'],
-    ['description',    '✏️ Текстовое описание сравнения'],
+    ['purge_table',    '🌬️ Таблица продувок'],
+    ['overlay_charts', '📈 Графики (Q / ΔP / простой)'],
+    ['purge_charts',   '📉 Графики продувок'],
+    ['captions',       '💡 Подписи к графикам'],
+    ['description',    '✏️ Текстовое заключение'],
   ];
 
   // Parts с дефолтом OFF (альтернативные представления, опциональные раскладки)
@@ -791,11 +856,50 @@
       html += tbl;
     }
 
-    // ─── 3. Полное описание сегментов (§6.4) — из алгоритма ────────
-    // Показываем полный текст описания из snapshot.descriptions
-    // (генерируется в segment_analysis_module.py)
-    if (on('descriptions') && descriptions.length) {
-      html += `<h3 style="margin:14px 0 6px;">📝 Описание сегментов (${descriptions.length})</h3>` +
+    // ─── 3a. Описание сегментов (КРАТКО, rich по-сегментно) — тоггл «descriptions».
+    //     Парность с PDF _build_rich_segment_describes (adaptation_report_service.py):
+    //     та же шапка сегмента и те же 1–5 строк из полей segments_extended.
+    if (on('descriptions') && segs.length) {
+      const richCards = segs.map((s, i) => {
+        const prev = i > 0 ? segs[i - 1] : null;
+        const segType = segTypeLabels[s.type || 'unknown'] || s.type || '—';
+        const lines = [];
+        lines.push(`Средние: Q общ ${fmt(s.mean_q, 1)}, Q раб ${fmt(s.mean_q_working, 1)} тыс.м³/сут, `
+          + `ΔP ${fmt(s.mean_dp, 2)} кгс/см², P уст ${fmt(s.mean_p_wellhead, 1)}, `
+          + `P шл ${fmt(s.mean_p_flowline, 1)} кгс/см², штуцер ${fmt(s.mean_choke_mm, 1)} мм, `
+          + `раб. время ${fmt(s.working_pct, 0)}%.`);
+        if (prev) {
+          const p2 = [];
+          if (s.change_pct != null) p2.push(`Q общ ${fmtSigned(s.change_pct, 1)}%`);
+          if (s.change_q_working_pct != null) p2.push(`Q раб ${fmtSigned(s.change_q_working_pct, 1)}%`);
+          if (s.change_dp_pct != null) p2.push(`ΔP ${fmtSigned(s.change_dp_pct, 1)}%`);
+          if (s.change_shutdown != null) p2.push(`простой ${fmtSigned(s.change_shutdown, 0)} мин`);
+          if (s.change_choke != null && Math.abs(s.change_choke) > 0.01) p2.push(`штуцер ${fmtSigned(s.change_choke, 1)} мм`);
+          if (p2.length) lines.push(`Изменение vs Сег.${prev.num ?? '—'}: ` + p2.join(', ') + '.');
+        }
+        if (s.gradual_trend) {
+          const w = s.gradual_trend === 'down' ? 'спад' : 'рост';
+          lines.push(`Плавный тренд: ${w} на ${fmtSigned(s.gradual_drift_pct, 1)}% за период.`);
+        }
+        if (s.preshutdown_q != null && s.preshutdown_verdict) {
+          lines.push(`До простоя/после: ${fmt(s.preshutdown_q, 1)} → ${fmt(s.mean_q, 1)} `
+            + `(${fmtSigned(s.preshutdown_delta_pct, 0)}%). ${s.preshutdown_verdict}`);
+        }
+        if (s.cause) lines.push(`Основной фактор: ${s.cause}`);
+        const header = `Сегмент ${s.num ?? ''} · ${s.start || ''}–${s.end || ''} · ${s.days ?? '—'} дн · тип: ${segType}`;
+        return `<div style="padding:10px 14px; background:#fff; border-left:3px solid ${s.color || '#6366f1'};
+                  border-radius:3px; font-size:0.86rem; line-height:1.6; color:#1f2937;">
+            <b>${_escHtml(header)}</b><br>${lines.map(_escHtml).join('<br>')}</div>`;
+      }).join('');
+      html += `<h3 style="margin:14px 0 6px;">📝 Описание сегментов (${segs.length})</h3>` +
+        `<div style="display:flex; flex-direction:column; gap:6px;">${richCards}</div>`;
+    }
+
+    // ─── 3b. Развёрнутые описания (ПОДРОБНО, текст алгоритма из snap.descriptions) —
+    //     тоггл «detailed». Парность с PDF descriptions_lines (.tex parts.detailed
+    //     и latex_content в _format_segment_analysis_for_observation).
+    if (on('detailed') && descriptions.length) {
+      html += `<h3 style="margin:14px 0 6px;">📑 Развёрнутые описания (${descriptions.length})</h3>` +
         `<div style="display:flex; flex-direction:column; gap:6px;">` +
         descriptions.map(t => `<div style="padding:10px 14px; background:#fff;
                   border-left:3px solid #6366f1; border-radius:3px;
@@ -2648,10 +2752,14 @@
    */
   // ===== Статические блоки этапа адаптации (ПАРНОСТЬ HTML↔PDF). При правке
   //       синхронно менять adaptation_report.tex (ветка adaptation_period_analysis). =====
-  function _adaptSetupDescriptionHtml(wellNumber) {
+  function _adaptSetupDescriptionHtml(wellNumber, isPeriod) {
     const wn = wellNumber ? ('№' + _escHtml(String(wellNumber))) : 'скважины';
+    // Период: без «адаптации технологии» (парность с _attached_blocks.tex).
+    const lead = isPeriod
+      ? 'Для оптимизации работы скважины с применением ТПАВ'
+      : 'Для адаптации технологии и оптимизации работы скважины с применением ТПАВ';
     return `<div style="margin-bottom:12px; padding:12px 14px; background:#f8fafc; border-left:4px solid #3b82f6; border-radius:4px; font-size:0.86rem; line-height:1.6; color:#374151;">
-      Для адаптации технологии и оптимизации работы скважины с применением ТПАВ на устье скважины ${wn} установлено шлюзовое устройство для дозирования ТПАВ (ШУ-50-З5-550, ТУ У 29.5-40846045-002:2018). Для on-line мониторинга устьевых параметров (давление на буфере, давление в линии за штуцером) установлен комплект системы мониторинга SMOD-03.001U.
+      ${lead} на устье скважины ${wn} установлено шлюзовое устройство для дозирования ТПАВ (ШУ-50-З5-550, ТУ У 29.5-40846045-002:2018). Для on-line мониторинга устьевых параметров (давление на буфере, давление в линии за штуцером) установлен комплект системы мониторинга SMOD-03.001U.
       <br><br>До начала работ по выбору типа и периодичности дозирования реагента, с целью уточнения текущих режимов работы скважины, предварительного анализа и прогноза, проводилась фиксация и запись базовых рабочих параметров скважины (устьевое давление, давление в линии за штуцером) системой мониторинга технологических параметров SMOD-03.001U. Технические характеристики измерительных датчиков приведены в Табл. 2.1.
       <br><br>На основании данных, полученных с датчиков системы мониторинга, проведён расчёт текущего дебита скважины. Расчёт текущего дебита газа выполнен с использованием эмпирических коэффициентов СП ООО «Uz-Kor Gas Chemical».
     </div>`;
@@ -2721,6 +2829,9 @@
     const seg = snap.segment_analysis || {};
     const p = block.params || {};
     const bid = block.id || 'x';
+    // Имя текущего периода (для period — из снапшота, для адаптации — «Адаптация»).
+    // Объявлено на уровне функции, т.к. используется и в карточках, и в таблице сравнения.
+    const periodLabel = snap.periodTitle || (p && p.periodTitle) || 'Адаптация';
 
     const fmt = (v, d = 2) => (v == null || isNaN(v)) ? '—' : Number(v).toFixed(d);
     const fmtSgn = (v, d = 2) => {
@@ -2742,7 +2853,7 @@
     const _wn = snap.well_number || (adapt.intro && adapt.intro.well_number) || (block.params && block.params.well_number) || '';
     // ── Описание установки (ШУ, мониторинг, расчёт дебита) — парность с PDF ──
     if (on('setup_description')) {
-      html += _adaptSetupDescriptionHtml(_wn);
+      html += _adaptSetupDescriptionHtml(_wn, p.chapter === 'period');
     }
     // ── Параметры датчиков (Табл. 2.1) ──
     if (on('sensor_table')) {
@@ -2882,7 +2993,8 @@
     // ═══════════════════════════════════════════════════════════════════
     if (on('events_table') && events.length > 0) {
       let evRows = '';
-      const eventsToShow = events.slice(0, 30);
+      // Показываем ВСЕ события за период (без обрезки) — парность с PDF.
+      const eventsToShow = events;
       eventsToShow.forEach((e, i) => {
         const bg = i % 2 === 0 ? '#fff' : '#fafafa';
         const icon = e.type === 'purge' ? '💨' : e.type === 'reagent' ? '💊' : '•';
@@ -2964,6 +3076,68 @@
     }
 
     // ═══════════════════════════════════════════════════════════════════
+    // Секция «Продувки» — 2 таблицы: полные (анализ) + прочие (неполные).
+    // Счёт продувок скважины = только полные (3 фазы). Пусто → «не выполнялись».
+    // ═══════════════════════════════════════════════════════════════════
+    if (on('purge_analysis')) {
+      const pf1 = (v) => (v == null || isNaN(v)) ? '—' : Number(v).toFixed(1);
+      const allCycles = (adapt.purge_cycles || []).filter(Boolean);
+      const complete = allCycles.filter(c => c.complete);
+      // Нижняя таблица «Прочие события» = неполные продувки + прочие события из БД
+      // (тех-обслуживание, лубрикатор/штуцер, оборудование) — НЕ вброс, НЕ замер давления.
+      const bottomRows = allCycles.filter(c => !c.complete).map(c => ({
+        start: c.start, type: c.type_label || 'продувка', venting: c.venting_min, note: c.descr || '—',
+      })).concat((adapt.other_events || []).map(o => ({
+        start: o.start, type: o.type_label || o.type || 'прочее', venting: null, note: o.descr || '—',
+      }))).sort((a, b) => String(a.start || '').localeCompare(String(b.start || '')));
+      html += `<h4 style="margin:16px 0 6px; font-size:1rem; color:#1f2937;">🌬️ Продувки скважины</h4>`;
+      if (!complete.length && !bottomRows.length) {
+        html += `<div style="font-size:0.86rem; color:#6b7280; padding:8px 12px; background:#f9fafb; border-radius:6px; margin-bottom:12px;">В период продувки не выполнялись.</div>`;
+      } else {
+        html += `<div style="font-size:0.8rem; color:#6b7280; margin-bottom:8px;">В счёт продувок скважины входят только полные циклы (start→press→stop): <b>${complete.length}</b>. Прочие события (неполные продувки, тех-обслуживание, лубрикатор/штуцер) — в таблице ниже, в счёт не идут.</div>`;
+        if (complete.length) {
+          const cRows = complete.map((c, i) => `<tr>
+            <td style="text-align:right;">${i + 1}</td>
+            <td>${_escHtml((c.start || '—').replace('T', ' '))}</td>
+            <td style="text-align:right;">${pf1(c.venting_min)}</td>
+            <td style="text-align:right;">${pf1(c.buildup_min)}</td>
+            <td style="text-align:right;">${pf1(c.total_min)}</td>
+            <td style="text-align:right;">${pf1(c.p_start)}</td>
+            <td style="text-align:right;">${pf1(c.p_bottom)}</td>
+            <td style="text-align:right;">${pf1(c.p_end)}</td>
+            <td>${_escHtml(c.source || 'событие')}</td>
+          </tr>`).join('');
+          const sumV = complete.reduce((s, c) => s + (Number(c.venting_min) || 0), 0);
+          const sumB = complete.reduce((s, c) => s + (Number(c.buildup_min) || 0), 0);
+          html += `<div style="font-size:0.84rem; font-weight:600; color:#374151; margin:4px 0;">Полные продувки (анализ) — ${complete.length}</div>
+            <table class="cd-table" style="font-size:0.8rem; width:100%; margin-bottom:12px;">
+              <thead><tr><th>№</th><th style="text-align:left;">Начало</th><th>Стравл., мин</th><th>Набор, мин</th><th>Итого, мин</th><th>P до</th><th>P дно</th><th>P после</th><th style="text-align:left;">Источник</th></tr></thead>
+              <tbody>${cRows}
+                <tr style="font-weight:700; border-top:2px solid #d1d5db;">
+                  <td colspan="2" style="text-align:left;">Итого</td>
+                  <td style="text-align:right;">${pf1(sumV)}</td><td style="text-align:right;">${pf1(sumB)}</td><td style="text-align:right;">${pf1(sumV + sumB)}</td><td colspan="4"></td>
+                </tr>
+              </tbody>
+            </table>`;
+        }
+        if (bottomRows.length) {
+          const oRows = bottomRows.map((r, i) => `<tr>
+            <td style="text-align:right;">${i + 1}</td>
+            <td>${_escHtml((r.start || '—').replace('T', ' '))}</td>
+            <td>${_escHtml(r.type)}</td>
+            <td style="text-align:right;">${pf1(r.venting)}</td>
+            <td>${_escHtml(r.note)}</td>
+          </tr>`).join('');
+          html += `<div style="font-size:0.84rem; font-weight:600; color:#b45309; margin:4px 0;">⚠️ Прочие события — ${bottomRows.length} <span style="font-weight:400; color:#92702a;">(в счёт не входят)</span></div>
+            <table class="cd-table" style="font-size:0.8rem; width:100%; margin-bottom:12px; background:#fffbeb;">
+              <thead><tr><th>№</th><th style="text-align:left;">Начало</th><th style="text-align:left;">Тип</th><th>Стравл., мин</th><th style="text-align:left;">Примечание</th></tr></thead>
+              <tbody>${oRows}</tbody>
+            </table>`;
+        }
+      }
+    }
+
+    // ═══════════════════════════════════════════════════════════════════
     // 6. КАРТОЧКИ МЕТРИК (R, R★, B2, B1)
     // ═══════════════════════════════════════════════════════════════════
     if (on('metrics_cards')) {
@@ -3004,7 +3178,7 @@
         📈 Статистический анализ
       </h4>
       <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
-        ${mkCard('R (Адаптация)', '#f59e0b', '#fffbeb', adapt)}
+        ${mkCard('R (' + periodLabel + ')', '#f59e0b', '#fffbeb', adapt)}
         ${mkCard('R★ (Оптимум)', '#22c55e', '#ecfdf5', opt)}
         ${mkCard('B2 (Наблюд.)', '#6366f1', '#eef2ff', obs)}
         ${mkCard('B1 (Базовый)', '#64748b', '#f8fafc', b1, true)}
@@ -3071,7 +3245,7 @@
         <thead><tr>
           <th style="${th} text-align:left;">Показатель</th>
           <th style="${th}">B1<br>УзКорГаз</th><th style="${th}">B2<br>наблюдение</th>
-          <th style="${th}">R<br>адаптация</th><th style="${th} background:#fffbeb;">R★<br>оптимум</th>
+          <th style="${th}">R<br>${_escHtml(periodLabel)}</th><th style="${th} background:#fffbeb;">R★<br>оптимум</th>
           <th style="${th}">Δ R vs B2</th><th style="${th}">Δ R vs B1</th><th style="${th}">Δ R★ vs B2</th>
         </tr></thead><tbody>${body}</tbody></table></div>`;
       // Детальное пояснение баз сравнения и метрик (парность с PDF)
@@ -3196,6 +3370,9 @@
     const fmt = (v, d = 2) => (v == null || isNaN(v)) ? '—' : Number(v).toFixed(d);
     const fmtSgn = (v, d = 2) => (v == null || isNaN(v)) ? '—' : (v >= 0 ? '+' : '') + Number(v).toFixed(d);
     const opt = snap.optimal || {}, obs = snap.observation || {}, b1 = snap.b1 || {}, ad = snap.adaptation || {};
+    // histAdaptation — исторический этап адаптации (только chapter='period')
+    const histAdapt = snap.histAdaptation || null;
+    const hasHistAdapt = histAdapt && histAdapt.flow_median != null;
     const p = (block && block.params) || {};
     const bid = (block && block.id) || 'x';
     if (!(opt.flow_median != null || opt.score != null)) {
@@ -3217,16 +3394,52 @@
     if (ou != null && bu != null) lines.push(`Рабочее время (КИВ): B2 ${fmt(bu, 1)}% → R★ ${fmt(ou, 1)}% — отклонение ${fmtSgn(ou - bu, 1)} п.п.`);
     if (oq != null && b1q != null) lines.push(`Сравнение с базой заказчика (B1): Q ${fmt(b1q)} → ${fmt(oq)} — отклонение ${fmtSgn(oq - b1q)} тыс.м³/сут.`);
 
-    // Вердикт: ФАКТ (R адаптация vs B2) + накопленная добыча + ПОТЕНЦИАЛ (R★).
-    // R — фактический режим с переходными процессами; R★ — потенциал (оптимистический).
-    const EFF_DQ_GOOD = 3.0;
+    // Вердикт: ФАКТ (R vs B2) + накопленная добыча + ПОТЕНЦИАЛ/резерв (R★).
+    // Ветка chapter='period' (Отчёт за период) отличается от адаптации: без
+    // «переходных режимов», отсылки к текущему периоду, логика стабильно/резерв.
+    const isPeriod = (p.chapter === 'period');
+    const stablePct = (p.stable_pct != null && !isNaN(p.stable_pct)) ? Number(p.stable_pct) : 10;
+    // Настраиваемый порог (params); дефолт = прежнее значение. (eff_dq_min — только в PDF.)
+    const EFF_DQ_GOOD = (p.eff_dq_good != null && !isNaN(p.eff_dq_good)) ? Number(p.eff_dq_good) : 3.0;
     const rq = (ad.flow_avg != null) ? ad.flow_avg : ad.flow_median;
     const bqAvg = (obs.flow_avg != null) ? obs.flow_avg : bq;
     const adDays = ad.duration_days || 0;
     const adCum = ad.flow_cumulative;
     const vparts = [];  // структурированное заключение: [{lead, body}]
-    // 1. Фактический результат: всего газа за период + рост среднесуточного дебита + доп. добыча
-    if (rq != null && bqAvg != null) {
+    // 1. Фактический результат
+    if (isPeriod) {
+      // Период: суммарная добыча за период + дельты дебита к включённым источникам.
+      if (rq != null || (adCum != null && adDays)) {
+        let body = '';
+        if (adCum != null && adDays) body += `За ${adDays} сут проведения работ по оптимизации суммарный дебит газа составил ≈ ${fmt(adCum, 1)} тыс.м³. `;
+        if (rq != null) {
+          // Приводим и среднее, и медиану дебита (сравнение по обоим).
+          const padAvg = ad.flow_avg, padMed = ad.flow_median;
+          const mm = [];
+          if (padAvg != null) mm.push(`среднее ${fmt(padAvg)}`);
+          if (padMed != null) mm.push(`медиана ${fmt(padMed)}`);
+          body += `Среднесуточный дебит периода: ${mm.join(', ')} тыс.м³/сут.`;
+          const _mmDelta = (label, srcAvg, srcMed) => {
+            const parts = [];
+            if (padAvg != null && srcAvg != null) {
+              const pct = srcAvg ? ` (${fmtSgn((padAvg - srcAvg) / srcAvg * 100, 1)}%)` : '';
+              parts.push(`среднее ${fmt(srcAvg)}→${fmt(padAvg)}${pct}`);
+            }
+            if (padMed != null && srcMed != null) {
+              const pct = srcMed ? ` (${fmtSgn((padMed - srcMed) / srcMed * 100, 1)}%)` : '';
+              parts.push(`медиана ${fmt(srcMed)}→${fmt(padMed)}${pct}`);
+            }
+            return parts.length ? `${label}: ${parts.join(', ')}` : null;
+          };
+          const dl = [_mmDelta('наблюдения (B2)', obs.flow_avg, obs.flow_median)];
+          if (on('series_b1')) dl.push(_mmDelta('данных УзКорГаз', b1.flow_avg, b1.flow_median != null ? b1.flow_median : b1q));
+          if (hasHistAdapt && on('series_adapt')) dl.push(_mmDelta('адаптации (ист.)', histAdapt.flow_avg, histAdapt.flow_median));
+          const dlc = dl.filter(Boolean);
+          if (dlc.length) body += ` Изменение относительно ${dlc.join('; относительно ')}.`;
+        }
+        vparts.push({ lead: 'Фактический результат', body });
+      }
+    } else if (rq != null && bqAvg != null) {
       const dqf = rq - bqAvg;
       const pctf = bqAvg ? (dqf / bqAvg * 100) : null;
       let body = '';
@@ -3235,16 +3448,46 @@
       if (adDays) { const extra = dqf * adDays; body += ` Относительно режима наблюдения за этот период дополнительно получено ≈ ${fmt(extra, 1)} тыс.м³.`; }
       vparts.push({ lead: 'Фактический результат', body });
     }
-    // 2. Переходные режимы — почему средний R занижен
-    vparts.push({ lead: 'Переходные режимы', body: 'Период адаптации включает вывод скважины на установившийся режим, поэтому часть периода занимают переходные процессы — средний дебит R занижает достигнутый рабочий уровень.' });
-    // 3. Оптимальное окно R★ — реально достигнутый максимум В ХОДЕ работ (не сценарий, не прогноз)
-    if (dq != null) {
+    // 2. Переходные режимы — только для адаптации (для периода не выводим)
+    if (!isPeriod) {
+      vparts.push({ lead: 'Переходные режимы', body: 'Период адаптации включает вывод скважины на установившийся режим, поэтому часть периода занимают переходные процессы — средний дебит R занижает достигнутый рабочий уровень.' });
+    }
+    // 3. Оптимальное окно
+    if (isPeriod) {
+      // Период: сравниваем R★ со средним по периоду. Близко (≤порога) → режим стабилен;
+      // заметно выше → есть устойчиво лучшее окно, резерв режима.
+      if (oq != null && rq != null) {
+        const dOpt = oq - rq;
+        const pctOpt = rq ? (dOpt / rq * 100) : null;
+        const optDays = opt.duration_days;
+        // Вбросы реагента в окне R★: кол-во, тип, средний интервал.
+        const _reagentSuffix = (o) => {
+          const cnt = o.reagent_count;
+          if (!cnt) return '';
+          const stats = o.reagent_stats || [];
+          const types = stats.map(s => s.name).filter(Boolean).join(', ');
+          const ivH = o.reagent_interval_avg_h;
+          const extra = [];
+          if (types) extra.push(`тип: ${types}`);
+          if (ivH != null) extra.push(`средний интервал ≈ ${fmt(ivH / 24, 1)} сут`);
+          return ` В окне выполнено ${cnt} вбросов реагента${extra.length ? ` (${extra.join('; ')})` : ''}.`;
+        };
+        let obody;
+        if (pctOpt != null && Math.abs(pctOpt) <= stablePct) {
+          obody = `Оптимальное окно R★ (${fmt(oq)} тыс.м³/сут) отличается от среднего по периоду (${fmt(rq)} тыс.м³/сут) незначительно (${fmtSgn(pctOpt, 1)}%, в пределах порога ±${fmt(stablePct, 0)}%). Это указывает на устойчивый режим работы скважины; подобранный режим дозирования реагента можно считать рабочим (требует подтверждения по журналу работ).`;
+        } else {
+          obody = `R★ — окно наилучшей фактической работы скважины${optDays != null ? ` (≈ ${fmt(optDays, 0)} сут)` : ''}: среднесуточный дебит ${fmt(oq)} тыс.м³/сут — на ${fmtSgn(dOpt)} тыс.м³/сут${pctOpt != null ? ` (${fmtSgn(pctOpt, 1)}%)` : ''} выше среднего по периоду. Наличие устойчиво лучшего окна указывает на возможный резерв режима — рекомендуется продолжить анализ и поиск оптимального режима дозирования.`;
+        }
+        obody += _reagentSuffix(opt);
+        vparts.push({ lead: 'Оптимальное окно', body: obody });
+      }
+    } else if (dq != null) {
       const pctO = bq ? (dq / bq * 100) : null;
       vparts.push({ lead: 'Оптимальное окно', body: `R★ — окно наилучшей фактической работы скважины в ходе адаптации (реально достигнутый максимум, не прогноз). В этом окне среднесуточный дебит составил ${fmt(oq)} тыс.м³/сут — на ${fmtSgn(dq)} тыс.м³/сут${pctO != null ? ` (${fmtSgn(pctO, 1)}%)` : ''} выше наблюдения; это показывает устойчиво достижимый уровень режима${dq >= EFF_DQ_GOOD ? '. Технологический эффект значительный — рекомендуется продолжить работы' : ''}.` });
     }
     const recommend = (p.recommendation || '').trim();
-    // Разделяем дельты: отдельно vs Наблюдение (B2) и vs Заказчик (B1).
-    const linesB2 = [], linesB1 = [];
+    // Разделяем дельты: отдельно vs Наблюдение (B2), vs Заказчик (B1), vs Адаптация (ист.)
+    const linesB2 = [], linesB1 = [], linesHistAdapt = [];
     if (oq != null && bq != null) {
       const pct = bq ? ` (${fmtSgn(dq / bq * 100, 1)}%)` : '';
       linesB2.push(`Дебит Q: ${fmt(bq)} → ${fmt(oq)} — ${fmtSgn(dq)} тыс.м³/сут${pct}.`);
@@ -3257,12 +3500,22 @@
       linesB1.push(`Дебит Q: ${fmt(b1q)} → ${fmt(oq)} — ${fmtSgn(oq - b1q)} тыс.м³/сут${pct}.`);
     }
     if (odp != null && b1dp != null) linesB1.push(`Перепад ΔP: ${fmt(b1dp)} → ${fmt(odp)} — ${fmtSgn(odp - b1dp)} кгс/см².`);
+    // Дельты относительно histAdaptation (исторического этапа адаптации)
+    if (hasHistAdapt) {
+      const haq = histAdapt.flow_median, hadp = histAdapt.dp_median, hau = histAdapt.utilization_pct;
+      if (oq != null && haq != null) {
+        const d = oq - haq, pct = haq ? ` (${fmtSgn(d / haq * 100, 1)}%)` : '';
+        linesHistAdapt.push(`Дебит Q: ${fmt(haq)} → ${fmt(oq)} — ${fmtSgn(d)} тыс.м³/сут${pct}.`);
+      }
+      if (odp != null && hadp != null) linesHistAdapt.push(`Перепад ΔP: ${fmt(hadp)} → ${fmt(odp)} — ${fmtSgn(odp - hadp)} кгс/см².`);
+      if (ou != null && hau != null) linesHistAdapt.push(`Рабочее время (КИВ): ${fmt(hau, 1)}% → ${fmt(ou, 1)}% — ${fmtSgn(ou - hau, 1)} п.п.`);
+    }
 
     // ── Гейтинг по настройкам блока (params.parts) ──
-    const showB2 = on('series_b2'), showB1 = on('series_b1');
+    const showB2 = on('series_b2'), showB1 = on('series_b1'), showHistAdapt = hasHistAdapt && on('series_adapt');
     // Тексты описаний/пояснений — ЕДИНЫЙ источник с PDF (.tex). При правке текста
     // синхронно менять captions/intro в adaptation_report.tex (ветка effectiveness).
-    const EFF_INTRO = 'Оценка эффективности сопоставляет ключевые показатели работы скважины по периодам: B1 — данные заказчика (УзКорГаз), B2 — наблюдение, R — адаптация, R★ — выбранное оптимальное окно. По каждому показателю видно изменение режима и технологический эффект перехода к оптимальному режиму R★.';
+    const EFF_INTRO = 'Оценка эффективности сопоставляет ключевые показатели работы скважины по периодам: B1 — данные заказчика (УзКорГаз), B2 — наблюдение, R — ' + (isPeriod ? 'текущий период' : 'адаптация') + ', R★ — выбранное оптимальное окно. По каждому показателю видно изменение режима и технологический эффект перехода к оптимальному режиму R★.';
     const EFF_CAP_Q = 'На рисунке отображено сравнение показателей суточного дебита Q (тыс.м³/сут) по периодам. Чем выше столбец — тем больше добыча; рост к R★ соответствует положительному технологическому эффекту.';
     const EFF_CAP_DP = 'На рисунке отображено сравнение перепада давления ΔP (кгс/см²) по периодам. Рост ΔP при дозировании реагента — признак вспенивания и выноса воды из ствола скважины.';
     const EFF_CAP_DOWN = 'На рисунке отображено сравнение нерабочего времени / простоев (ч) по периодам. Меньше простоев — стабильнее и эффективнее работа скважины.';
@@ -3283,21 +3536,23 @@
     const colB1 = showB1 ? `<div><div style="font-weight:600; color:#713f12; font-size:0.86rem; margin-bottom:4px;">Относительно данных УзКорГаз (суточные сводки)</div>
           <ul style="margin:0; padding-left:18px; font-size:0.83rem; line-height:1.6; color:#713f12;">
             ${linesB1.map(l => `<li>${_escHtml(l)}</li>`).join('') || '<li>—</li>'}</ul></div>` : '';
-    const nCols = (showB2 ? 1 : 0) + (showB1 ? 1 : 0);
-    const deltasHtml = nCols ? `<div style="display:grid; grid-template-columns:${nCols === 2 ? '1fr 1fr' : '1fr'}; gap:12px;">${colB2}${colB1}</div>` : '';
+    const colHistAdapt = showHistAdapt ? `<div><div style="font-weight:600; color:#713f12; font-size:0.86rem; margin-bottom:4px;">Относительно Адаптации (ист.)</div>
+          <ul style="margin:0; padding-left:18px; font-size:0.83rem; line-height:1.6; color:#713f12;">
+            ${linesHistAdapt.map(l => `<li>${_escHtml(l)}</li>`).join('') || '<li>—</li>'}</ul></div>` : '';
+    const nCols = (showB2 ? 1 : 0) + (showB1 ? 1 : 0) + (showHistAdapt ? 1 : 0);
+    const gridCols = nCols === 3 ? '1fr 1fr 1fr' : (nCols === 2 ? '1fr 1fr' : '1fr');
+    const deltasHtml = nCols ? `<div style="display:grid; grid-template-columns:${gridCols}; gap:12px;">${colB2}${colB1}${colHistAdapt}</div>` : '';
 
     // ── Сводная таблица: столбцы по периодам, фильтр теми же series-тогглами,
     //    что и диаграммы (снятие B1/B2/R убирает столбец и здесь, и на графике) ──
-    const b1down = (b1.shutdown_min_total != null) ? b1.shutdown_min_total / 60 : b1.downtime_hours;
-    const tCols = [
-      { on: on('series_b1'), label: 'УзКорГаз (сводки)', q: b1q,           dp: b1.dp_median,  down: b1down,             kiv: b1.utilization_pct,  score: b1.score },
-      { on: on('series_b2'), label: 'B2 (Наблюдение)', q: obs.flow_median, dp: obs.dp_median, down: obs.downtime_hours, kiv: obs.utilization_pct, score: obs.score },
-      { on: on('series_r'),  label: 'R (Адаптация)',   q: ad.flow_median,  dp: ad.dp_median,  down: ad.downtime_hours,  kiv: ad.utilization_pct,  score: ad.score },
-      { on: true,            label: 'R★ (Оптимум)',    q: opt.flow_median, dp: opt.dp_median, down: opt.downtime_hours, kiv: opt.utilization_pct, score: opt.score },
-    ].filter(c => c.on);
+    // Колонки таблицы = те же серии, что и на графиках (_effSeries): B1 → B2 →
+    // Адаптация (ист.) → предыдущие периоды скважины → R (текущий) → R★.
+    const tCols = _effSeries(snap, parts);
     let tableHtml = '';
     if (on('summary_table') && tCols.length) {
-      const tRows = [['Дебит Q (рабочий), тыс.м³/сут', 'q', 2], ['Перепад ΔP, кгс/см²', 'dp', 2],
+      // Дебит — И медиана, И среднее (явно), чтобы цифры сходились с текстом/др. разделами.
+      const tRows = [['Дебит Q (медиана), тыс.м³/сут', 'q', 2], ['Дебит Q (среднее), тыс.м³/сут', 'qa', 2],
+        ['Перепад ΔP, кгс/см²', 'dp', 2],
         ['Нерабочее время, ч', 'down', 1], ['КИВ (рабочее время), %', 'kiv', 1]];
       const head = tCols.map(c => `<th style="text-align:right;">${_escHtml(c.label)}</th>`).join('');
       let body = tRows.map(([lbl, key, d]) =>
@@ -3340,8 +3595,17 @@
     ['P линейное (медиана), кгс/см²', 'p_line_median', 2],
     ['КИВ (рабочее время), %', 'utilization_pct', 1],
     ['Простой, ч', 'downtime_hours', 1],
+    ['Вбросов реагента, шт', 'reagent_count', 0],
+    ['Расход реагента, л', 'reagent_qty', 1],
   ];
   const PCMP_LOWER_BETTER = { dp_median: 1, downtime_hours: 1 };
+  // Отдельная таблица продувок (если есть данные)
+  const PCMP_PURGE_ROWS = [
+    ['Продувок (детекция), шт', 'purge_venting_count', 0],
+    ['Стравливание (время), ч', 'purge_venting_hours', 2],
+    ['Набор давления, ч', 'purge_buildup_hours', 2],
+  ];
+  const PCMP_PURGE_LOWER_BETTER = { purge_venting_count: 1, purge_venting_hours: 1, purge_buildup_hours: 1 };
 
   function _pcmpDeltaCell(cur, val, d, lowerBetter) {
     if (cur == null || val == null || isNaN(cur) || isNaN(val) || cur === 0)
@@ -3411,10 +3675,35 @@
         <thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
     }
 
+    // Отдельная таблица продувок (если есть данные у текущего или у таргетов)
+    let purgeTableHtml = '';
+    const hasPurgeData = cm.purge_venting_count != null || targets.some(t => (t.metrics || {}).purge_venting_count != null);
+    if (on('purge_table') && hasPurgeData) {
+      const pHead = `<th style="text-align:left;">Продувки</th>` +
+        _hcell(cur.label || 'Текущий период', cur.sublabel) +
+        targets.map(t => _hcell(t.label, t.sublabel)).join('');
+      const pBody = PCMP_PURGE_ROWS.map(([lbl, key, d]) => {
+        const curV = cm[key];
+        const cells = targets.map(t => {
+          const v = (t.metrics || {})[key];
+          const dc = _pcmpDeltaCell(curV, v, d, !!PCMP_PURGE_LOWER_BETTER[key]);
+          return `<td style="text-align:right;">${fmt(v, d)}<div style="font-size:0.72rem; color:${dc.color};">${dc.txt}</div></td>`;
+        }).join('');
+        return `<tr><td style="text-align:left;">${lbl}</td><td style="text-align:right; background:#fefce8; font-weight:600;">${fmt(curV, d)}</td>${cells}</tr>`;
+      }).join('');
+      purgeTableHtml = `<div style="margin-top:14px; padding:10px 12px; background:#fef2f2; border:1px solid #fecaca; border-radius:6px;">
+        <div style="font-weight:600; color:#b91c1c; margin-bottom:8px; font-size:0.88rem;">🌬️ Продувки (детекция)</div>
+        <table class="cd-table" style="font-size:0.82rem; width:100%;">
+          <thead><tr>${pHead}</tr></thead><tbody>${pBody}</tbody></table>
+      </div>`;
+    }
+
     // Per-метрика карточки графиков (зеркало _metCard в adaptation_effectiveness).
     const PCMP_CAP_Q = 'Сравнение суточного дебита Q (тыс.м³/сут) по источникам. Чем выше столбец — тем больше добыча.';
     const PCMP_CAP_DP = 'Сравнение перепада давления ΔP (кгс/см²) по источникам. Рост ΔP — признак выноса воды/вспенивания.';
     const PCMP_CAP_DOWN = 'Сравнение нерабочего времени / простоя (ч) по источникам. Меньше простоя — стабильнее работа.';
+    const PCMP_CAP_PURGE_CNT = 'Количество продувок (детекция). Меньше продувок — стабильнее работа скважины.';
+    const PCMP_CAP_PURGE_Q = 'Качество продувок: время стравливания + время набора давления (ч). Чем меньше суммарное время — тем быстрее восстановление.';
     const cap = (txt) => on('captions') ? `<div style="font-size:0.8rem; color:#713f12; margin:2px 0 8px; line-height:1.45;">${_escHtml(txt)}</div>` : '';
     const _metCard = (acc, tint, icon, num, title, divId, capTxt) =>
       `<div style="border:1px solid ${tint.b}; border-left:4px solid ${acc}; background:${tint.bg}; border-radius:7px; padding:7px 10px 5px; margin-bottom:10px;">
@@ -3426,6 +3715,14 @@
         _metCard('#4f46e5', { b: '#c7d2fe', bg: 'rgba(79,70,229,0.05)' }, '⛽', 1, 'Дебит Q (тыс.м³/сут) — больше лучше', `prcmp-${bid}-q`, cap(PCMP_CAP_Q)) +
         _metCard('#0d9488', { b: '#99f6e4', bg: 'rgba(13,148,136,0.05)' }, '📉', 2, 'Перепад ΔP (кгс/см²) — рост = вынос воды', `prcmp-${bid}-dp`, cap(PCMP_CAP_DP)) +
         _metCard('#e11d48', { b: '#fecdd3', bg: 'rgba(225,29,72,0.05)' }, '⏱', 3, 'Нерабочее время / простой (ч) — меньше лучше', `prcmp-${bid}-down`, cap(PCMP_CAP_DOWN));
+    }
+
+    // Графики продувок (отдельно, если есть данные)
+    let purgeChartsHtml = '';
+    if (on('purge_charts') && hasPurgeData) {
+      purgeChartsHtml =
+        _metCard('#7c3aed', { b: '#ddd6fe', bg: 'rgba(124,58,237,0.05)' }, '🌬️', 4, 'Продувок (детекция), шт — меньше лучше', `prcmp-${bid}-purge-cnt`, cap(PCMP_CAP_PURGE_CNT)) +
+        _metCard('#be185d', { b: '#fbcfe8', bg: 'rgba(190,24,93,0.05)' }, '⏱', 5, 'Качество продувок: стравливание + набор (ч) — меньше лучше', `prcmp-${bid}-purge-q`, cap(PCMP_CAP_PURGE_Q));
     }
 
     // Блок «Заключение» (жёлтый, как в Адаптации).
@@ -3444,7 +3741,9 @@
       <div style="font-weight:700; color:#854d0e; margin-bottom:10px; font-size:0.95rem;">📊 Оценка эффективности (сравнение периодов)</div>
       ${introHtml}
       ${tableHtml}
+      ${purgeTableHtml}
       ${chartsHtml ? `<div style="margin-bottom:4px;">${chartsHtml}</div>` : ''}
+      ${purgeChartsHtml ? `<div style="margin-bottom:4px;">${purgeChartsHtml}</div>` : ''}
       ${verdictHtml}
     </div>`;
   }
@@ -3479,6 +3778,33 @@
     plot('q', 'q_median', 'тыс.м³/сут', 2);
     plot('dp', 'dp_median', 'кгс/см²', 2);
     plot('down', 'downtime_hours', 'ч', 1);
+
+    // Продувки: количество (простой bar)
+    plot('purge-cnt', 'purge_venting_count', 'шт', 0);
+
+    // Продувки: качество (stacked bar: стравливание + набор давления)
+    const elPurgeQ = document.getElementById(idPrefix + 'purge-q');
+    if (elPurgeQ) {
+      const venting = metricsArr.map(m => { const x = m.purge_venting_hours; return (x == null || isNaN(x)) ? null : Number(x); });
+      const buildup = metricsArr.map(m => { const x = m.purge_buildup_hours; return (x == null || isNaN(x)) ? null : Number(x); });
+      if (venting.some(x => x != null) || buildup.some(x => x != null)) {
+        const traces = [
+          { type: 'bar', name: 'Стравливание', x: cats, y: venting, marker: { color: '#f59e0b' },
+            text: venting.map(x => x == null ? '' : x.toFixed(2)), textposition: 'inside', textfont: { size: 11 },
+            hovertemplate: '%{x}<br>Стравливание: %{y:.2f} ч<extra></extra>' },
+          { type: 'bar', name: 'Набор давления', x: cats, y: buildup, marker: { color: '#3b82f6' },
+            text: buildup.map(x => x == null ? '' : x.toFixed(2)), textposition: 'inside', textfont: { size: 11 },
+            hovertemplate: '%{x}<br>Набор давления: %{y:.2f} ч<extra></extra>' },
+        ];
+        const layout = { margin: { l: 56, r: 16, t: 18, b: 64 }, font: { size: 13 }, barmode: 'stack',
+          yaxis: { title: { text: 'ч', font: { size: 12 } }, rangemode: 'tozero', tickfont: { size: 12 } },
+          xaxis: { tickfont: { size: 11 }, automargin: true }, showlegend: true, legend: { orientation: 'h', y: -0.25 },
+          plot_bgcolor: '#fff', paper_bgcolor: '#fff' };
+        try { Plotly.newPlot(elPurgeQ, traces, layout, cfg); } catch (e) { console.warn('prcmp purge-q', e); }
+      } else {
+        elPurgeQ.innerHTML = '<div style="color:#9ca3af;font-size:0.8rem;text-align:center;padding-top:70px;">нет данных</div>';
+      }
+    }
   }
 
   /**
@@ -3626,16 +3952,19 @@
     };
 
     const best   = snap.best_reagent || null;   // объект {reagent, score, level_name, …}
+    // ТОП-2: 2-е место по Score. Источник — best_reagents[1] (новые снапшоты) или
+    // scores[1] (scores уже отсортирован по убыв. Score → работает и на старых блоках).
+    const second = (Array.isArray(snap.best_reagents) && snap.best_reagents[1])
+      || (scores.length > 1 ? scores[1] : null);
     const choke  = snap.choke_mm;
     const totalInj  = snap.injections_total || rows.length;
     const mergedInj = snap.merged_injections || rows.length;
 
-    // Цвета по реагентам (стабильная палитра)
-    const PALETTE = ['#3b82f6', '#ef4444', '#16a34a', '#f59e0b', '#8b5cf6',
-                     '#ec4899', '#0ea5e9', '#22c55e', '#d946ef', '#14b8a6'];
+    // Цвета по реагентам (из БД + fallback)
+    const reagentNames = [...new Set(rows.map(x => x.reagent).filter(Boolean))];
+    const fallbackColors = buildFallbackColors(reagentNames);
     const colorByReagent = {};
-    [...new Set(rows.map(x => x.reagent).filter(Boolean))]
-      .forEach((n, i) => { colorByReagent[n] = PALETTE[i % PALETTE.length]; });
+    reagentNames.forEach(n => { colorByReagent[n] = getReagentColor(n, fallbackColors); });
 
     // Σ qty и счётчики по реагентам (из irv_results)
     const qtyByReagent = {}, cntByReagent = {};
@@ -3682,6 +4011,12 @@
       narr.push(`По эффективности (Score) лидирует <b>${_escHtml(best.reagent)}</b>`
         + (sc != null ? ` (${sc} из 100)` : '')
         + (best.level_name ? `, уровень: «${_escHtml(best.level_name)}»` : '') + '.');
+      if (second) {
+        const sc2 = second.score != null ? Math.round(second.score * 100) : null;
+        narr.push(`На втором месте по эффективности — <b>${_escHtml(second.reagent)}</b>`
+          + (sc2 != null ? ` (${sc2} из 100)` : '')
+          + (second.level_name ? `, уровень: «${_escHtml(second.level_name)}»` : '') + '.');
+      }
     }
 
     let html = '';
@@ -3697,14 +4032,15 @@
       const grid = 'display:grid; grid-template-columns:1fr auto; gap:3px 10px; font-size:0.82rem;';
       html += `<div style="display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-bottom:12px;">
         <div style="${cardCss} border-left-color:#f59e0b; background:linear-gradient(120deg,#fef3c7,#fde68a);">
-          <div style="font-size:0.74rem; font-weight:700; text-transform:uppercase; color:#92400e;">⭐ Лучший реагент</div>
-          ${best ? `<div style="font-size:1.05rem; font-weight:700; color:#92400e; margin:2px 0 4px;">${_escHtml(best.reagent)}</div>
+          <div style="font-size:0.74rem; font-weight:700; text-transform:uppercase; color:#92400e;">⭐ ТОП-2 реагентов по эффективности</div>
+          ${best ? `<div style="font-size:1.05rem; font-weight:700; color:#92400e; margin:2px 0 4px;">1. ${_escHtml(best.reagent)}</div>
             <div style="${grid}">
               <span style="color:#6b7280;">Score</span><b>${best.score != null ? Math.round(best.score * 100) : '—'}</b>
               <span style="color:#6b7280;">Уровень</span><b>${_escHtml(best.level_name || '—')}</b>
               <span style="color:#6b7280;">Q/шт мед.</span><b>${fmt(best.median_q_per_unit, 2)}</b>
               <span style="color:#6b7280;">Эффект, ч</span><b>${fmt(best.median_effect_hours, 1)}</b>
-            </div>` : '<div style="color:#9ca3af;">Не определён</div>'}
+            </div>
+            ${second ? `<div style="margin-top:6px; padding-top:6px; border-top:1px dashed #f3d9a4; font-size:0.9rem;"><b style="color:#92400e;">2. ${_escHtml(second.reagent)}</b> <span style="color:#6b7280;">— Score ${second.score != null ? Math.round(second.score * 100) : '—'}${second.level_name ? ', ' + _escHtml(second.level_name) : ''}</span></div>` : ''}` : '<div style="color:#9ca3af;">Не определён</div>'}
         </div>
         <div style="${cardCss} border-left-color:#7c3aed; background:#f5f3ff;">
           <div style="font-size:0.74rem; font-weight:700; text-transform:uppercase; color:#5b21b6;">Всего вбросов</div>
@@ -3746,6 +4082,8 @@
         const cnt = cntByReagent[s.reagent] ?? s.irv_count;
         const qty = qtyByReagent[s.reagent];
         const sw  = colorByReagent[s.reagent] || '#9ca3af';
+        const dpArea = s.median_dp_area != null ? s.median_dp_area.toFixed(2) : '—';
+        const aboveBl = s.median_above_baseline != null ? Math.round(s.median_above_baseline) + '%' : '—';
         const degr = s.degradation_slope != null
           ? `<span style="color:${s.degradation_slope < 0 ? '#b91c1c' : '#059669'};">${s.degradation_slope >= 0 ? '+' : ''}${s.degradation_slope.toFixed(3)}/ИРВ</span>`
           : '—';
@@ -3759,6 +4097,8 @@
           <td style="${td}">${fmt(s.median_q_per_unit, 3)}</td>
           <td style="${td}">${fmt(s.median_dp_gain, 2)}</td>
           <td style="${td}">${fmt(s.median_effect_hours, 1)}</td>
+          <td style="${td}" title="ΔP × Длительность (атм·ч)">${dpArea}</td>
+          <td style="${td}" title="% времени ΔP ≥ baseline (2ч до вброса)"><b>${aboveBl}</b></td>
           <td style="${td}"><b>${sc}</b></td>
           <td style="${td}">${_escHtml(s.level_name || '—')}</td>
           <td style="${td}">${degr}</td>
@@ -3767,37 +4107,40 @@
       }
       html += `<div style="font-weight:600; color:#5b21b6; margin:6px 0 2px;">Табл. Шкала эффективности реагентов</div>
         <div style="font-size:0.78rem; color:#6b7280; margin-bottom:6px; line-height:1.45;">
-          Метод ИРВ (Интервал Реагентного Воздействия): анализируется каждый отрезок «от вброса до следующего вброса/продувки». По каждому реагенту считается сводный <b>Score (0–100)</b>, агрегирующий расширенные метрики. Пояснение колонок:
+          Метод ИРВ (Интервал Реагентного Воздействия): анализируется каждый отрезок «от вброса до следующего вброса/продувки». По каждому реагенту считается сводный <b>Score (0–100)</b>. Пояснение колонок:
           <b>Вбросов</b> — число ИРВ; <b>Валидных</b> — пригодных к расчёту; <b>Σ qty</b> — суммарный расход;
           <b>Q/шт мед.</b> — медианный прирост дебита на единицу реагента (тыс.м³/сут);
           <b>ΔP прирост</b> — медианный рост перепада после вброса (кгс/см²);
           <b>Длит. эффекта</b> — медианная длительность эффекта (ч);
-          <b>Уровень</b> — качественная оценка по Score; <b>Деградация</b> — тренд Score от вброса к вбросу;
-          <b>Флаги</b> — предупреждения (мало данных, нестабильность и т.п.).
+          <b>ΔP×T</b> — площадь эффекта = ΔP × длительность (атм·ч);
+          <b>>Bl</b> — % времени ΔP ≥ baseline (2ч до вброса) — подъём и удержание;
+          <b>Деградация</b> — тренд Score от вброса к вбросу;
+          <b>Флаги</b> — предупреждения.
         </div>
         <div style="overflow-x:auto; margin-bottom:8px;">
         <table style="width:100%; border-collapse:collapse; font-size:0.82rem;">
           <thead><tr>
             <th style="${thL}">Реагент</th><th style="${th}">Вбросов</th><th style="${th}">Валидных</th>
-            <th style="${th}">Σ qty</th><th style="${th}">Q/шт мед.</th><th style="${th}">ΔP прирост</th>
-            <th style="${th}">Длит. эффекта</th><th style="${th}">Score</th><th style="${th}">Уровень</th>
-            <th style="${th}">Деградация</th><th style="${thL}">Флаги</th>
+            <th style="${th}">Σ qty</th><th style="${th}">Q/шт</th><th style="${th}">ΔP</th>
+            <th style="${th}">Эфф,ч</th><th style="${th}">ΔP×T</th><th style="${th}">>Bl</th><th style="${th}">Score</th><th style="${th}">Уровень</th>
+            <th style="${th}">Деград.</th><th style="${thL}">Флаги</th>
           </tr></thead><tbody>${body}</tbody>
         </table></div>`;
 
       // ─── Как считается Score (методика, парность с PDF) ───
       html += `<div style="margin:8px 0 10px; padding:10px 12px; background:#faf5ff; border:1px solid #e9d5ff; border-radius:8px; font-size:0.8rem; color:#374151; line-height:1.5;">
-        <b>Как считается Score (оценка эффективности реагента).</b> Score — единая оценка по каждому ИРВ (от вброса до следующего), агрегирующая <b>7 метрик</b> формы кривой ΔP с весами (Σ весов = 1):
+        <b>Как считается Score (оценка эффективности реагента).</b>
+        Score — единая оценка эффективности реагента, основанная на 3 метриках:
+        <br><br>
+        <b>Формула:</b> Score = (0.5 × dp_area + 0.3 × above_bl + 0.2 × Q/шт) × confidence
+        <br><br>
         <ul style="margin:4px 0; padding-left:18px;">
-          <li><b>Прирост ΔP_peak</b> (вес 0.25) — макс. рост перепада над фоном (0–3 кгс/см²); больше — лучше.</li>
-          <li><b>Длительность плато</b> (0.20) — суммарное время стабильного действия (0–6 ч); больше — лучше.</li>
-          <li><b>Длительность спада</b> (0.15) — суммарное время затухания (0–12 ч); дольше — лучше.</li>
-          <li><b>Скорость спада</b> (0.15) — |наклон| затухания (0–1 кгс/см²/ч); меньше — лучше.</li>
-          <li><b>Время отклика</b> (0.10) — от вброса до начала роста (0–2 ч); меньше — лучше.</li>
-          <li><b>Скорость роста</b> (0.10) — наклон первого подъёма (0–1 кгс/см²/ч); больше — лучше.</li>
-          <li><b>КИВ</b> (0.05) — доля рабочего времени (0–100%); больше — лучше.</li>
+          <li><b>dp_area (50%)</b> = ΔP_прирост × T_эффекта (атм·ч) — площадь эффекта.</li>
+          <li><b>above_bl (30%)</b> = % времени ΔP ≥ baseline (2ч до вброса) — подъём и удержание.</li>
+          <li><b>Q/шт (20%)</b> = прирост дебита на единицу реагента — удельная эффективность.</li>
+          <li><b>confidence</b> = min(1, валидных_ИРВ / 5) — штраф за малую выборку.</li>
         </ul>
-        Каждая метрика нормируется в [0..1], затем Score = 100 × Σ(вес × норм. значение). Пороги: <b style="color:#16a34a;">≥70 — хороший</b>, <b style="color:#ca8a04;">45–70 — средний</b>, <b style="color:#dc2626;">&lt;45 — слабый</b>.
+        Пороги: <b style="color:#16a34a;">≥70 — хороший</b>, <b style="color:#ca8a04;">45–70 — средний</b>, <b style="color:#dc2626;">&lt;45 — слабый</b>.
       </div>`;
     }
 
@@ -3819,32 +4162,103 @@
         // Детальная таблица интервалов (от вброса до следующего)
         const srtRows = rows.filter(r => r.event_time).slice()
           .sort((a, b) => new Date(a.event_time) - new Date(b.event_time));
+
+        // Расчёт корреляции интервал↔Score следующего ИРВ
+        const ivScorePairs = []; // [{interval_h, score}]
+        for (let i = 0; i < srtRows.length - 1; i++) {
+          const h = (new Date(srtRows[i + 1].event_time) - new Date(srtRows[i].event_time)) / 3600000;
+          const nextScore = srtRows[i + 1].extended && srtRows[i + 1].extended.score;
+          if (!isNaN(h) && nextScore != null) ivScorePairs.push({ h, sc: nextScore });
+        }
+        let corrStr = '—', optIntervalStr = '—', analysisText = '';
+        if (ivScorePairs.length >= 3) {
+          const mH = ivScorePairs.reduce((s, p) => s + p.h, 0) / ivScorePairs.length;
+          const mS = ivScorePairs.reduce((s, p) => s + p.sc, 0) / ivScorePairs.length;
+          let cov = 0, varH = 0, varS = 0;
+          for (const p of ivScorePairs) {
+            cov += (p.h - mH) * (p.sc - mS);
+            varH += (p.h - mH) ** 2;
+            varS += (p.sc - mS) ** 2;
+          }
+          const denom = Math.sqrt(varH * varS);
+          const corr = denom > 0 ? cov / denom : 0;
+          corrStr = corr.toFixed(2);
+          // Оптимальный интервал: диапазон интервалов где Score ≥ медианы Score
+          const scSorted = ivScorePairs.map(p => p.sc).sort((a, b) => a - b);
+          const scMedian = scSorted.length % 2 ? scSorted[(scSorted.length - 1) / 2] : (scSorted[scSorted.length / 2 - 1] + scSorted[scSorted.length / 2]) / 2;
+          const goodIntervals = ivScorePairs.filter(p => p.sc >= scMedian).map(p => p.h);
+          if (goodIntervals.length) {
+            const minh = Math.min(...goodIntervals), maxh = Math.max(...goodIntervals);
+            optIntervalStr = fmtH(minh) + ' – ' + fmtH(maxh);
+          }
+          // Описательный анализ: разбиваем на 3 группы по квартилям интервалов
+          const hSorted = ivScorePairs.map(p => p.h).sort((a, b) => a - b);
+          const q1 = hSorted[Math.floor(hSorted.length * 0.33)] || hSorted[0];
+          const q2 = hSorted[Math.floor(hSorted.length * 0.67)] || hSorted[hSorted.length - 1];
+          const grpShort = ivScorePairs.filter(p => p.h <= q1);
+          const grpMid = ivScorePairs.filter(p => p.h > q1 && p.h <= q2);
+          const grpLong = ivScorePairs.filter(p => p.h > q2);
+          const avgSc = (arr) => arr.length ? Math.round(arr.reduce((s, p) => s + p.sc, 0) / arr.length) : null;
+          const scShort = avgSc(grpShort), scMid = avgSc(grpMid), scLong = avgSc(grpLong);
+          const catLbl = (sc) => sc >= 70 ? 'хороший' : sc >= 45 ? 'средний' : 'слабый';
+          const catClr = (sc) => sc >= 70 ? '#16a34a' : sc >= 45 ? '#ca8a04' : '#dc2626';
+          // Найти лучшую группу
+          const groups = [
+            { name: 'короткие', range: `≤${fmtH(q1)}`, sc: scShort, n: grpShort.length },
+            { name: 'средние', range: `${fmtH(q1)}–${fmtH(q2)}`, sc: scMid, n: grpMid.length },
+            { name: 'длинные', range: `>${fmtH(q2)}`, sc: scLong, n: grpLong.length },
+          ].filter(g => g.sc != null && g.n >= 2);
+          if (groups.length >= 2) {
+            const best = groups.reduce((a, b) => (b.sc > a.sc ? b : a));
+            const worst = groups.reduce((a, b) => (b.sc < a.sc ? b : a));
+            const corrDesc = Math.abs(corr) < 0.15 ? 'слабая связь' : corr > 0 ? 'положительная связь (длиннее → лучше)' : 'отрицательная связь (короче → лучше)';
+            analysisText = `<div style="margin-top:6px; padding:8px 10px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:6px; font-size:0.82rem; color:#166534;">
+              <b>📊 Анализ периодичности:</b> ${corrDesc} (r=${corrStr}).<br>
+              • <b>${best.name.charAt(0).toUpperCase() + best.name.slice(1)}</b> интервалы (${best.range}): средний Score <b style="color:${catClr(best.sc)}">${best.sc}</b> (${catLbl(best.sc)}) — ${best.n} наблюдений.<br>
+              • <b>${worst.name.charAt(0).toUpperCase() + worst.name.slice(1)}</b> интервалы (${worst.range}): средний Score <b style="color:${catClr(worst.sc)}">${worst.sc}</b> (${catLbl(worst.sc)}) — ${worst.n} наблюдений.<br>
+              ⭐ <b>Рекомендация:</b> поддерживать интервал <b>${best.range}</b> для максимальной эффективности.
+            </div>`;
+          }
+        }
+
         let ivBody = '';
         for (let i = 0; i < srtRows.length - 1; i++) {
           const t0 = (srtRows[i].event_time || '').replace('T', ' ').slice(0, 16);
           const t1 = (srtRows[i + 1].event_time || '').replace('T', ' ').slice(0, 16);
           const h = (new Date(srtRows[i + 1].event_time) - new Date(srtRows[i].event_time)) / 3600000;
+          const nextScore = srtRows[i + 1].extended && srtRows[i + 1].extended.score;
+          const scCell = nextScore != null ? Math.round(nextScore) : '—';
           ivBody += `<tr><td style="padding:3px 8px; border-bottom:1px solid #eee;">${i + 1}</td>
             <td style="padding:3px 8px; border-bottom:1px solid #eee; font-family:monospace;">${_escHtml(t0)}</td>
             <td style="padding:3px 8px; border-bottom:1px solid #eee; font-family:monospace;">${_escHtml(t1)}</td>
             <td style="padding:3px 8px; border-bottom:1px solid #eee;">${_escHtml(srtRows[i].reagent || '—')} → ${_escHtml(srtRows[i + 1].reagent || '—')}</td>
-            <td style="padding:3px 8px; border-bottom:1px solid #eee; text-align:right; font-weight:600;">${fmtH(h)}</td></tr>`;
+            <td style="padding:3px 8px; border-bottom:1px solid #eee; text-align:right; font-weight:600;">${fmtH(h)}</td>
+            <td style="padding:3px 8px; border-bottom:1px solid #eee; text-align:right;">${scCell}</td></tr>`;
         }
         html += `<div style="margin:10px 0; padding:10px 12px; background:#faf5ff; border:1px solid #e9d5ff; border-radius:8px;">
           <div style="font-weight:600; color:#5b21b6; margin-bottom:2px;">⏱ Табл. Анализ периодичности вбросов</div>
           <div style="font-size:0.78rem; color:#6b7280; margin-bottom:6px;">${n} интервалов между ${_times.length} вбросами. CV = σ/среднее — мера регулярности дозирования: режим <b>${regime}</b>.</div>
           <div style="font-size:0.84rem; color:#374151; margin-bottom:6px;">${chip('Среднее', fmtH(mean))}${chip('Медиана', fmtH(median))}${chip('Мин', fmtH(srt[0]))}${chip('Макс', fmtH(srt[n - 1]))}${chip('σ', fmtH(sd))}${chip('CV', cv.toFixed(2))}</div>
-          <details><summary style="cursor:pointer; color:#5b21b6; font-size:0.82rem;">Полный список интервалов (${n})</summary>
+          <div style="font-size:0.84rem; color:#374151; margin-bottom:6px; padding-top:4px; border-top:1px dashed #e9d5ff;">
+            ${chip('Corr(интервал↔Score)', `<span style="font-weight:700; color:${parseFloat(corrStr) > 0.3 ? '#16a34a' : parseFloat(corrStr) < -0.3 ? '#dc2626' : '#6b7280'};">${corrStr}</span>`)}
+            ${chip('Оптимальный интервал', optIntervalStr)}
+          </div>
+          ${analysisText}
+          <details style="margin-top:6px;"><summary style="cursor:pointer; color:#5b21b6; font-size:0.82rem;">Полный список интервалов (${n})</summary>
             <table style="width:100%; border-collapse:collapse; font-size:0.8rem; margin-top:6px;">
-              <thead><tr style="background:#f5f3ff;"><th style="padding:4px 8px; text-align:left;">№</th><th style="padding:4px 8px; text-align:left;">От вброса</th><th style="padding:4px 8px; text-align:left;">До вброса</th><th style="padding:4px 8px; text-align:left;">Реагент</th><th style="padding:4px 8px; text-align:right;">Интервал</th></tr></thead>
-              <tbody>${ivBody}</tbody></table></details>
+              <thead><tr style="background:#f5f3ff;"><th style="padding:4px 8px; text-align:left;">№</th><th style="padding:4px 8px; text-align:left;">От вброса</th><th style="padding:4px 8px; text-align:left;">До вброса</th><th style="padding:4px 8px; text-align:left;">Реагент</th><th style="padding:4px 8px; text-align:right;">Интервал</th><th style="padding:4px 8px; text-align:right;">Score→</th></tr></thead>
+              <tbody>${ivBody}</tbody></table>
+            <div style="font-size:0.72rem; color:#9ca3af; margin-top:4px;"><i>Score→</i> — Score ИРВ после интервала (т.е. Score следующего вброса, на который повлияла длительность предыдущего интервала).</div>
+          </details>
         </div>`;
       }
       if (on('intervals_chart') && _times.length >= 2) {
         html += `<div style="margin-bottom:10px;">
-          <div style="font-weight:600; color:#5b21b6; font-size:0.9rem; margin-bottom:4px;">Диаграмма интервалов между вбросами</div>
-          <div id="irv-${_bid}-intervals" style="height:260px;"></div>
-          <div style="font-size:0.78rem; color:#6b7280; margin-top:4px;">Ступенчатая линия — длительность интервала (ч) между последовательными вбросами по их номеру; точки окрашены по реагенту начала интервала. Высокая неравномерность ступеней = нерегулярный режим дозирования.</div>
+          <div style="font-weight:600; color:#5b21b6; font-size:0.9rem; margin-bottom:4px;">Интервалы между вбросами</div>
+          <div id="irv-${_bid}-intervals" style="height:160px;"></div>
+          <div style="font-weight:600; color:#5b21b6; font-size:0.9rem; margin:8px 0 4px;">Score→ по номеру интервала</div>
+          <div id="irv-${_bid}-intervals-score" style="height:140px;"></div>
+          <div style="font-size:0.78rem; color:#6b7280; margin-top:4px;">Верхний график: длительность интервала (ч) между вбросами. Нижний: Score→ ИРВ после интервала. Визуально синхронизированы по оси X.</div>
         </div>`;
       }
     }
@@ -3907,7 +4321,7 @@
         <div style="margin-bottom:8px;">
           <div style="font-weight:600; color:#5b21b6; font-size:0.9rem; margin-bottom:4px;">Эффективность вбросов (Score по времени)</div>
           <div id="irv-${bid}-score" style="height:300px; width:100%;"></div>
-          <div style="font-size:0.78rem; color:#6b7280; margin-top:4px;">Столбики — Score (0–100) каждого вброса во времени, цвет по реагенту; пунктир: 70 — «хороший», 45 — «средний». Динамика качества вбросов.</div></div>`;
+          <div style="font-size:0.78rem; color:#6b7280; margin-top:4px;">Столбики — Score (0–100) каждого вброса во времени, цвет по реагенту; пунктир: 70 — «хороший», 45 — «средний». <b>Без confidence-штрафа</b> (штраф применяется только к агрегированному Score реагента в таблице).</div></div>`;
     }
 
     return html;
@@ -3920,11 +4334,11 @@
     const scores = (snap.scores || []).slice().sort((a, b) => (b.score || 0) - (a.score || 0));
     if (!rows.length && !scores.length) return;
 
-    const PALETTE = ['#3b82f6', '#ef4444', '#16a34a', '#f59e0b', '#8b5cf6',
-                     '#ec4899', '#0ea5e9', '#22c55e', '#d946ef', '#14b8a6'];
+    // Цвета по реагентам (из БД + fallback)
     const reagentNames = [...new Set(rows.map(x => x.reagent).filter(Boolean))];
+    const fallbackColors = buildFallbackColors(reagentNames);
     const colorByReagent = {};
-    reagentNames.forEach((n, i) => { colorByReagent[n] = PALETTE[i % PALETTE.length]; });
+    reagentNames.forEach(n => { colorByReagent[n] = getReagentColor(n, fallbackColors); });
 
     const qtyByReagent = {}, cntByReagent = {};
     let totalQty = 0, qtyKnownCount = 0;
@@ -3991,15 +4405,17 @@
       } catch (e) { /* no-op */ }
     }
 
-    // 3) Интервалы между вбросами — СТУПЕНЧАТЫЙ график (stair), отличный по
-    // стилю от столбчатого Score-графика. Линия-ступень = интервал по № вброса;
-    // точки окрашены по реагенту начала интервала. — 2.8
+    // 3) Интервалы между вбросами — ДВА STACKED графика:
+    // Верхний: интервал в часах (ступенчатая линия + точки по реагенту).
+    // Нижний: Score→ следующего вброса (столбики с цветом по категории).
     const ivEl = document.getElementById(idPrefix + 'intervals');
+    const scEl2 = document.getElementById(idPrefix + 'intervals-score');
     if (ivEl && rows.length >= 2) {
       const srt = rows.filter(r => r.event_time).slice()
         .sort((a, b) => new Date(a.event_time) - new Date(b.event_time));
       const xs = [], ys = [];
-      const byReagent = {};  // реагент → точки (для легенды по цвету)
+      const scoreXs = [], scoreYs = [], scoreColors = [], scoreHov = [];
+      const byReagent = {};
       for (let i = 0; i < srt.length - 1; i++) {
         const h = (new Date(srt[i + 1].event_time) - new Date(srt[i].event_time)) / 3600000;
         if (isNaN(h)) continue;
@@ -4008,8 +4424,15 @@
         const g = (byReagent[name] = byReagent[name] || { x: [], y: [], hov: [] });
         g.x.push(i + 1); g.y.push(h);
         g.hov.push(`${name}<br>${(srt[i].event_time || '').slice(0, 16)}<br>интервал ${h.toFixed(1)} ч`);
+        const nextScore = srt[i + 1].extended && srt[i + 1].extended.score;
+        if (nextScore != null) {
+          scoreXs.push(i + 1); scoreYs.push(nextScore);
+          const cat = nextScore >= 70 ? '#16a34a' : nextScore >= 45 ? '#ca8a04' : '#dc2626';
+          scoreColors.push(cat);
+          scoreHov.push(`Score→ ${Math.round(nextScore)}<br>интервал ${h.toFixed(1)} ч<br>${(srt[i + 1].reagent || '—')}`);
+        }
       }
-      // Ступенчатая линия (без легенды) + точки по реагентам (с легендой по цвету).
+      // Верхний график: интервалы
       const ivTraces = [{
         type: 'scatter', mode: 'lines', x: xs, y: ys,
         line: { shape: 'hv', color: '#7c3aed', width: 2 },
@@ -4020,31 +4443,94 @@
         const g = byReagent[name];
         ivTraces.push({
           type: 'scatter', mode: 'markers', name: name, x: g.x, y: g.y,
-          marker: { color: colorByReagent[name] || '#9ca3af', size: 10, line: { color: '#fff', width: 1 } },
+          marker: { color: colorByReagent[name] || '#9ca3af', size: 8, line: { color: '#fff', width: 1 } },
           text: g.hov, hovertemplate: '%{text}<extra></extra>',
         });
       }
+      const xRange = xs.length ? [0.5, xs.length + 0.5] : undefined;
       try {
         window.Plotly.newPlot(ivEl, ivTraces, {
-          margin: { l: 52, r: 12, t: 12, b: 64 },
-          xaxis: { title: { text: '№ интервала между вбросами', font: { size: 12 } }, tickfont: { size: 11 }, dtick: 1 },
-          yaxis: { title: { text: 'Интервал, ч', font: { size: 12 } }, tickfont: { size: 11 }, rangemode: 'tozero' },
-          font: { size: 12 }, showlegend: true,
-          legend: { orientation: 'h', y: -0.28, x: 0.5, xanchor: 'center', font: { size: 11 },
-                    title: { text: 'Реагент начала интервала:', font: { size: 11 } } },
+          margin: { l: 48, r: 12, t: 8, b: 24 },
+          xaxis: { tickfont: { size: 10 }, dtick: 5, range: xRange, showticklabels: false },
+          yaxis: { title: { text: 'ч', font: { size: 11 } }, tickfont: { size: 10 }, rangemode: 'tozero' },
+          font: { size: 11 }, showlegend: true,
+          legend: { orientation: 'h', y: 1.15, x: 0.5, xanchor: 'center', font: { size: 9 } },
         }, { displaylogo: false, responsive: true });
       } catch (e) { /* no-op */ }
+      // Нижний график: Score→ (столбики)
+      if (scEl2 && scoreXs.length) {
+        try {
+          window.Plotly.newPlot(scEl2, [{
+            type: 'bar', x: scoreXs, y: scoreYs,
+            marker: { color: scoreColors },
+            text: scoreHov, hovertemplate: '%{text}<extra></extra>',
+          }], {
+            margin: { l: 48, r: 12, t: 8, b: 32 },
+            xaxis: { title: { text: '№ интервала', font: { size: 10 } }, tickfont: { size: 10 }, dtick: 5, range: xRange },
+            yaxis: { title: { text: 'Score→', font: { size: 11 } }, tickfont: { size: 10 }, range: [0, 105] },
+            font: { size: 11 }, showlegend: false,
+            shapes: [
+              { type: 'line', xref: 'paper', x0: 0, x1: 1, y0: 70, y1: 70, line: { color: '#16a34a', width: 1, dash: 'dash' } },
+              { type: 'line', xref: 'paper', x0: 0, x1: 1, y0: 45, y1: 45, line: { color: '#ca8a04', width: 1, dash: 'dash' } },
+            ],
+          }, { displaylogo: false, responsive: true });
+        } catch (e) { /* no-op */ }
+      }
     }
   }
 
-  // Блок «Оценка эффективности»: 3 ОТДЕЛЬНЫХ графика (разные размерности) —
-  // Дебит Q, Перепад ΔP, Нерабочее время — столбики по B1/B2/R/R★.
-  function _renderEffectivenessChart(snap, idPrefix, parts) {
-    if (!window.Plotly || !snap) return;
+  // ═══ Серии «Оценки эффективности» — ЕДИНЫЙ источник для таблицы и графиков ═══
+  // Порядок: B1 → B2 → Адаптация (ист.) → предыдущие периоды → R (текущий) → R★.
+  // prevPeriods: [{key,label,sublabel,metrics}] — снапшоты сохранённых отчётов-периодов
+  // этой скважины (выбраны галочками в конструкторе). Всегда показываются, если попали
+  // в снапшот. delta=false у B1/B2 — от них считается эффект, у них самих дельты нет.
+  // PARITY: тот же порядок колонок — в _format_adaptation_block (eff_cols) и .tex.
+  const EFF_PREV_COLORS = ['#0ea5e9', '#f43f5e', '#84cc16', '#a855f7', '#f97316', '#14b8a6'];
+  const EFF_SCHEMES = {
+    default: { b1: '#f59e0b', b2: '#94a3b8', adapt: '#8b5cf6', r: '#3b82f6', rstar: '#22c55e' },
+    cool:    { b1: '#06b6d4', b2: '#94a3b8', adapt: '#8b5cf6', r: '#6366f1', rstar: '#10b981' },
+    warm:    { b1: '#f97316', b2: '#a8a29e', adapt: '#8b5cf6', r: '#e11d48', rstar: '#f59e0b' },
+    mono:    { b1: '#cbd5e1', b2: '#94a3b8', adapt: '#8b5cf6', r: '#64748b', rstar: '#1e293b' },
+    vivid:   { b1: '#a855f7', b2: '#94a3b8', adapt: '#8b5cf6', r: '#ec4899', rstar: '#14b8a6' },
+  };
+
+  function _effSeries(snap, parts) {
     parts = parts || {};
     const on = (k) => parts[k] !== false;
-    const opt = snap.optimal || {}, obs = snap.observation || {},
-          b1 = snap.b1 || {}, ad = snap.adaptation || {};
+    const num = (v) => (v == null || isNaN(v)) ? null : Number(v);
+    const opt = snap.optimal || {}, obs = snap.observation || {}, b1 = snap.b1 || {}, ad = snap.adaptation || {};
+    const histAdapt = snap.histAdaptation || null;
+    const hasHistAdapt = histAdapt && histAdapt.flow_median != null;
+    const scheme = EFF_SCHEMES[(snap.display || {}).eff_color_scheme] || EFF_SCHEMES.default;
+    const periodLabel = snap.periodTitle || 'Адаптация';
+    const down = (o) => (o.shutdown_min_total != null) ? o.shutdown_min_total / 60 : num(o.downtime_hours);
+    const mk = (kind, label, o, color, delta) => ({
+      kind: kind, label: label, delta: delta,
+      q: num(o.flow_median != null ? o.flow_median : o.q_total_median),
+      qa: num(o.flow_avg != null ? o.flow_avg : o.q_total_avg),
+      dp: num(o.dp_median), down: down(o), kiv: num(o.utilization_pct), score: num(o.score),
+      color: color,
+    });
+    const ser = [];
+    if (on('series_b1')) ser.push(mk('b1', 'УзКорГаз (сводки)', b1, scheme.b1, false));
+    if (on('series_b2')) ser.push(mk('b2', 'B2 (Наблюдение)', obs, scheme.b2, false));
+    if (hasHistAdapt && on('series_adapt')) ser.push(mk('adapt', 'Адаптация (ист.)', histAdapt, scheme.adapt, true));
+    (snap.prevPeriods || []).forEach((pp, i) => {
+      const s = mk('prev', pp.label || ('Период ' + (i + 1)), pp.metrics || {}, EFF_PREV_COLORS[i % EFF_PREV_COLORS.length], true);
+      s.sublabel = pp.sublabel || '';
+      ser.push(s);
+    });
+    if (on('series_r')) ser.push(mk('r', 'R (' + periodLabel + ')', ad, scheme.r, true));
+    if (on('series_rstar')) ser.push(mk('rstar', 'R★ (Оптимум)', opt, scheme.rstar, true));
+    return ser;
+  }
+
+  // Блок «Оценка эффективности»: 3 ОТДЕЛЬНЫХ графика (разные размерности) —
+  // Дебит Q, Перепад ΔP, Нерабочее время — столбики по сериям (_effSeries).
+  function _renderEffectivenessChart(snap, idPrefix, parts) {
+    if (!window.Plotly || !snap) return;
+    const ser = _effSeries(snap, parts);
+    if (!ser.length) return;
     const disp = snap.display || {};
     // Тип: bar | lollipop | dot | diff (разница/эффект). Совместимость: старые
     // hbar/vbar = bar с заданной ориентацией.
@@ -4053,51 +4539,39 @@
     let horiz;
     if (style === 'hbar') horiz = true;
     else if (style === 'vbar') horiz = false;
-    else horiz = (disp.eff_orientation || 'v') === 'h';   // ориентация для всех типов (bar по умолч. вертик.)
-    // Цветовые схемы [B1, B2, R, R★]
-    const SCHEMES = {
-      default: ['#f59e0b', '#94a3b8', '#3b82f6', '#22c55e'],
-      cool:    ['#06b6d4', '#94a3b8', '#6366f1', '#10b981'],
-      warm:    ['#f97316', '#a8a29e', '#e11d48', '#f59e0b'],
-      mono:    ['#cbd5e1', '#94a3b8', '#64748b', '#1e293b'],
-      vivid:   ['#a855f7', '#94a3b8', '#ec4899', '#14b8a6'],
-    };
-    const fullColors = SCHEMES[disp.eff_color_scheme] || SCHEMES.default;
-    const want = [on('series_b1'), on('series_b2'), on('series_r'), true];
-    const idx = [0, 1, 2, 3].filter((i) => want[i]);
-    const FULL_CATS = ['Данные УзКорГаз<br>(суточные сводки)', 'B2 (Наблюдение)', 'R (Адаптация)', 'R★ (Оптимум)'];
-    const cats = FULL_CATS.filter((_, i) => want[i]);
-    const colors = fullColors.filter((_, i) => want[i]);
-    const b1q = b1.flow_median != null ? b1.flow_median : b1.q_total_median;
-    const b1down = b1.shutdown_min_total != null ? b1.shutdown_min_total / 60 : b1.downtime_hours;
+    else horiz = (disp.eff_orientation || 'v') === 'h';
+    const cats = ser.map(s => s.label);
+    const colors = ser.map(s => s.color);
     const cfg = { displaylogo: false, responsive: true, modeBarButtonsToRemove: ['lasso2d', 'select2d'] };
-    // diff: между какими периодами фиксируем разницу (база → цель)
-    const clampI = (x, def) => Math.max(0, Math.min(3, (x == null ? def : x)));
-    const baseIdx = clampI(disp.eff_diff_base, 1);    // по умолч. B2 (наблюдение)
-    const tgtIdx = clampI(disp.eff_diff_target, 3);   // по умолч. R★ (оптимум)
+    // diff: между какими сериями фиксируем разницу (база → цель). Индексы — в
+    // текущем (отфильтрованном) списке серий; сохранённые значения клампим.
+    const maxIdx = ser.length - 1;
+    const clampI = (x, def) => Math.max(0, Math.min(maxIdx, (x == null ? def : x)));
+    const baseIdx = clampI(disp.eff_diff_base, Math.min(1, maxIdx));
+    const tgtIdx = clampI(disp.eff_diff_target, maxIdx);
+    // Якорь эффекта = наблюдение (B2), если оно в списке; иначе первая серия.
+    const anchorIdx = Math.max(0, ser.findIndex(s => s.kind === 'b2'));
     const num = (x) => (x == null || isNaN(x)) ? null : Number(x);
     const noData = (el) => { el.innerHTML = '<div style="color:#9ca3af;font-size:0.8rem;text-align:center;padding-top:70px;">нет данных</div>'; };
-    // Оси под ориентацию: cat-ось (категории) + val-ось (значения)
     const axes = (unit) => {
       const valAx = { title: { text: unit, font: { size: 12 } }, rangemode: 'tozero', zeroline: true, zerolinecolor: '#cbd5e1', gridcolor: '#eef1f4', tickfont: { size: 11 } };
       const catAx = { automargin: true, tickfont: { size: 12 } };
       if (horiz) { catAx.autorange = 'reversed'; return { xaxis: valAx, yaxis: catAx, margin: { l: 8, r: 92, t: 16, b: 30 } }; }
       return { xaxis: catAx, yaxis: valAx, margin: { l: 56, r: 16, t: 16, b: 56 } };
     };
-    const plot = (suffix, vals, unit, dec, betterUp) => {
+    const plot = (suffix, key, unit, dec, betterUp) => {
       const el = document.getElementById(idPrefix + suffix);
       if (!el) return;
+      const vals = ser.map(s => num(s[key]));
       let traces, layout;
-      // ── Диаграмма «Разница / эффект»: периоды + опорная линия базы + зона
-      //    улучшения (фон) + дельты-бейджи относительно базы ──
+      // ── Диаграмма «Разница / эффект»: серии + опорная линия базы + зона улучшения ──
       if (baseStyle === 'diff') {
-        const v = idx.map((i) => vals[i]).map(num);
-        if (!v.some((x) => x != null)) { noData(el); return; }
-        const baseV = num(vals[baseIdx]);
-        const fin = v.filter((x) => x != null).concat(baseV != null ? [baseV] : []);
+        if (!vals.some(x => x != null)) { noData(el); return; }
+        const baseV = vals[baseIdx];
+        const fin = vals.filter(x => x != null).concat(baseV != null ? [baseV] : []);
         const maxV = fin.length ? Math.max.apply(null, fin) : 1;
-        const lbls = v.map((x) => x == null ? '' : x.toFixed(dec) + ' ' + unit);
-        const bd = horiz ? { orientation: 'h', y: cats, x: v } : { x: cats, y: v };
+        const lbls = vals.map(x => x == null ? '' : x.toFixed(dec) + ' ' + unit);
+        const bd = horiz ? { orientation: 'h', y: cats, x: vals } : { x: cats, y: vals };
         traces = [Object.assign({ type: 'bar', marker: { color: colors, line: { width: 0 } }, width: 0.6,
           text: lbls, textposition: 'inside', insidetextanchor: horiz ? 'start' : 'middle', textfont: { size: 12, color: '#fff' }, cliponaxis: false,
           hovertemplate: '%{' + (horiz ? 'y' : 'x') + '}<br>%{' + (horiz ? 'x' : 'y') + ':.' + dec + 'f} ' + unit + '<extra></extra>' }, bd)];
@@ -4110,82 +4584,73 @@
             shapes.push({ type: 'rect', xref: 'paper', yref: 'y', x0: 0, x1: 1, y0: baseV, y1: maxV * 1.2, fillcolor: 'rgba(34,197,94,0.07)', line: { width: 0 }, layer: 'below' });
             shapes.push({ type: 'line', xref: 'paper', yref: 'y', x0: 0, x1: 1, y0: baseV, y1: baseV, line: { color: '#475569', width: 1.6, dash: 'dash' } });
           }
-          idx.forEach((gi, k) => {
-            if (gi === baseIdx || v[k] == null) return;
-            const delta = v[k] - baseV;
+          vals.forEach((v, k) => {
+            if (k === baseIdx || v == null) return;
+            const delta = v - baseV;
             const improved = (delta > 0) === betterUp;
             const col = improved ? '#16a34a' : '#dc2626';
             const pct = baseV ? (delta / Math.abs(baseV) * 100) : null;
             const txt = (delta >= 0 ? '▲ +' : '▼ ') + delta.toFixed(dec) + (pct != null ? ' (' + (delta >= 0 ? '+' : '') + pct.toFixed(0) + '%)' : '');
             anns.push(horiz
-              ? { x: v[k], y: cats[k], text: txt, showarrow: false, xanchor: 'left', xshift: 6, font: { size: 12, color: col }, bgcolor: 'rgba(255,255,255,0.92)', bordercolor: col, borderwidth: 1, borderpad: 2 }
-              : { x: cats[k], y: v[k], text: txt, showarrow: false, yanchor: 'bottom', yshift: 6, font: { size: 12, color: col }, bgcolor: 'rgba(255,255,255,0.92)', bordercolor: col, borderwidth: 1, borderpad: 2 });
+              ? { x: v, y: cats[k], text: txt, showarrow: false, xanchor: 'left', xshift: 6, font: { size: 12, color: col }, bgcolor: 'rgba(255,255,255,0.92)', bordercolor: col, borderwidth: 1, borderpad: 2 }
+              : { x: cats[k], y: v, text: txt, showarrow: false, yanchor: 'bottom', yshift: 6, font: { size: 12, color: col }, bgcolor: 'rgba(255,255,255,0.92)', bordercolor: col, borderwidth: 1, borderpad: 2 });
           });
         }
         layout = Object.assign({ font: { size: 13 }, showlegend: false, bargap: 0.45, plot_bgcolor: '#fff', paper_bgcolor: '#fff', shapes: shapes, annotations: anns,
-          title: { text: 'Эффект относительно базы (' + FULL_CATS[baseIdx].replace('<br>', ' ') + ')', font: { size: 12, color: '#475569' } } }, axes(unit));
+          title: { text: 'Эффект относительно базы (' + cats[baseIdx] + ')', font: { size: 12, color: '#475569' } } }, axes(unit));
         layout.margin = horiz ? { l: 8, r: 160, t: 30, b: 30 } : { l: 56, r: 16, t: 42, b: 56 };
         try { Plotly.newPlot(el, traces, layout, cfg); } catch (e) { console.warn('eff diff ' + suffix, e); }
         return;
       }
       // ── bar / lollipop / dot ──
-      const v = idx.map((i) => vals[i]).map(num);
-      if (!v.some((x) => x != null)) { noData(el); return; }
-      const lbls = v.map((x) => x == null ? '' : x.toFixed(dec) + ' ' + unit);
+      if (!vals.some(x => x != null)) { noData(el); return; }
+      const lbls = vals.map(x => x == null ? '' : x.toFixed(dec) + ' ' + unit);
       const txtPos = horiz ? 'middle right' : 'top center';
-      let effAnns = [], effShapes = [], effRange = null;   // линии баз + зона + дельты R,R★ к базам
+      const effAnns = [], effShapes = [];
       if (baseStyle === 'lollipop') {
         const lc = [], lv = [];
-        cats.forEach((c, i) => { if (v[i] != null) { lc.push(c, c, null); lv.push(0, v[i], null); } });
+        cats.forEach((c, i) => { if (vals[i] != null) { lc.push(c, c, null); lv.push(0, vals[i], null); } });
         const stem = horiz ? { x: lv, y: lc } : { x: lc, y: lv };
-        const mk = horiz ? { x: v, y: cats } : { x: cats, y: v };
+        const mk = horiz ? { x: vals, y: cats } : { x: cats, y: vals };
         traces = [
           Object.assign({ type: 'scatter', mode: 'lines', line: { color: '#cbd5e1', width: 2.5 }, hoverinfo: 'skip' }, stem),
           Object.assign({ type: 'scatter', mode: 'markers+text', marker: { color: colors, size: 17, line: { color: '#fff', width: 1.5 } }, text: lbls, textposition: txtPos, textfont: { size: 13, color: '#374151' }, cliponaxis: false }, mk),
         ];
       } else if (baseStyle === 'dot') {
-        const mk = horiz ? { x: v, y: cats } : { x: cats, y: v };
+        const mk = horiz ? { x: vals, y: cats } : { x: cats, y: vals };
         traces = [Object.assign({ type: 'scatter', mode: 'markers+text', marker: { color: colors, size: 19, symbol: 'circle', line: { color: '#fff', width: 2 } }, text: lbls, textposition: txtPos, textfont: { size: 13, color: '#374151' }, cliponaxis: false }, mk)];
-      } else {  // СОВРЕМЕННЫЙ дизайн (lollipop с якорем B2) — стержень B2→значение = дельта;
-        //          одна якорная вертикаль B2; цвет = направление (лучше/хуже базы); чистый текст.
-        const baseB2 = num(vals[1]);    // якорь = наблюдение (точка отсчёта эффекта)
-        const PCOL = ['#9e9e9e', '#455a64', '#1976d2', '#2e7d32'];   // B1, B2, R, R★
-        const GOODC = { 2: '#1976d2', 3: '#2e7d32' };
-        const cat = (gi) => FULL_CATS[gi].replace('<br>', ' ');
-        const dirColor = (gi, val) => {
-          if (gi !== 2 && gi !== 3) return PCOL[gi];
-          if (baseB2 == null) return GOODC[gi];
-          return (betterUp ? (val > baseB2) : (val < baseB2)) ? GOODC[gi] : '#c62828';
-        };
-        // Строки снизу вверх: B1, B2, R, R★ (фильтр по idx → можно скрыть любой период).
-        const rows = [0, 1, 2, 3].filter((gi) => idx.indexOf(gi) >= 0 && num(vals[gi]) != null);
-        const yCats = rows.map(cat);
+      } else {
+        // Дизайн по умолчанию: якорная вертикаль B2, стержень B2→значение = дельта,
+        // цвет = направление (лучше/хуже базы). Дельта — только у серий с delta=true.
+        const baseB2 = vals[anchorIdx];
+        const rows = ser.map((s, i) => i).filter(i => vals[i] != null);
+        const yCats = rows.map(i => cats[i]);
         traces = [];
-        rows.forEach((gi) => {
-          const val = num(vals[gi]);
-          const color = dirColor(gi, val);
-          if (gi !== 1 && baseB2 != null) {   // стержень от B2 до значения (кроме самой базы)
-            traces.push({ type: 'scatter', mode: 'lines', x: [baseB2, val], y: [cat(gi), cat(gi)], line: { color: color, width: 3 }, hoverinfo: 'skip', showlegend: false });
+        rows.forEach((i) => {
+          const s = ser[i], val = vals[i];
+          const color = (!s.delta || baseB2 == null) ? s.color
+            : ((betterUp ? (val > baseB2) : (val < baseB2)) ? s.color : '#c62828');
+          if (i !== anchorIdx && baseB2 != null) {
+            traces.push({ type: 'scatter', mode: 'lines', x: [baseB2, val], y: [cats[i], cats[i]], line: { color: color, width: 3 }, hoverinfo: 'skip', showlegend: false });
           }
-          traces.push({ type: 'scatter', mode: 'markers', x: [val], y: [cat(gi)], marker: { size: 15, color: color }, showlegend: false,
-            hovertemplate: cat(gi) + ': %{x:.' + dec + 'f} ' + unit + '<extra></extra>' });
-          if (gi === 1) {
-            effAnns.push({ x: val, y: cat(gi), text: 'база', showarrow: false, xanchor: 'right', xshift: -10, font: { size: 11, color: '#455a64' } });
-          } else if ((gi === 2 || gi === 3) && baseB2 != null) {
+          traces.push({ type: 'scatter', mode: 'markers', x: [val], y: [cats[i]], marker: { size: 15, color: color }, showlegend: false,
+            hovertemplate: cats[i] + ': %{x:.' + dec + 'f} ' + unit + '<extra></extra>' });
+          const valTxt = val.toFixed(dec) + ' ' + unit;
+          if (s.delta && baseB2 != null) {
             const d = val - baseB2, pct = baseB2 ? (d / Math.abs(baseB2) * 100) : null;
-            const txt = (d >= 0 ? '+' : '') + d.toFixed(dec) + ' ' + unit + (pct != null ? ' (' + (d >= 0 ? '+' : '') + pct.toFixed(0) + '%)' : '');
-            effAnns.push({ x: val, y: cat(gi), text: txt, showarrow: false, xanchor: 'left', xshift: 12, font: { size: 12, color: color }, bgcolor: 'rgba(255,255,255,0.7)' });
+            const deltaTxt = (d >= 0 ? '+' : '') + d.toFixed(dec) + ' (' + (d >= 0 ? '+' : '') + (pct || 0).toFixed(0) + '%)';
+            effAnns.push({ x: val, y: cats[i], text: valTxt + '  ' + deltaTxt, showarrow: false, xanchor: 'left', xshift: 12, font: { size: 12, color: color }, bgcolor: 'rgba(255,255,255,0.7)' });
           } else {
-            effAnns.push({ x: val, y: cat(gi), text: val.toFixed(dec) + ' ' + unit, showarrow: false, xanchor: 'left', xshift: 12, font: { size: 11, color: '#9e9e9e' }, bgcolor: 'rgba(255,255,255,0.7)' });
+            effAnns.push({ x: val, y: cats[i], text: valTxt, showarrow: false, xanchor: 'left', xshift: 12, font: { size: 11, color: s.color }, bgcolor: 'rgba(255,255,255,0.7)' });
           }
         });
         if (baseB2 != null) effShapes.push({ type: 'line', xref: 'x', yref: 'paper', x0: baseB2, x1: baseB2, y0: 0, y1: 1, line: { color: '#455a64', width: 1.5 } });
-        const allv = rows.map((gi) => num(vals[gi])).filter((x) => x != null);
+        const allv = rows.map(i => vals[i]);
         if (baseB2 != null) allv.push(baseB2);
         const mx2 = allv.length ? Math.max.apply(null, allv) : 1;
-        const TINT = { 'eff-q': 'rgba(79,70,229,0.04)', 'eff-dp': 'rgba(13,148,136,0.04)', 'eff-down': 'rgba(225,29,72,0.04)' };
+        const TINT0 = { 'eff-q': 'rgba(79,70,229,0.04)', 'eff-dp': 'rgba(13,148,136,0.04)', 'eff-down': 'rgba(225,29,72,0.04)' };
         layout = {
-          font: { size: 13 }, showlegend: false, plot_bgcolor: TINT[suffix] || '#fff', paper_bgcolor: '#fff',
+          font: { size: 13 }, showlegend: false, plot_bgcolor: TINT0[suffix] || '#fff', paper_bgcolor: '#fff',
           margin: { l: 8, r: 175, t: 14, b: 34 }, annotations: effAnns, shapes: effShapes,
           xaxis: { title: { text: unit, font: { size: 12 } }, rangemode: 'tozero', range: [0, mx2 * 1.12], zeroline: false, showgrid: false, tickfont: { size: 11 } },
           yaxis: { categoryarray: yCats, categoryorder: 'array', automargin: true, tickfont: { size: 12 } },
@@ -4195,17 +4660,14 @@
       }
       const TINT = { 'eff-q': 'rgba(79,70,229,0.045)', 'eff-dp': 'rgba(13,148,136,0.05)', 'eff-down': 'rgba(225,29,72,0.045)' };
       layout = Object.assign({ font: { size: 13 }, showlegend: false, bargap: 0.42, plot_bgcolor: TINT[suffix] || '#fff', paper_bgcolor: '#fff', annotations: effAnns, shapes: effShapes }, axes(unit));
-      if (effRange) {
-        if (horiz) { layout.xaxis = Object.assign({}, layout.xaxis, { range: effRange }); layout.margin = Object.assign({}, layout.margin, { r: 150 }); }
-        else { layout.yaxis = Object.assign({}, layout.yaxis, { range: effRange }); }
-      }
       try { Plotly.newPlot(el, traces, layout, cfg); } catch (e) { console.warn('eff ' + suffix, e); }
     };
     // betterUp: рост хорош для Q и ΔP (больше дебит/вынос воды), плох для простоев.
-    plot('eff-q', [b1q, obs.flow_median, ad.flow_median, opt.flow_median], 'тыс.м³/сут', 2, true);
-    plot('eff-dp', [b1.dp_median, obs.dp_median, ad.dp_median, opt.dp_median], 'кгс/см²', 2, true);
-    plot('eff-down', [b1down, obs.downtime_hours, ad.downtime_hours, opt.downtime_hours], 'ч', 1, false);
+    plot('eff-q', 'q', 'тыс.м³/сут', 2, true);
+    plot('eff-dp', 'dp', 'кгс/см²', 2, true);
+    plot('eff-down', 'down', 'ч', 1, false);
   }
+
 
   // Рендер Plotly-графиков для adaptation_period_analysis
   function _renderAdaptationCharts(snap, idPrefix) {
@@ -4370,11 +4832,19 @@
     if (elDown) {
       try {
         const cdd = snap.adaptation.chart_data || [];
+        // ПРАВИЛО «продувка = простой»: весь цикл продувки (стравливание + набор
+        // давления, скважина закрыта) — простой, НЕ работа. Час = простой, если
+        // попадает в период простоя/продувки (downtime_periods, purge-aware) ИЛИ Q≤0.
+        // Иначе набор давления (p_tube растёт → ΔP большой → Q>0) ложно = «работа».
+        const _dtp = (snap.adaptation.downtime_periods_list || [])
+          .map(p => [p.start, p.end]).filter(([s, e]) => s && e);
+        const _inDown = (t) => t && _dtp.some(([s, e]) => t >= s && t <= e);
         const work = {}, down = {};
         for (const p of cdd) {
           const day = (p.t || '').slice(0, 10); if (!day) continue;
           const q = p.q;
-          if (q != null && !isNaN(q) && Number(q) > 0) work[day] = (work[day] || 0) + 1;
+          const isWork = (q != null && !isNaN(q) && Number(q) > 0) && !_inDown(p.t);
+          if (isWork) work[day] = (work[day] || 0) + 1;
           else down[day] = (down[day] || 0) + 1;
         }
         const days = [...new Set([...Object.keys(work), ...Object.keys(down)])].sort();

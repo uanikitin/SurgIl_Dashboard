@@ -140,6 +140,24 @@
   .wz-step .label { flex: 1; line-height: 1.2; }
   .wz-step .sub { font-size: 0.72rem; color: #888; display: block; margin-top: 0.1rem; }
 
+  /* Разделитель между основными и вспомогательными шагами */
+  .wz-step-divider {
+    margin: 0.8rem 0 0.5rem;
+    padding: 0.4rem 0.6rem;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #999;
+    border-top: 1px solid #e0e0e0;
+    text-align: center;
+  }
+  /* Вспомогательные шаги — меньше, без номера */
+  .wz-step-aux { opacity: 0.9; }
+  .wz-step-aux .num { background: transparent; color: #999; font-size: 1rem; }
+  .wz-step-aux.active .num { background: transparent; color: #1976D2; }
+  .wz-step-aux.done .num { background: transparent; color: #4caf50; }
+  .wz-step-aux.done .num::before { content: ''; }
+
   .wz-included-count {
     margin-top: 0.5rem; padding: 0.5rem 0.7rem;
     background: #f0f7ff; border: 1px solid #cfe5ff;
@@ -1344,25 +1362,37 @@
   const state = {
     well: null,            // {id, number, name, horizon, choke_mm}
     currentStep: 1,
+    lastMainStep: 1,       // для возврата из aux-шагов
     steps: {
+      // Основные шаги (group: 'main') с displayOrder 1-6
       1: { title: 'Скважина', sub: 'описание объекта',
-           include: true,  status: 'todo', data: { work_start: '', desc: '' } },
+           include: true,  status: 'todo', data: { work_start: '', desc: '' },
+           group: 'main', displayOrder: 1 },
       2: { title: 'Заказчик (B1)', sub: 'исходные данные',
-           include: false, status: 'todo', data: { periods: [] } },
+           include: false, status: 'todo', data: { periods: [] },
+           group: 'main', displayOrder: 2 },
       3: { title: 'Наблюдение (B2)', sub: 'наши данные до работ',
-           include: true,  status: 'todo', data: {} },
-      4: { title: 'Кросс-валидация', sub: 'наши ↔ заказчик',
-           include: false, status: 'todo', data: {} },
+           include: true,  status: 'todo', data: {},
+           group: 'main', displayOrder: 3 },
       5: { title: 'Адаптация', sub: 'этап + оптимум R★',
-           include: true,  status: 'todo', data: {} },
-      6: { title: 'Сводное сравнение', sub: 'B1/B2/R/R★',
-           include: true,  status: 'todo', data: {} },
-      7: { title: 'Сборка отчёта', sub: 'предпросмотр + PDF',
-           include: true,  status: 'todo', data: {} },
+           include: true,  status: 'todo', data: {},
+           group: 'main', displayOrder: 4 },
       8: { title: 'Периоды', sub: 'отчёты за период',
-           include: false, status: 'todo', data: {} },
+           include: false, status: 'todo', data: {},
+           group: 'main', displayOrder: 5 },
+      7: { title: 'Сборка отчёта', sub: 'предпросмотр + PDF',
+           include: true,  status: 'todo', data: {},
+           group: 'main', displayOrder: 6 },
+      // Вспомогательные шаги (group: 'aux')
+      4: { title: 'Кросс-валидация', sub: 'наши ↔ заказчик',
+           include: false, status: 'todo', data: {},
+           group: 'aux' },
+      6: { title: 'Сводное сравнение', sub: 'B1/B2/R/R★',
+           include: true,  status: 'todo', data: {},
+           group: 'aux' },
       9: { title: 'Стабильность работ', sub: 'до / во время / после',
-           include: false, status: 'todo', data: {} },
+           include: false, status: 'todo', data: {},
+           group: 'aux' },
     },
   };
 
@@ -1478,15 +1508,20 @@
   function renderStepper() {
     const box = $('wz-stepper');
     let html = '';
-    const ids = Object.keys(state.steps).map(Number);
-    for (const i of ids) {
-      const s = state.steps[i];
+
+    // Основные шаги — сортируем по displayOrder
+    const mainSteps = Object.entries(state.steps)
+      .filter(([_, s]) => s.group === 'main')
+      .sort((a, b) => a[1].displayOrder - b[1].displayOrder);
+
+    for (const [id, s] of mainSteps) {
+      const i = Number(id);
       const isActive = i === state.currentStep;
       const cls = ['wz-step'];
       if (isActive) cls.push('active');
       if (s.status === 'done') cls.push('done');
       if (s.status === 'warn') cls.push('warn');
-      const numText = s.status === 'done' ? '' : i;
+      const numText = s.status === 'done' ? '✓' : s.displayOrder;
       html += `
         <div class="${cls.join(' ')}" data-step="${i}">
           <div class="num"><span class="num-text">${numText}</span></div>
@@ -1497,6 +1532,32 @@
         </div>
       `;
     }
+
+    // Разделитель
+    html += `<div class="wz-step-divider">Дополнительно</div>`;
+
+    // Вспомогательные шаги — без номеров, с точкой
+    const auxSteps = Object.entries(state.steps)
+      .filter(([_, s]) => s.group === 'aux');
+
+    for (const [id, s] of auxSteps) {
+      const i = Number(id);
+      const isActive = i === state.currentStep;
+      const cls = ['wz-step', 'wz-step-aux'];
+      if (isActive) cls.push('active');
+      if (s.status === 'done') cls.push('done');
+      if (s.status === 'warn') cls.push('warn');
+      html += `
+        <div class="${cls.join(' ')}" data-step="${i}">
+          <div class="num"><span class="num-text">•</span></div>
+          <div class="label">
+            ${s.title}
+            <span class="sub">${s.sub}</span>
+          </div>
+        </div>
+      `;
+    }
+
     const includedCount = Object.values(state.steps).filter(s => s.include).length;
     html += `<div class="wz-included-count">📦 Включено в PDF: <b>${includedCount}</b> из ${Object.keys(state.steps).length}</div>`;
     box.innerHTML = html;
@@ -1506,6 +1567,10 @@
   }
 
   function goToStep(n) {
+    // Запоминаем последний основной шаг для возврата из aux
+    if (state.steps[n]?.group === 'main') {
+      state.lastMainStep = n;
+    }
     state.currentStep = n;
     renderStepper();
     renderStep(n);
@@ -1700,6 +1765,29 @@
         </div>
       </div>
 
+      ${w.lat && w.lon ? `
+      <div class="wz-section">
+        <h3>Расположение скважины</h3>
+        <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
+          <div style="flex: 1; min-width: 200px;">
+            <iframe
+              width="100%" height="200"
+              style="border: 1px solid #ddd; border-radius: 6px;"
+              src="https://www.openstreetmap.org/export/embed.html?bbox=${w.lon - 0.01},${w.lat - 0.01},${w.lon + 0.01},${w.lat + 0.01}&layer=mapnik&marker=${w.lat},${w.lon}"
+            ></iframe>
+          </div>
+          <div style="font-size: 0.85rem; color: #555;">
+            <div><b>Широта:</b> ${w.lat.toFixed(6)}</div>
+            <div><b>Долгота:</b> ${w.lon.toFixed(6)}</div>
+            <a href="https://www.openstreetmap.org/?mlat=${w.lat}&mlon=${w.lon}#map=15/${w.lat}/${w.lon}"
+               target="_blank" style="color: #1976D2; font-size: 0.82rem;">
+              Открыть на карте ↗
+            </a>
+          </div>
+        </div>
+      </div>
+      ` : ''}
+
       <div class="wz-section">
         <h3>Дата начала работ</h3>
         ${bannerHtml}
@@ -1723,9 +1811,115 @@
         <textarea id="wz-desc" rows="4" placeholder="Можно оставить пустым — попадёт в раздел 1 PDF.">${d.desc || ''}</textarea>
       </div>
 
+      <div class="wz-section">
+        <h3>Технические данные скважины</h3>
+        <div id="wz1-tech-data" style="min-height: 60px;">
+          <div style="color: #888; font-style: italic; padding: 1rem; text-align: center;">
+            Загрузка...
+          </div>
+        </div>
+      </div>
+
       ${includeBlock(1, 'Включить раздел «Описание скважины» в PDF')}
       ${navButtons(1)}
     `;
+
+    // Загрузка технических данных
+    (async () => {
+      const container = document.getElementById('wz1-tech-data');
+      if (!container || !state.well?.id) return;
+
+      // Кэш: не перезагружать, если уже есть
+      if (d.techData && d.techData.html) {
+        container.innerHTML = d.techData.html;
+        return;
+      }
+
+      try {
+        const res = await fetch(`/api/wells/${state.well.id}/technical-data`);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+
+        let techSections = [];
+
+        // 1. Конструкция скважины
+        if (data.construction) {
+          const c = data.construction;
+          techSections.push(`
+            <div style="margin-bottom: 0.5rem;">
+              <h4 style="font-size: 0.88rem; margin: 0 0 0.5rem; color: #555; font-weight: 600;">Конструкция скважины</h4>
+              <table class="wz-table" style="font-size: 0.82rem;">
+                <tbody>
+                  <tr><td style="width:60%;">Горизонт</td><td><b>${c.horizon || '—'}</b></td></tr>
+                  <tr><td>Диаметр эксп. колонны</td><td>${c.prod_casing_diam_mm ? c.prod_casing_diam_mm + ' мм' : '—'}</td></tr>
+                  <tr><td>Глубина эксп. колонны</td><td>${c.prod_casing_depth_m ? c.prod_casing_depth_m + ' м' : '—'}</td></tr>
+                  <tr><td>Текущий забой</td><td>${c.current_bottomhole_m ? c.current_bottomhole_m + ' м' : '—'}</td></tr>
+                  <tr><td>Диаметр НКТ</td><td>${c.tubing_diam_mm ? c.tubing_diam_mm + ' мм' : '—'}</td></tr>
+                  <tr><td>Глубина башмака НКТ</td><td>${c.tubing_shoe_depth_m ? c.tubing_shoe_depth_m + ' м' : '—'}</td></tr>
+                  <tr><td>Глубина пакера</td><td>${c.packer_depth_m ? c.packer_depth_m + ' м' : '—'}</td></tr>
+                  <tr><td>Диаметр штуцера</td><td>${c.choke_diam_mm ? c.choke_diam_mm + ' мм' : '—'}</td></tr>
+                </tbody>
+              </table>
+            </div>
+          `);
+        }
+
+        // 2. Интервалы перфорации
+        if (data.perforation && data.perforation.length > 0) {
+          let rows = data.perforation.map(p =>
+            `<tr><td>${p.interval_index || '—'}</td><td>${p.top_depth_m ?? '—'}</td><td>${p.bottom_depth_m ?? '—'}</td></tr>`
+          ).join('');
+          techSections.push(`
+            <div style="margin-bottom: 0.5rem;">
+              <h4 style="font-size: 0.88rem; margin: 0 0 0.5rem; color: #555; font-weight: 600;">Интервалы перфорации</h4>
+              <table class="wz-table" style="font-size: 0.82rem;">
+                <thead><tr><th>№</th><th>Кровля, м</th><th>Подошва, м</th></tr></thead>
+                <tbody>${rows}</tbody>
+              </table>
+            </div>
+          `);
+        }
+
+        // 3. Установленное оборудование
+        if (data.equipment && data.equipment.length > 0) {
+          let rows = data.equipment.map(e =>
+            `<tr><td>${e.type || '—'}</td><td>${e.name || '—'}</td><td>${e.installed_at || '—'}</td></tr>`
+          ).join('');
+          techSections.push(`
+            <div style="margin-bottom: 0.5rem;">
+              <h4 style="font-size: 0.88rem; margin: 0 0 0.5rem; color: #555; font-weight: 600;">Установленное оборудование</h4>
+              <table class="wz-table" style="font-size: 0.82rem;">
+                <thead><tr><th>Тип</th><th>Название</th><th>Дата установки</th></tr></thead>
+                <tbody>${rows}</tbody>
+              </table>
+            </div>
+          `);
+        }
+
+        if (techSections.length > 0) {
+          const resultHtml = techSections.join('');
+          container.innerHTML = resultHtml;
+          d.techData = { loaded: true, html: resultHtml };
+        } else {
+          const emptyHtml = `
+            <div style="text-align: center; padding: 1.5rem; color: #999; font-style: italic; background: #fafafa; border-radius: 5px;">
+              <div style="font-size: 1.2rem; margin-bottom: 0.5rem;">📋</div>
+              Технические данные не заполнены в базе данных.
+            </div>
+          `;
+          container.innerHTML = emptyHtml;
+          d.techData = { loaded: true, html: emptyHtml };
+        }
+      } catch (err) {
+        console.error('Ошибка загрузки техданных:', err);
+        container.innerHTML = `
+          <div style="text-align: center; padding: 1.5rem; color: #d32f2f; background: #ffebee; border-radius: 5px;">
+            <div style="font-size: 1.2rem; margin-bottom: 0.5rem;">⚠️</div>
+            Ошибка загрузки данных: ${err.message}
+          </div>
+        `;
+      }
+    })();
 
     // Кнопки баннера
     const btnConfirm = document.getElementById('wz1-confirm');
@@ -10061,12 +10255,14 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     const totalInj  = irv.injections_total || rows.length;
     const mergedInj = irv.merged_injections || rows.length;
 
-    // ─── Цвета по реагентам (стабильная палитра) ───
-    const PALETTE = ['#3b82f6','#ef4444','#16a34a','#f59e0b','#8b5cf6',
-                     '#ec4899','#0ea5e9','#22c55e','#d946ef','#14b8a6'];
+    // ─── Цвета по реагентам (из БД + fallback) ───
     const reagentNames = [...new Set(rows.map(x => x.reagent).filter(Boolean))];
+    const fallbackColors = window.buildFallbackColors ? window.buildFallbackColors(reagentNames) : {};
     const colorByReagent = {};
-    reagentNames.forEach((n, i) => { colorByReagent[n] = PALETTE[i % PALETTE.length]; });
+    reagentNames.forEach(n => {
+      colorByReagent[n] = (window.REAGENT_COLORS && window.REAGENT_COLORS[n])
+        || fallbackColors[n] || '#9ca3af';
+    });
 
     // ─── Σ qty по каждому реагенту (из irv_results, плоское поле it.qty) ───
     const qtyByReagent = {};
@@ -10248,6 +10444,121 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       </div>
     `;
 
+    // ─── Анализ периодичности вбросов ───
+    {
+      const _times = rows.map(r => r.event_time).filter(Boolean)
+        .map(t => new Date(t).getTime()).filter(x => !isNaN(x)).sort((a, b) => a - b);
+      const fmtH = (h) => h >= 24 ? (h / 24).toFixed(2) + ' сут' : h.toFixed(1) + ' ч';
+      if (_times.length >= 2) {
+        const iv = []; for (let i = 1; i < _times.length; i++) iv.push((_times[i] - _times[i - 1]) / 3600000);
+        const n = iv.length, mean = iv.reduce((s, x) => s + x, 0) / n;
+        const srt = iv.slice().sort((a, b) => a - b);
+        const median = n % 2 ? srt[(n - 1) / 2] : (srt[n / 2 - 1] + srt[n / 2]) / 2;
+        const sd = Math.sqrt(iv.reduce((s, x) => s + (x - mean) ** 2, 0) / n);
+        const cv = mean > 0 ? sd / mean : 0;
+        const regime = cv < 0.3 ? 'регулярный' : cv < 0.6 ? 'умеренно нерегулярный' : 'нерегулярный';
+        const chip = (l, v) => `<span style="margin-right:16px; white-space:nowrap;"><b>${l}:</b> ${v}</span>`;
+        const srtRows = rows.filter(r => r.event_time).slice()
+          .sort((a, b) => new Date(a.event_time) - new Date(b.event_time));
+
+        // Расчёт корреляции интервал↔Score следующего ИРВ
+        const ivScorePairs = [];
+        for (let i = 0; i < srtRows.length - 1; i++) {
+          const h = (new Date(srtRows[i + 1].event_time) - new Date(srtRows[i].event_time)) / 3600000;
+          const nextScore = srtRows[i + 1].extended && srtRows[i + 1].extended.score;
+          if (!isNaN(h) && nextScore != null) ivScorePairs.push({ h, sc: nextScore });
+        }
+        let corrStr = '—', optIntervalStr = '—', analysisText = '';
+        if (ivScorePairs.length >= 3) {
+          const mH = ivScorePairs.reduce((s, p) => s + p.h, 0) / ivScorePairs.length;
+          const mS = ivScorePairs.reduce((s, p) => s + p.sc, 0) / ivScorePairs.length;
+          let cov = 0, varH = 0, varS = 0;
+          for (const p of ivScorePairs) {
+            cov += (p.h - mH) * (p.sc - mS);
+            varH += (p.h - mH) ** 2;
+            varS += (p.sc - mS) ** 2;
+          }
+          const denom = Math.sqrt(varH * varS);
+          const corr = denom > 0 ? cov / denom : 0;
+          corrStr = corr.toFixed(2);
+          const scSorted = ivScorePairs.map(p => p.sc).sort((a, b) => a - b);
+          const scMedian = scSorted.length % 2 ? scSorted[(scSorted.length - 1) / 2] : (scSorted[scSorted.length / 2 - 1] + scSorted[scSorted.length / 2]) / 2;
+          const goodIntervals = ivScorePairs.filter(p => p.sc >= scMedian).map(p => p.h);
+          if (goodIntervals.length) {
+            const minh = Math.min(...goodIntervals), maxh = Math.max(...goodIntervals);
+            optIntervalStr = fmtH(minh) + ' – ' + fmtH(maxh);
+          }
+          // Описательный анализ: разбиваем на 3 группы по квартилям интервалов
+          const hSorted = ivScorePairs.map(p => p.h).sort((a, b) => a - b);
+          const q1 = hSorted[Math.floor(hSorted.length * 0.33)] || hSorted[0];
+          const q2 = hSorted[Math.floor(hSorted.length * 0.67)] || hSorted[hSorted.length - 1];
+          const grpShort = ivScorePairs.filter(p => p.h <= q1);
+          const grpMid = ivScorePairs.filter(p => p.h > q1 && p.h <= q2);
+          const grpLong = ivScorePairs.filter(p => p.h > q2);
+          const avgSc = (arr) => arr.length ? Math.round(arr.reduce((s, p) => s + p.sc, 0) / arr.length) : null;
+          const scShort = avgSc(grpShort), scMid = avgSc(grpMid), scLong = avgSc(grpLong);
+          const catLbl = (sc) => sc >= 70 ? 'хороший' : sc >= 45 ? 'средний' : 'слабый';
+          const catClr = (sc) => sc >= 70 ? '#16a34a' : sc >= 45 ? '#ca8a04' : '#dc2626';
+          const groups = [
+            { name: 'короткие', range: `≤${fmtH(q1)}`, sc: scShort, n: grpShort.length },
+            { name: 'средние', range: `${fmtH(q1)}–${fmtH(q2)}`, sc: scMid, n: grpMid.length },
+            { name: 'длинные', range: `>${fmtH(q2)}`, sc: scLong, n: grpLong.length },
+          ].filter(g => g.sc != null && g.n >= 2);
+          if (groups.length >= 2) {
+            const best = groups.reduce((a, b) => (b.sc > a.sc ? b : a));
+            const worst = groups.reduce((a, b) => (b.sc < a.sc ? b : a));
+            const corrDesc = Math.abs(corr) < 0.15 ? 'слабая связь' : corr > 0 ? 'положительная связь (длиннее → лучше)' : 'отрицательная связь (короче → лучше)';
+            analysisText = `<div style="margin-top:6px; padding:8px 10px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:6px; font-size:0.82rem; color:#166534;">
+              <b>📊 Анализ периодичности:</b> ${corrDesc} (r=${corrStr}).<br>
+              • <b>${best.name.charAt(0).toUpperCase() + best.name.slice(1)}</b> интервалы (${best.range}): средний Score <b style="color:${catClr(best.sc)}">${best.sc}</b> (${catLbl(best.sc)}) — ${best.n} наблюдений.<br>
+              • <b>${worst.name.charAt(0).toUpperCase() + worst.name.slice(1)}</b> интервалы (${worst.range}): средний Score <b style="color:${catClr(worst.sc)}">${worst.sc}</b> (${catLbl(worst.sc)}) — ${worst.n} наблюдений.<br>
+              ⭐ <b>Рекомендация:</b> поддерживать интервал <b>${best.range}</b> для максимальной эффективности.
+            </div>`;
+          }
+        }
+
+        let ivBody = '';
+        for (let i = 0; i < srtRows.length - 1; i++) {
+          const t0 = (srtRows[i].event_time || '').replace('T', ' ').slice(0, 16);
+          const t1 = (srtRows[i + 1].event_time || '').replace('T', ' ').slice(0, 16);
+          const h = (new Date(srtRows[i + 1].event_time) - new Date(srtRows[i].event_time)) / 3600000;
+          const nextScore = srtRows[i + 1].extended && srtRows[i + 1].extended.score;
+          const scCell = nextScore != null ? Math.round(nextScore) : '—';
+          ivBody += `<tr><td style="padding:3px 8px; border-bottom:1px solid #eee;">${i + 1}</td>
+            <td style="padding:3px 8px; border-bottom:1px solid #eee; font-family:monospace;">${t0}</td>
+            <td style="padding:3px 8px; border-bottom:1px solid #eee; font-family:monospace;">${t1}</td>
+            <td style="padding:3px 8px; border-bottom:1px solid #eee;">${srtRows[i].reagent || '—'} → ${srtRows[i + 1].reagent || '—'}</td>
+            <td style="padding:3px 8px; border-bottom:1px solid #eee; text-align:right; font-weight:600;">${fmtH(h)}</td>
+            <td style="padding:3px 8px; border-bottom:1px solid #eee; text-align:right;">${scCell}</td></tr>`;
+        }
+        html += `<div style="margin:10px 0; padding:10px 12px; background:#faf5ff; border:1px solid #e9d5ff; border-radius:8px;">
+          <div style="font-weight:600; color:#5b21b6; margin-bottom:2px;">⏱ Табл. Анализ периодичности вбросов</div>
+          <div style="font-size:0.78rem; color:#6b7280; margin-bottom:6px;">${n} интервалов между ${_times.length} вбросами. CV = σ/среднее — мера регулярности дозирования: режим <b>${regime}</b>.</div>
+          <div style="font-size:0.84rem; color:#374151; margin-bottom:6px;">${chip('Среднее', fmtH(mean))}${chip('Медиана', fmtH(median))}${chip('Мин', fmtH(srt[0]))}${chip('Макс', fmtH(srt[n - 1]))}${chip('σ', fmtH(sd))}${chip('CV', cv.toFixed(2))}</div>
+          <div style="font-size:0.84rem; color:#374151; margin-bottom:6px; padding-top:4px; border-top:1px dashed #e9d5ff;">
+            ${chip('Corr(интервал↔Score)', `<span style="font-weight:700; color:${parseFloat(corrStr) > 0.3 ? '#16a34a' : parseFloat(corrStr) < -0.3 ? '#dc2626' : '#6b7280'};">${corrStr}</span>`)}
+            ${chip('Оптимальный интервал', optIntervalStr)}
+          </div>
+          ${analysisText}
+          <details style="margin-top:6px;"><summary style="cursor:pointer; color:#5b21b6; font-size:0.82rem;">Полный список интервалов (${n})</summary>
+            <table style="width:100%; border-collapse:collapse; font-size:0.8rem; margin-top:6px;">
+              <thead><tr style="background:#f5f3ff;"><th style="padding:4px 8px; text-align:left;">№</th><th style="padding:4px 8px; text-align:left;">От вброса</th><th style="padding:4px 8px; text-align:left;">До вброса</th><th style="padding:4px 8px; text-align:left;">Реагент</th><th style="padding:4px 8px; text-align:right;">Интервал</th><th style="padding:4px 8px; text-align:right;">Score→</th></tr></thead>
+              <tbody>${ivBody}</tbody></table>
+            <div style="font-size:0.72rem; color:#9ca3af; margin-top:4px;"><i>Score→</i> — Score ИРВ после интервала (т.е. Score следующего вброса, на который повлияла длительность предыдущего интервала).</div>
+          </details>
+        </div>`;
+
+        // Контейнеры для графиков интервалов
+        html += `<div style="margin-bottom:10px;">
+          <div style="font-weight:600; color:#5b21b6; font-size:0.9rem; margin-bottom:4px;">Интервалы между вбросами</div>
+          <div id="wz5-irv-intervals" style="height:160px;"></div>
+          <div style="font-weight:600; color:#5b21b6; font-size:0.9rem; margin:8px 0 4px;">Score→ по номеру интервала</div>
+          <div id="wz5-irv-intervals-score" style="height:140px;"></div>
+          <div style="font-size:0.78rem; color:#6b7280; margin-top:4px;">Верхний график: длительность интервала (ч) между вбросами. Нижний: Score→ ИРВ после интервала. Визуально синхронизированы по оси X.</div>
+        </div>`;
+      }
+    }
+
     // ─── Детально по ИРВ под expander ───
     if (rows.length) {
       html += `<details>
@@ -10369,6 +10680,73 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
            xanchor:'right', font:{size:9, color:'#ca8a04'}, bgcolor:'rgba(255,255,255,0.8)'},
         ],
       }, {displaylogo:false, responsive:true});
+    }
+
+    // 3) Интервалы между вбросами — ДВА STACKED графика
+    const ivEl = document.getElementById('wz5-irv-intervals');
+    const scEl2 = document.getElementById('wz5-irv-intervals-score');
+    if (ivEl && rows.length >= 2) {
+      const srt = rows.filter(r => r.event_time).slice()
+        .sort((a, b) => new Date(a.event_time) - new Date(b.event_time));
+      const xs = [], ys = [];
+      const scoreXs = [], scoreYs = [], scoreColors = [], scoreHov = [];
+      const byReagent = {};
+      for (let i = 0; i < srt.length - 1; i++) {
+        const h = (new Date(srt[i + 1].event_time) - new Date(srt[i].event_time)) / 3600000;
+        if (isNaN(h)) continue;
+        const name = srt[i].reagent || '—';
+        xs.push(i + 1); ys.push(h);
+        const g = (byReagent[name] = byReagent[name] || { x: [], y: [], hov: [] });
+        g.x.push(i + 1); g.y.push(h);
+        g.hov.push(`${name}<br>${(srt[i].event_time || '').slice(0, 16)}<br>интервал ${h.toFixed(1)} ч`);
+        const nextScore = srt[i + 1].extended && srt[i + 1].extended.score;
+        if (nextScore != null) {
+          scoreXs.push(i + 1); scoreYs.push(nextScore);
+          const cat = nextScore >= 70 ? '#16a34a' : nextScore >= 45 ? '#ca8a04' : '#dc2626';
+          scoreColors.push(cat);
+          scoreHov.push(`Score→ ${Math.round(nextScore)}<br>интервал ${h.toFixed(1)} ч<br>${(srt[i + 1].reagent || '—')}`);
+        }
+      }
+      // Верхний график: интервалы
+      const ivTraces = [{
+        type: 'scatter', mode: 'lines', x: xs, y: ys,
+        line: { shape: 'hv', color: '#7c3aed', width: 2 },
+        fill: 'tozeroy', fillcolor: 'rgba(124,58,237,0.08)',
+        showlegend: false, hoverinfo: 'skip',
+      }];
+      for (const name of Object.keys(byReagent)) {
+        const g = byReagent[name];
+        ivTraces.push({
+          type: 'scatter', mode: 'markers', name: name, x: g.x, y: g.y,
+          marker: { color: colorByReagent[name] || '#9ca3af', size: 8, line: { color: '#fff', width: 1 } },
+          text: g.hov, hovertemplate: '%{text}<extra></extra>',
+        });
+      }
+      const xRange = xs.length ? [0.5, xs.length + 0.5] : undefined;
+      Plotly.newPlot(ivEl, ivTraces, {
+        margin: { l: 48, r: 12, t: 8, b: 24 },
+        xaxis: { tickfont: { size: 10 }, dtick: 5, range: xRange, showticklabels: false },
+        yaxis: { title: { text: 'ч', font: { size: 11 } }, tickfont: { size: 10 }, rangemode: 'tozero' },
+        font: { size: 11 }, showlegend: true,
+        legend: { orientation: 'h', y: 1.15, x: 0.5, xanchor: 'center', font: { size: 9 } },
+      }, { displaylogo: false, responsive: true });
+      // Нижний график: Score→ (столбики)
+      if (scEl2 && scoreXs.length) {
+        Plotly.newPlot(scEl2, [{
+          type: 'bar', x: scoreXs, y: scoreYs,
+          marker: { color: scoreColors },
+          text: scoreHov, hovertemplate: '%{text}<extra></extra>',
+        }], {
+          margin: { l: 48, r: 12, t: 8, b: 32 },
+          xaxis: { title: { text: '№ интервала', font: { size: 10 } }, tickfont: { size: 10 }, dtick: 5, range: xRange },
+          yaxis: { title: { text: 'Score', font: { size: 10 } }, tickfont: { size: 10 }, range: [0, 100] },
+          font: { size: 10 },
+          shapes: [
+            { type: 'line', xref: 'paper', x0: 0, x1: 1, y0: 70, y1: 70, line: { color: '#16a34a', dash: 'dash', width: 1 } },
+            { type: 'line', xref: 'paper', x0: 0, x1: 1, y0: 45, y1: 45, line: { color: '#ca8a04', dash: 'dash', width: 1 } },
+          ],
+        }, { displaylogo: false, responsive: true });
+      }
     }
   }
 
@@ -10794,7 +11172,9 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       ['captions',       '💬 Пояснения к диаграммам'],
       ['series_b1',      '🏢 Данные УзКорГаз (суточные сводки)'],
       ['series_b2',      '🔭 Данные наблюдения (B2)'],
+      ['series_adapt',   '🔧 Данные Адаптации (ист.)'],
       ['series_r',       '🧪 Данные адаптации (R)'],
+      ['series_rstar',   '⭐ Данные оптимума (R★)'],
       ['verdict',        '📝 Заключение'],
       ['recommendation', '✍️ Рекомендации'],
       ['description',    '✏️ Комментарий'],
@@ -12343,9 +12723,12 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
                 <span style="color:#9ca3af; font-size:0.74rem;">атм</span>
               </div>
               <div style="display:flex; gap:1rem; align-items:center;">
-                <div style="display:flex; align-items:center; gap:6px;">
+                <label style="display:flex; align-items:center; gap:5px; font-size:0.82rem; color:#374151; cursor:pointer;">
+                  <input type="checkbox" id="pr-opt-enabled" checked> Анализ наилучшего окна
+                </label>
+                <div id="pr-opt-days-wrap" style="display:flex; align-items:center; gap:6px;">
                   <label style="font-size:0.82rem; color:#374151;">Ширина окна R★:</label>
-                  <input type="number" id="pr-opt-days" min="1" max="14" value="3" style="width:4rem; padding:2px 6px; font-size:0.82rem; border:1px solid #d1d5db; border-radius:3px;">
+                  <input type="number" id="pr-opt-days" min="1" max="14" value="5" style="width:4rem; padding:2px 6px; font-size:0.82rem; border:1px solid #d1d5db; border-radius:3px;">
                   <span style="font-size:0.74rem; color:#6b7280;">сут.</span>
                 </div>
                 <button id="pr-analyze-btn" class="wz-btn wz-btn-primary" style="background:#059669;">
@@ -12596,6 +12979,11 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     $('pr-close-editor')?.addEventListener('click', _prCloseEditor);
     $('pr-save-btn')?.addEventListener('click', _prSaveAnalysis);
     $('pr-analyze-btn')?.addEventListener('click', _prRunAnalysis);
+    // Галочка «Анализ наилучшего окна» — прячет поле ширины при выключении.
+    $('pr-opt-enabled')?.addEventListener('change', (e) => {
+      const wrap = $('pr-opt-days-wrap');
+      if (wrap) wrap.style.display = e.target.checked ? 'flex' : 'none';
+    });
     // Конструктор сравнения метрик (Оценка эффективности)
     $('pr-cmp-build-btn')?.addEventListener('click', () => {
       _prCmpSnapshot = _prBuildCmpSnapshot();
@@ -12665,6 +13053,10 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
         },
         onBlockSaved: (block) => {
           console.log('[Step8] Segment block saved:', block);
+          // Обновить правую панель превью главы + список блоков (как в Наблюдении/Адаптации).
+          // Без этого блок уходит в БД и в PDF, но HTML-превью остаётся устаревшим.
+          if (window._periodChapterPanel?.refresh) window._periodChapterPanel.refresh();
+          _prLoadAttachedBlocks();
         },
         onCalculated: (result) => {
           console.log('[Step8] Segment analysis calculated:', result);
@@ -12685,9 +13077,14 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       // Функция для получения дат текущего отчёта
       const _getPeriodDates = () => {
         const report = _prCurrentReport;
+        // CustomDatesRequest требует obs_from/obs_to/adapt_from/adapt_to (иначе 422).
+        // Для only_chapter='period' контент берётся по period_report_id, а даты —
+        // диапазон открытого отчёта (валидны и как контекст).
+        const pf = report?.period_start || '2025-01-01T00:00';
+        const pt = report?.period_end || '2025-12-31T23:59';
         return {
-          period_from: report?.period_start || '2025-01-01',
-          period_to: report?.period_end || '2025-12-31',
+          obs_from: pf, obs_to: pt,
+          adapt_from: pf, adapt_to: pt,
           with_charts: true,
           with_reagent: false,
           // Номер раздела «Отчёт за период» в PDF (поле «№ раздела»); дефолт 3.
@@ -12701,6 +13098,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
         chapter_id:       'period',
         title:            'Периоды',
         kinds:            ['period_full_analysis', 'period_comparison', 'adaptation_effectiveness',
+                           'reagent_irv_summary',
                            'segment_analysis', 'segment_comparison',
                            'sensor_customer_comparison', 'pressure_spectrum', 'param_correlation'],
         useUserOrder:     true,
@@ -12716,6 +13114,26 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
         get_pdf_extra_body: _getPeriodDates,
       });
       console.log('[Step8] ChapterPanel initialized');
+
+      // Глобальный хук, который дёргают аналитические виджеты (спектр давления,
+      // корреляция параметров, сравнение датчиков) после сохранения блока
+      // (pressure_spectrum_widget.js / param_correlation_widget.js /
+      // sensor_customer_comparison.js вызывают refreshBlocksList()). Раньше он был
+      // НЕ определён → блок уходил в БД и в PDF, но HTML-превью активной главы
+      // оставалось устаревшим (нарушение паритета «в PDF есть, в HTML нет»).
+      // Обновляем все существующие панели глав — видима всегда только одна.
+      window.refreshBlocksList = function () {
+        // Правые панели превью главы.
+        try { window._obsChapterPanel?.refresh?.(); } catch (e) {}
+        try { window._adaptChapterPanel?.refresh?.(); } catch (e) {}
+        try { window._periodChapterPanel?.refresh?.(); } catch (e) {}
+        // Левые списки «Прикреплено» (карточки блоков) — иначе блок, сохранённый из
+        // модалки спектра/корреляции/сравнения датчиков, не появляется в конструкторе
+        // сразу (нужен reload). Лоадеры каждой главы; неактивная просто не найдёт контейнер.
+        try { if (typeof wz3LoadAttachedBlocks === 'function') wz3LoadAttachedBlocks(); } catch (e) {}
+        try { if (typeof wz5LoadAttachedBlocks === 'function') wz5LoadAttachedBlocks(); } catch (e) {}
+        try { if (typeof _prLoadAttachedBlocks === 'function') _prLoadAttachedBlocks(); } catch (e) {}
+      };
     }
 
     // Превью главы «Периоды» в PDF
@@ -12865,7 +13283,8 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
   const PERIOD_UNIQUE_KINDS = ['period_full_analysis', 'period_comparison'];
   // adaptation_effectiveness переиспользуется в периоде (chapter='period') — общий
   // kind, показывается только при params.chapter='period' (изоляция глав).
-  const PERIOD_SHARED_KINDS = ['adaptation_effectiveness', 'segment_analysis', 'segment_comparison',
+  const PERIOD_SHARED_KINDS = ['adaptation_effectiveness', 'reagent_irv_summary',
+    'segment_analysis', 'segment_comparison',
     'sensor_customer_comparison', 'pressure_spectrum', 'param_correlation'];
   function prIsPeriodBlock(b) {
     if (!b || !b.kind) return false;
@@ -12900,11 +13319,16 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
   const PERIOD_PART_LABELS = {
     period_full_analysis: ADAPT_PART_LABELS.adaptation_period_analysis,
     period_comparison: [
+      ['intro',          '📝 Введение'],
       ['summary_table',  '📋 Таблица сравнения метрик'],
-      ['overlay_charts', '📈 Графики-оверлеи (Q / ΔP)'],
-      ['description',    '✏️ Комментарий'],
+      ['purge_table',    '🌬️ Таблица продувок'],
+      ['overlay_charts', '📈 Графики (Q / ΔP / простой)'],
+      ['purge_charts',   '📉 Графики продувок'],
+      ['captions',       '💡 Подписи к графикам'],
+      ['description',    '✏️ Текстовое заключение'],
     ],
     adaptation_effectiveness:   ADAPT_PART_LABELS.adaptation_effectiveness,
+    reagent_irv_summary:        ADAPT_PART_LABELS.reagent_irv_summary,
     segment_analysis:           ADAPT_PART_LABELS.segment_analysis,
     segment_comparison:         ADAPT_PART_LABELS.segment_comparison,
     sensor_customer_comparison: ADAPT_PART_LABELS.sensor_customer_comparison,
@@ -13089,9 +13513,11 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     const [year, month] = monthVal.split('-').map(Number);
     const firstDay = new Date(year, month - 1, 1);
     const lastDay = new Date(year, month, 0); // 0-й день следующего месяца = последний день текущего
-    const from = firstDay.toISOString().slice(0, 10);
-    const to = lastDay.toISOString().slice(0, 10);
-    return { from, to };
+    // ВАЖНО: toISOString() переводит в UTC → при TZ +5 дата уезжает на день назад
+    // (1 марта → «2026-02-28»). Форматируем ЛОКАЛЬНУЮ дату вручную.
+    // Период = календарный месяц: с 1-го по последний день.
+    const fmtLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    return { from: fmtLocal(firstDay), to: fmtLocal(lastDay) };
   }
 
   // Helper: обновляет date inputs при выборе месяца
@@ -13125,7 +13551,9 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     const obsTo = state.steps[3]?.data?.to || periodTo;
 
     const dpThreshold = parseFloat($('pr-dp-threshold')?.value) || 0.1;
-    const optDays = parseInt($('pr-opt-days')?.value) || 3;
+    const optDays = parseInt($('pr-opt-days')?.value) || 5;
+    // Галочка «Анализ наилучшего окна»: выкл → R★ не считается (optimal_mode='off').
+    const optEnabled = $('pr-opt-enabled') ? $('pr-opt-enabled').checked : true;
 
     box.innerHTML = '<div class="wz5-loading"><div class="wz-spinner"></div>Анализ периода...</div>';
 
@@ -13136,7 +13564,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
         obs_from: obsFrom, obs_to: obsTo,
         adapt_from: periodFrom, adapt_to: periodTo,
         with_charts: false, with_reagent: true,
-        optimal_mode: 'auto',
+        optimal_mode: optEnabled ? 'auto' : 'off',
         optimal_window_days: optDays,
         dp_threshold: dpThreshold,
       };
@@ -13165,15 +13593,45 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
         return;
       }
 
-      // Сохраняем результат
+      // B1/B2 из baselines API (утверждённые customer_baseline записи)
+      const baselines = blData?.baselines || [];
+      console.log('[PR] Loaded', baselines.length, 'baselines:');
+      baselines.forEach((b, i) => console.log(`  [${i}] id=${b.id}, source=${b.source}, Q=${b.q_total_avg}, dp=${b.dp_avg}, pinned=${b.is_pinned}`));
+
+      const b1Raw = _prPickPinnedB1(baselines);
+      const b2Raw = _prPickPinnedB2(baselines);
+      console.log('[PR] Selected B1:', b1Raw ? `id=${b1Raw.id}, source=${b1Raw.source}, Q=${b1Raw.q_total_avg}` : 'null');
+      console.log('[PR] Selected B2:', b2Raw ? `id=${b2Raw.id}, source=${b2Raw.source}, Q=${b2Raw.q_total_avg}` : 'null');
+
+      // Сохраняем результат: B1/B2 нормализованы для renderChapter, текущий период из computeData
+      const normB1 = _prNormalizeBaseline(b1Raw);
+      const normB2 = _prNormalizeBaseline(b2Raw);
+      console.log('[PR] After normalization:');
+      console.log('  B1:', normB1 ? `flow_median=${normB1.flow_median}, dp_median=${normB1.dp_median}` : 'null');
+      console.log('  B2:', normB2 ? `flow_median=${normB2.flow_median}, dp_median=${normB2.dp_median}` : 'null');
+
+      // Загружаем исторический этап Адаптации из сохранённого блока
+      let histAdaptation = null;
+      try {
+        const adaptResp = await fetch('/api/customer-daily/blocks?well_id=' + wellId + '&kinds=adaptation_period_analysis');
+        const adaptJson = await adaptResp.json();
+        const adaptBlocks = (adaptJson.blocks || []).filter(b => b.params?.chapter === 'adaptation');
+        if (adaptBlocks.length) {
+          const snap = adaptBlocks[0].data_snapshot || {};
+          histAdaptation = snap.adaptation || null;
+          console.log('[PR] Loaded histAdaptation:', histAdaptation ? `Q=${histAdaptation.flow_median}, dp=${histAdaptation.dp_median}` : 'null');
+        }
+      } catch (e) { console.warn('[PR] histAdaptation load error:', e); }
+
       _prLastResult = {
         adaptation: computeData.adaptation || null,
-        observation: computeData.observation || null,
+        observation: normB2 || computeData.observation || null,
         optimal: computeData.optimal_regime || null,
+        histAdaptation: histAdaptation,  // исторический этап адаптации
         candidates: computeData.optimal_candidates || [],
         comparison: computeData.comparison || null,
         reagentSummary: computeData.reagent_effectiveness || null,
-        b1: _prPickPinnedB1(blData?.baselines || []),
+        b1: normB1,
         irv: irvData,
         period: { from: periodFrom, to: periodTo },
         params: { dp_threshold: dpThreshold, optimal_window_days: optDays },
@@ -13263,29 +13721,164 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
   // _renderEffectivenessChart), те же настройки/стили; chapter='period',
   // сохранение в ТЕКУЩИЙ отчёт (period_report_id). Снимок {adaptation,optimal,
   // observation,b1,display} = текущий период как R, наблюдение B2, B1, оптимум R★.
-  function _prRenderEffectivenessTile() {
+  // B1/B2 загружаются из baselines API (если в _prLastResult отсутствуют).
+  // Предыдущие отчёты-периоды этой скважины: снапшот period_full_analysis → метрики
+  // периода (ключ adaptation — legacy-имя текущего периода, НЕ этап Адаптации).
+  // Берём только периоды, закончившиеся НЕ ПОЗЖЕ начала анализируемого (т.е. «до» него).
+  async function _prLoadPrevPeriods() {
+    const wellId = state.well?.id;
+    if (!wellId || !_prCurrentReport) return [];
+    const curStart = (_prCurrentReport.period_start || '').slice(0, 10);
+    const out = [];
+    try {
+      const list = await fetch('/api/period-report/' + wellId + '/list').then(r => r.json());
+      for (const rep of (Array.isArray(list) ? list : [])) {
+        if (String(rep.id) === String(_prCurrentReport.id)) continue;
+        if (curStart && (rep.period_end || '').slice(0, 10) > curStart) continue;
+        const full = await fetch('/api/period-report/' + rep.id).then(r => r.json());
+        const blk = (full.blocks_snapshot || []).find(b => b.kind === 'period_full_analysis');
+        const ad = (blk && blk.data_snapshot && blk.data_snapshot.adaptation) || null;
+        if (!ad || ad.flow_median == null) continue;
+        const rawTitle = rep.title || ('Период ' + rep.id);
+        out.push({
+          key: 'report:' + rep.id,
+          label: rawTitle.replace(/^Отч[её]т\s*/i, '').trim() || rawTitle,
+          sublabel: _prDatesSub(rep.period_start, rep.period_end),
+          metrics: ad,
+        });
+      }
+    } catch (e) { console.warn('[PR-Eff] prev periods load error:', e); }
+    out.sort((a, b) => a.sublabel.localeCompare(b.sublabel));
+    return out;
+  }
+
+  async function _prRenderEffectivenessTile() {
     const el = $('pr-cmp-preview');
     const r = _prLastResult;
     if (!el || !r) return;
+
+    // Загружаем B1/B2 из baselines API, если в r они отсутствуют
+    let b1Data = r.b1, b2Data = r.observation;
+    const wellId = state.well?.id;
+
+    // ВСЕГДА загружаем B1/B2 из baselines API — это источник истины
+    console.log('[PR-Eff] wellId=', wellId);
+
+    if (wellId) {
+      try {
+        const resp = await fetch('/api/adaptation-report/baselines?well_id=' + wellId);
+        const j = await resp.json();
+        const baselines = j.baselines || [];
+        console.log('[PR-Eff] Loaded', baselines.length, 'baselines');
+
+        // B1 = customer (данные заказчика)
+        const b1 = _prPickPinnedB1(baselines);
+        if (b1) {
+          b1Data = b1;
+          console.log('[PR-Eff] B1 (customer):', 'Q=', b1.q_total_avg, 'Q_med=', b1.q_total_median, 'dp=', b1.dp_median);
+        } else {
+          console.warn('[PR-Eff] B1 NOT FOUND — нет baseline source=customer');
+        }
+
+        // B2 = observation (данные наблюдения)
+        const b2 = _prPickPinnedB2(baselines);
+        if (b2) {
+          b2Data = b2;
+          console.log('[PR-Eff] B2 (observation):', 'Q=', b2.q_total_avg, 'Q_med=', b2.q_total_median, 'dp=', b2.dp_median);
+        } else {
+          console.warn('[PR-Eff] B2 NOT FOUND — нет baseline source=observation');
+        }
+      } catch (e) { console.warn('[PR-Eff] Error loading baselines:', e); }
+    }
+
     const defs = (typeof ADAPT_PART_LABELS !== 'undefined' && ADAPT_PART_LABELS.adaptation_effectiveness) || [];
     if (!el._effParts) el._effParts = {};
     const parts = el._effParts;
     if (!el._effDisplay) el._effDisplay = { eff_chart_style: 'bar', eff_orientation: 'v', eff_color_scheme: 'default', eff_diff_base: 1, eff_diff_target: 3 };
     const display = el._effDisplay;
-    const snap = { adaptation: r.adaptation, optimal: r.optimal, observation: r.observation, b1: r.b1, display: display };
-    const chk = defs.map(([k, label]) =>
+    // Порог стабильности R★ (%): ≤ порога — режим стабилен; выше — резерв режима.
+    if (el._effStablePct == null) el._effStablePct = 10;
+    if (el._effDqGood == null) el._effDqGood = 3;
+    if (el._effDqMin == null) el._effDqMin = 1;
+    // Очищаем название периода от слова "Отчёт/Отчет"
+    const rawTitle = (_prCurrentReport && _prCurrentReport.title) || 'Текущий период';
+    const periodTitle = rawTitle.replace(/^Отч[её]т\s*/i, '').trim() || rawTitle;
+    // Нормализуем B1/B2 для совместимости с renderChapter (если ещё не нормализованы)
+    const normB1 = _prNormalizeBaseline(b1Data);
+    const normB2 = _prNormalizeBaseline(b2Data);
+    // histAdaptation = исторический этап Адаптации из сохранённого блока
+    const histAdaptation = r.histAdaptation || null;
+    // Предыдущие периоды скважины (снапшоты) — колонки/серии сравнения по галочкам.
+    if (!el._prevAll) el._prevAll = await _prLoadPrevPeriods();
+    if (!el._prevSel) el._prevSel = {};
+    const prevAll = el._prevAll, prevSel = el._prevSel;
+    const snap = { adaptation: r.adaptation, optimal: r.optimal, observation: normB2, b1: normB1, histAdaptation: histAdaptation, display: display, periodTitle: periodTitle,
+                   prevPeriods: prevAll.filter(pp => prevSel[pp.key]) };
+
+    // Логируем финальные данные для отладки
+    console.log('[PR-Eff] Final snap:');
+    console.log('  adaptation (R):', r.adaptation ? `Q=${r.adaptation.flow_median || r.adaptation.flow_avg}` : 'null');
+    console.log('  optimal (R★):', r.optimal ? `Q=${r.optimal.flow_median || r.optimal.flow_avg}` : 'null');
+    console.log('  observation (B2):', normB2 ? `Q=${normB2.flow_median}, dp=${normB2.dp_median}` : 'null');
+    console.log('  b1 (B1):', normB1 ? `Q=${normB1.flow_median}, dp=${normB1.dp_median}` : 'null');
+    console.log('  histAdaptation:', histAdaptation ? `Q=${histAdaptation.flow_median}, dp=${histAdaptation.dp_median}` : 'null');
+
+    // Разделяем toggles: источники данных vs отображение
+    const SOURCE_KEYS = ['series_b1', 'series_b2', 'series_adapt', 'series_r', 'series_rstar'];
+    const srcDefs = defs.filter(([k]) => SOURCE_KEYS.includes(k));
+    const dispDefs = defs.filter(([k]) => !SOURCE_KEYS.includes(k));
+    const mkChk = (list) => list.map(([k, label]) =>
       `<label style="display:inline-flex;align-items:center;gap:4px;font-size:0.8rem;margin:2px 10px 2px 0;cursor:pointer;">
         <input type="checkbox" data-preff-part="${k}" ${parts[k] === false ? '' : 'checked'}> ${label}</label>`).join('');
+    // Источники данных - с группировкой
+    const srcCurrentHtml = mkChk(srcDefs.filter(([k]) => k === 'series_r' || k === 'series_rstar'));
+    const srcHistHtml = mkChk(srcDefs.filter(([k]) => k === 'series_b1' || k === 'series_b2' || k === 'series_adapt'));
+    // Проверяем наличие данных B1/B2/Adapt для отображения предупреждений
+    const hasB1Data = normB1 && normB1.flow_median != null;
+    const hasB2Data = normB2 && normB2.flow_median != null;
+    const histAdapt = r.histAdaptation;
+    const hasAdaptData = histAdapt && histAdapt.flow_median != null;
+    const b1Warning = !hasB1Data ? '<div style="color:#dc2626;font-size:0.75rem;margin-top:4px;">⚠️ B1 не найден — создайте baseline заказчика</div>' : '';
+    const b2Warning = !hasB2Data ? '<div style="color:#dc2626;font-size:0.75rem;margin-top:4px;">⚠️ B2 не найден — создайте baseline наблюдения</div>' : '';
+    const adaptWarning = !hasAdaptData ? '<div style="color:#dc2626;font-size:0.75rem;margin-top:4px;">⚠️ Адаптация не найдена — нет сохранённого блока Адаптации</div>' : '';
+
+    // Галочки предыдущих периодов: отмеченные становятся колонками таблицы и сериями графиков.
+    const prevChkHtml = prevAll.length
+      ? prevAll.map(pp => `<label style="display:flex;align-items:baseline;gap:5px;font-size:0.8rem;margin:2px 0;cursor:pointer;">
+          <input type="checkbox" data-prev-key="${escapeHtmlW7(pp.key)}" ${prevSel[pp.key] ? 'checked' : ''}>
+          <span><b>${escapeHtmlW7(pp.label)}</b><span style="color:#92702a;font-size:0.72rem;"> · ${escapeHtmlW7(pp.sublabel)}</span></span></label>`).join('')
+      : '<div style="color:#92702a;font-size:0.75rem;">Нет сохранённых отчётов за более ранние периоды</div>';
+
+    const srcBoxHtml = `<div style="margin:8px 0;padding:10px;background:#fef9c3;border:2px solid #fde68a;border-radius:8px;">
+      <div style="font-weight:700;color:#854d0e;margin-bottom:8px;font-size:0.9rem;">📊 Источники данных для сравнения</div>
+      <div style="display:flex;gap:20px;flex-wrap:wrap;">
+        <div style="flex:1;min-width:200px;padding:8px;background:#fff;border:1px solid #fde68a;border-radius:6px;">
+          <div style="font-weight:600;color:#854d0e;font-size:0.82rem;margin-bottom:6px;">🎯 Текущий период «${escapeHtmlW7(periodTitle)}»</div>
+          ${srcCurrentHtml}
+        </div>
+        <div style="flex:1;min-width:200px;padding:8px;background:#fff;border:1px solid #fde68a;border-radius:6px;">
+          <div style="font-weight:600;color:#854d0e;font-size:0.82rem;margin-bottom:6px;">📚 Исторические данные</div>
+          ${srcHistHtml}
+          ${b1Warning}${b2Warning}${adaptWarning}
+        </div>
+        <div style="flex:1;min-width:200px;padding:8px;background:#fff;border:1px solid #fde68a;border-radius:6px;">
+          <div style="font-weight:600;color:#854d0e;font-size:0.82rem;margin-bottom:6px;">📅 Предыдущие периоды</div>
+          ${prevChkHtml}
+        </div>
+      </div>
+    </div>`;
+    const dispChk = mkChk(dispDefs);
     const opts = (id, list, cur) => `<select id="${id}" style="padding:3px 6px;border:1px solid #fde68a;border-radius:5px;">` +
       list.map(([v, l]) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${l}</option>`).join('') + `</select>`;
     const TYPES = [['bar', 'Бары'], ['lollipop', 'Леденцы (стебель+точка)'], ['dot', 'Точки'], ['diff', 'Разница / эффект']];
     const ORI = [['h', 'Горизонтальная'], ['v', 'Вертикальная']];
     const SCHEMES = [['default', 'Стандартная'], ['cool', 'Холодная'], ['warm', 'Тёплая'], ['mono', 'Моно'], ['vivid', 'Яркая']];
-    const PERIODS = [['0', 'УзКорГаз (B1)'], ['1', 'Наблюдение (B2)'], ['2', 'Текущий период (R)'], ['3', 'Оптимум (R★)']];
+    // PERIODS: 5 периодов для diff-режима (включая histAdaptation)
+    const PERIODS = [['0', 'УзКорГаз (B1)'], ['1', 'Наблюдение (B2)'], ['2', 'Адаптация (ист.)'], ['3', periodTitle + ' (R)'], ['4', 'Оптимум (R★)']];
     const styleNow = (display.eff_chart_style === 'hbar' || display.eff_chart_style === 'vbar') ? 'bar' : display.eff_chart_style;
     const isDiff = styleNow === 'diff';
     el.innerHTML = `<div style="border:2px solid #facc15;border-radius:8px;padding:14px;background:#fffdf5;margin:6px 0;">
-      <div style="font-weight:700;color:#854d0e;margin-bottom:6px;font-size:1rem;">📊 Оценка эффективности <span style="font-weight:400;font-size:0.82rem;color:#92702a;">(период «${escapeHtmlW7(_prCurrentReport.title || '')}»)</span></div>
+      <div style="font-weight:700;color:#854d0e;margin-bottom:6px;font-size:1rem;">📊 Оценка эффективности <span style="font-weight:400;font-size:0.82rem;color:#92702a;">(период «${escapeHtmlW7(periodTitle)}»)</span></div>
       <div style="display:flex;align-items:center;gap:10px;margin:6px 0;font-size:0.84rem;flex-wrap:wrap;">
         <span style="font-weight:600;color:#854d0e;">Тип:</span> ${opts('pr-eff-style', TYPES, styleNow)}
         <span style="font-weight:600;color:#854d0e;">Ориентация:</span> ${opts('pr-eff-ori', ORI, display.eff_orientation || 'h')}
@@ -13294,7 +13887,23 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
           <span style="font-weight:600;color:#854d0e;">Разница:</span> ${opts('pr-eff-base', PERIODS, display.eff_diff_base)} → ${opts('pr-eff-target', PERIODS, display.eff_diff_target)}
         </span>
       </div>
-      <div style="margin:6px 0 10px;padding:6px 8px;background:#fff;border:1px solid #fde68a;border-radius:6px;">${chk}</div>
+      ${srcBoxHtml}
+      <div style="margin:6px 0 10px;padding:6px 8px;background:#fff;border:1px solid #fde68a;border-radius:6px;">
+        <div style="font-weight:600;color:#854d0e;font-size:0.82rem;margin-bottom:4px;">⚙️ Отображение:</div>
+        ${dispChk}
+        <div style="margin-top:6px;font-size:0.82rem;color:#854d0e;">Порог стабильности R★, %:
+          <input type="number" id="pr-eff-stable" min="1" max="50" step="1" value="${el._effStablePct}" style="width:4rem;padding:2px 6px;border:1px solid #fde68a;border-radius:5px;">
+          <span style="color:#92702a;font-size:0.75rem;">— при отклонении оптимального окна от среднего в пределах порога режим считается стабильным</span>
+        </div>
+        <div style="margin-top:6px;font-size:0.82rem;color:#854d0e;">Порог «значительный эффект», тыс.м³/сут:
+          <input type="number" id="pr-eff-dq-good" min="0" step="0.5" value="${el._effDqGood}" style="width:4rem;padding:2px 6px;border:1px solid #fde68a;border-radius:5px;">
+          <span style="color:#92702a;font-size:0.75rem;">— прирост дебита (R★ − наблюдение) ≥ порога → «продолжить работы»</span>
+        </div>
+        <div style="margin-top:6px;font-size:0.82rem;color:#854d0e;">Порог «минимальный эффект», тыс.м³/сут:
+          <input type="number" id="pr-eff-dq-min" min="0" step="0.5" value="${el._effDqMin}" style="width:4rem;padding:2px 6px;border:1px solid #fde68a;border-radius:5px;">
+          <span style="color:#92702a;font-size:0.75rem;">— ниже: «эффект незначительный»; между этим и «значит.» → «нецелесообразно»</span>
+        </div>
+      </div>
       <div id="pr-eff-preview"></div>
       <div style="margin-top:10px;">
         <button id="pr-eff-attach" class="wz-btn wz-btn-success">➕ Сохранить «Оценку эффективности» в этот отчёт</button>
@@ -13303,7 +13912,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     </div>`;
     const renderPrev = () => {
       const blk = { id: 'preff', kind: 'adaptation_effectiveness', in_report: true,
-        title: 'Оценка эффективности', params: { chapter: 'period', parts: Object.assign({}, parts) },
+        title: 'Оценка эффективности', params: { chapter: 'period', stable_pct: el._effStablePct, eff_dq_good: el._effDqGood, eff_dq_min: el._effDqMin, parts: Object.assign({}, parts) },
         data_snapshot: snap };
       try { if (window.renderChapter) window.renderChapter([blk], { containerId: 'pr-eff-preview', chapterTitle: 'Превью' }); } catch (e) { /* no-op */ }
     };
@@ -13317,8 +13926,17 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     $('pr-eff-scheme')?.addEventListener('change', (e) => { display.eff_color_scheme = e.target.value; renderPrev(); });
     $('pr-eff-base')?.addEventListener('change', (e) => { display.eff_diff_base = parseInt(e.target.value, 10); renderPrev(); });
     $('pr-eff-target')?.addEventListener('change', (e) => { display.eff_diff_target = parseInt(e.target.value, 10); renderPrev(); });
+    $('pr-eff-stable')?.addEventListener('change', (e) => { el._effStablePct = parseInt(e.target.value, 10) || 10; renderPrev(); });
+    $('pr-eff-dq-good')?.addEventListener('change', (e) => { el._effDqGood = parseFloat(e.target.value); if (isNaN(el._effDqGood)) el._effDqGood = 3; renderPrev(); });
+    $('pr-eff-dq-min')?.addEventListener('change', (e) => { el._effDqMin = parseFloat(e.target.value); if (isNaN(el._effDqMin)) el._effDqMin = 1; renderPrev(); });
     el.querySelectorAll('[data-preff-part]').forEach(cb =>
       cb.addEventListener('change', () => { parts[cb.getAttribute('data-preff-part')] = cb.checked; renderPrev(); }));
+    el.querySelectorAll('[data-prev-key]').forEach(cb =>
+      cb.addEventListener('change', () => {
+        prevSel[cb.getAttribute('data-prev-key')] = cb.checked;
+        snap.prevPeriods = prevAll.filter(pp => prevSel[pp.key]);
+        renderPrev();
+      }));
     $('pr-eff-attach')?.addEventListener('click', async () => {
       const st = $('pr-eff-status');
       try {
@@ -13327,7 +13945,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
           body: JSON.stringify({
             well_id: state.well.id, kind: 'adaptation_effectiveness',
             title: `Оценка эффективности — ${_prCurrentReport.title || ''}`,
-            params: { chapter: 'period', period_report_id: _prCurrentReport.id, date_from: _prCurrentReport.period_start, date_to: _prCurrentReport.period_end, parts: Object.assign({}, parts) },
+            params: { chapter: 'period', stable_pct: el._effStablePct, eff_dq_good: el._effDqGood, eff_dq_min: el._effDqMin, period_report_id: _prCurrentReport.id, date_from: _prCurrentReport.period_start, date_to: _prCurrentReport.period_end, parts: Object.assign({}, parts) },
             data_snapshot: snap, in_report: true,
           }),
         });
@@ -13355,6 +13973,13 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       p_line_median: num(o.p_line_median != null ? o.p_line_median : o.p_flowline_median),
       utilization_pct: num(o.utilization_pct),
       downtime_hours: num(down),
+      // Продувки (из summary)
+      purge_venting_count: num(o.purge_venting_count),
+      purge_venting_hours: num(o.purge_venting_hours),
+      purge_buildup_hours: num(o.purge_buildup_hours),
+      // Реагенты
+      reagent_count: num(o.reagent_count),
+      reagent_qty: num(o.reagent_qty),
     };
   }
 
@@ -13376,18 +14001,45 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
   // Доступные источники: из _prLastResult + другие сохранённые периоды
   const _prDatesSub = (a, b) => `${(a || '').slice(0, 10)} → ${(b || '').slice(0, 10)}`;
 
-  // Источники сравнения = УЖЕ ГОТОВЫЕ данные из базы (а не пересчёт текущего):
-  //  • Этапы скважины (Наблюдение / Адаптация / Оптимум R★ / УзКорГаз B1) — из
+  // Источники сравнения:
+  //  • ТЕКУЩИЙ ПЕРИОД (из _prLastResult): Весь период (R) + Оптимум R★ — свежий расчёт.
+  //  • ИСТОРИЧЕСКИЕ ЭТАПЫ скважины (Наблюдение B2 / Адаптация / УзКорГаз B1) — из
   //    СОХРАНЁННОГО блока адаптации (snapshot: {observation, adaptation, optimal, b1}).
-  //    Это РЕАЛЬНЫЕ этапы (свои даты), НЕ текущий период → значения не дублируются.
   //  • Другие сохранённые отчёты-периоды (Март/Декабрь…) — из period-report по имени.
-  // Текущий период (Май) добавляется отдельно в _prBuildCmpSnapshot (свежий расчёт).
   function _prHasMetrics(m) { return m && Object.values(m).some(v => v != null); }
   async function _prBuildCmpSources() {
     const out = [];
     const wellId = state.well?.id;
     const r = _prLastResult;
-    // 1) Этапы скважины из сохранённого блока адаптации (готовое в базе)
+    // Очищаем название периода от слова "Отчёт/Отчет"
+    const rawTitle = (_prCurrentReport && _prCurrentReport.title) || 'Текущий период';
+    const periodTitle = rawTitle.replace(/^Отч[её]т\s*/i, '').trim() || rawTitle;
+
+    // 1) ТЕКУЩИЙ ПЕРИОД: метрики из свежего расчёта (_prLastResult)
+    // 1a) Весь период (R) — общие параметры за весь анализируемый период
+    if (r && r.adaptation) {
+      const m = _prMetricsFromObj(r.adaptation);
+      if (_prHasMetrics(m)) {
+        out.push({
+          key: 'cur_full', label: `Весь период «${periodTitle}»`,
+          sublabel: _prDatesSub(r.adaptation.date_from, r.adaptation.date_to),
+          metrics: m, isCurrent: true
+        });
+      }
+    }
+    // 1b) Оптимальный участок R★ текущего периода
+    if (r && r.optimal) {
+      const m = _prMetricsFromObj(r.optimal);
+      if (_prHasMetrics(m)) {
+        out.push({
+          key: 'cur_rstar', label: `R★ оптимум «${periodTitle}»`,
+          sublabel: _prDatesSub(r.optimal.date_from, r.optimal.date_to),
+          metrics: m, isCurrent: true
+        });
+      }
+    }
+
+    // 2) ИСТОРИЧЕСКИЕ ЭТАПЫ из сохранённого блока адаптации (готовое в базе)
     let st = null;
     try {
       const resp = await fetch('/api/customer-daily/blocks?well_id=' + wellId + '&kinds=adaptation_period_analysis');
@@ -13395,21 +14047,52 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       const blocks = (j.blocks || (Array.isArray(j) ? j : [])).filter(b => (b.params && b.params.chapter) === 'adaptation');
       if (blocks.length) st = blocks[0].data_snapshot || {};
     } catch (e) { console.warn('cmp stage block', e); }
-    // Источник этапов: сохранённый блок (приоритет) → fallback на текущий расчёт,
-    // но НИКОГДА не берём adaptation из текущего расчёта (это и есть текущий период).
-    const obsObj = (st && st.observation) || (r && r.observation) || null;
+
     const adaptObj = (st && st.adaptation) || null;   // только из сохранённого этапа!
-    const optObj = (st && st.optimal) || (r && r.optimal) || null;
-    const b1Obj = (st && st.b1) || (r && r.b1) || null;
+    const histOptObj = (st && st.optimal) || null;    // исторический оптимум (если отличается от текущего)
+
+    // B1/B2 — ВСЕГДА из baselines API (источник истины), НЕ из _prLastResult
+    let b1Obj = null, obsObj = null;
+    if (wellId) {
+      try {
+        const resp = await fetch('/api/adaptation-report/baselines?well_id=' + wellId);
+        const j = await resp.json();
+        const baselines = j.baselines || [];
+        const b1Raw = _prPickPinnedB1(baselines);
+        const b2Raw = _prPickPinnedB2(baselines);
+        if (b1Raw) b1Obj = _prNormalizeBaseline(b1Raw);
+        if (b2Raw) obsObj = _prNormalizeBaseline(b2Raw);
+        console.log('[PR-CmpSources] Loaded from baselines API:');
+        console.log('  B1 (customer):', b1Obj ? `Q=${b1Obj.flow_median}` : 'null');
+        console.log('  B2 (observation):', obsObj ? `Q=${obsObj.flow_median}` : 'null');
+      } catch (e) { console.warn('[PR-CmpSources] baselines load error:', e); }
+    }
+    // Fallback на сохранённый блок, если API не вернул данные
+    if (!obsObj) obsObj = (st && st.observation) || null;
+    if (!b1Obj) b1Obj = (st && st.b1) || null;
+
+    console.log('[PR-CmpSources] Historical data:');
+    console.log('  obs (B2):', obsObj ? `Q=${obsObj.flow_median || obsObj.q_total_avg}` : 'null');
+    console.log('  adaptObj:', adaptObj ? `Q=${adaptObj.flow_median || adaptObj.flow_avg}` : 'null');
+    console.log('  histOptObj:', histOptObj ? `Q=${histOptObj.flow_median}` : 'null');
+    console.log('  b1Obj (B1):', b1Obj ? `Q=${b1Obj.flow_median || b1Obj.q_total_avg}` : 'null');
+
     const push = (key, label, obj, subFallback) => {
       const m = _prMetricsFromObj(obj);
-      if (_prHasMetrics(m)) out.push({ key, label, sublabel: _prDatesSub(obj.date_from, obj.date_to) || subFallback || '', metrics: m });
+      if (_prHasMetrics(m)) {
+        out.push({ key, label, sublabel: _prDatesSub(obj.date_from, obj.date_to) || subFallback || '', metrics: m });
+        console.log('[PR-CmpSources] Added:', key, label, 'Q=', m.q_median || m.q_avg);
+      }
     };
-    if (obsObj)   push('obs',   'Наблюдение (этап)', obsObj);
-    if (adaptObj) push('adapt', 'Адаптация (этап)', adaptObj);
-    if (optObj)   push('opt',   'Оптимум R★ (адаптация)', optObj);
-    if (b1Obj && _prHasMetrics(_prMetricsFromObj(b1Obj))) out.push({ key: 'b1', label: 'УзКорГаз (B1)', sublabel: 'данные заказчика', metrics: _prMetricsFromObj(b1Obj) });
-    // 2) Другие сохранённые отчёты-периоды (Март/Декабрь) — по НАЗВАНИЮ, из base
+    if (obsObj)   push('obs',   'Наблюдение (B2)', obsObj);
+    if (adaptObj) push('adapt_hist', 'Адаптация (исторический этап)', adaptObj);
+    if (histOptObj) push('opt_hist', 'R★ (исторический этап)', histOptObj);
+    if (b1Obj && _prHasMetrics(_prMetricsFromObj(b1Obj))) {
+      out.push({ key: 'b1', label: 'УзКорГаз (B1)', sublabel: 'данные заказчика', metrics: _prMetricsFromObj(b1Obj) });
+      console.log('[PR-CmpSources] Added: b1 УзКорГаз (B1)');
+    }
+
+    // 3) Другие сохранённые отчёты-периоды (Март/Декабрь) — по НАЗВАНИЮ, из base
     try {
       const listResp = await fetch('/api/period-report/' + wellId + '/list');
       const list = await listResp.json();
@@ -13440,11 +14123,30 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       box.innerHTML = '<div class="wz-placeholder" style="font-size:0.85rem; color:#b91c1c;">Нет источников. Запусти «📊 Анализ периода».</div>';
       return;
     }
-    box.innerHTML = _prCmpSources.map((s, i) => `
-      <label style="display:flex; align-items:flex-start; gap:8px; font-size:0.86rem; color:#1e293b; cursor:pointer;">
+    // Группируем: сначала текущий период, потом исторические
+    const curSources = _prCmpSources.filter(s => s.isCurrent);
+    const histSources = _prCmpSources.filter(s => !s.isCurrent);
+
+    const renderItem = (s, i) => {
+      const isCur = s.isCurrent;
+      const bg = isCur ? 'background:#fef9c3; border:1px solid #fde68a; border-radius:6px; padding:4px 8px; margin:2px 0;' : '';
+      const badge = isCur ? '<span style="background:#facc15; color:#713f12; font-size:0.68rem; padding:1px 5px; border-radius:8px; margin-left:6px;">ТЕКУЩИЙ</span>' : '';
+      return `<label style="display:flex; align-items:flex-start; gap:8px; font-size:0.86rem; color:#1e293b; cursor:pointer; ${bg}">
         <input type="checkbox" class="pr-cmp-src" data-idx="${i}" style="margin-top:3px;">
-        <span><b>${escapeHtmlW7(s.label)}</b>${s.sublabel ? `<span style="color:#64748b; font-size:0.78rem;"> · ${escapeHtmlW7(s.sublabel)}</span>` : ''}</span>
-      </label>`).join('');
+        <span><b>${escapeHtmlW7(s.label)}</b>${badge}${s.sublabel ? `<span style="color:#64748b; font-size:0.78rem;"> · ${escapeHtmlW7(s.sublabel)}</span>` : ''}</span>
+      </label>`;
+    };
+
+    let html = '';
+    if (curSources.length) {
+      html += '<div style="font-size:0.78rem; color:#854d0e; font-weight:600; margin:6px 0 4px;">📊 Анализируемый период:</div>';
+      html += curSources.map((s, i) => renderItem(s, _prCmpSources.indexOf(s))).join('');
+    }
+    if (histSources.length) {
+      html += '<div style="font-size:0.78rem; color:#475569; font-weight:600; margin:10px 0 4px;">📁 Исторические источники:</div>';
+      html += histSources.map((s) => renderItem(s, _prCmpSources.indexOf(s))).join('');
+    }
+    box.innerHTML = html;
   }
 
   function _prBuildCmpSnapshot() {
@@ -13496,14 +14198,53 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     } catch (e) { console.warn('save cmp', e); if (status) status.textContent = '⚠ ' + e.message; }
   }
 
-  // Выбор закреплённого B1
+  // Выбор закреплённого B1 (source='customer') из baselines API
+  // В базе customer_baseline.source принимает значения: 'customer' или 'observation'
   function _prPickPinnedB1(baselines) {
     if (!baselines || !baselines.length) return null;
-    // Ищем pinned или берём первый customer_report
-    const pinned = baselines.find(b => b.is_pinned);
-    if (pinned) return pinned;
-    const fromReport = baselines.find(b => b.source === 'customer_report');
-    return fromReport || baselines[0];
+    // Фильтруем только customer baselines (данные заказчика из well_daily)
+    const customerBl = baselines.filter(b => b.source === 'customer');
+    if (!customerBl.length) {
+      console.log('[PR] _prPickPinnedB1: no customer baselines found');
+      return null;
+    }
+    // Ищем pinned или берём первый
+    const pinned = customerBl.find(b => b.is_pinned);
+    const result = pinned || customerBl[0];
+    console.log('[PR] _prPickPinnedB1:', result ? `found Q=${result.q_total_avg}, pinned=${result.is_pinned}` : 'null');
+    return result;
+  }
+
+  // Выбор закреплённого B2 (source='observation') из baselines API
+  // В базе customer_baseline.source принимает значения: 'customer' или 'observation'
+  function _prPickPinnedB2(baselines) {
+    if (!baselines || !baselines.length) return null;
+    // Фильтруем только observation baselines (данные наблюдения из наших датчиков)
+    const obsBl = baselines.filter(b => b.source === 'observation');
+    if (!obsBl.length) {
+      console.log('[PR] _prPickPinnedB2: no observation baselines found');
+      return null;
+    }
+    // Ищем pinned или берём первый
+    const pinned = obsBl.find(b => b.is_pinned);
+    const result = pinned || obsBl[0];
+    console.log('[PR] _prPickPinnedB2:', result ? `found Q=${result.q_total_avg}, pinned=${result.is_pinned}` : 'null');
+    return result;
+  }
+
+  // Нормализация полей baseline для совместимости с renderChapter
+  // (baselines API: q_total_avg → нужно flow_median для _buildAdaptationEffectivenessHtml)
+  function _prNormalizeBaseline(bl) {
+    if (!bl) return null;
+    return {
+      ...bl,
+      flow_median: bl.flow_median ?? bl.q_total_median ?? bl.q_total_avg,
+      flow_avg: bl.flow_avg ?? bl.q_total_avg,
+      dp_median: bl.dp_median ?? bl.dp_avg,
+      p_tube_median: bl.p_tube_median ?? bl.p_wellhead_median,
+      p_line_median: bl.p_line_median ?? bl.p_flowline_median,
+      downtime_hours: bl.downtime_hours ?? (bl.shutdown_min_total != null ? bl.shutdown_min_total / 60 : null),
+    };
   }
 
   // Рендер результата (как wz5RenderResult)
@@ -13518,6 +14259,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       sec('pr-cmp-block',    '📋 Таблица сравнения', true) +
       sec('pr-charts-block', '📈 Графики (P, ΔP, Q) + события', true) +
       sec('pr-events-block', '📋 Таблица событий', false) +
+      sec('pr-purge-block',  '🌬️ Продувки', false) +
       sec('pr-irv-block',    '🧪 ИРВ реагентов', false) +
       sec('pr-rstar-block',  '⭐ Окно R★ (кандидаты)', false);
 
@@ -13525,10 +14267,11 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     _prRenderCompare(r);
     _prRenderCharts(r);
     _prRenderEvents(r);
+    _prRenderPurges(r);
     _prRenderIRV(r);
     _prRenderRStar(r);
 
-    // Скрыть пустые подразделы
+    // Скрыть пустые подразделы (pr-purge-block НЕ прячем — там фраза «не проводились»)
     ['pr-cards-block', 'pr-cmp-block', 'pr-charts-block',
      'pr-events-block', 'pr-irv-block', 'pr-rstar-block'].forEach(id => {
       const el = document.getElementById(id);
@@ -13537,11 +14280,14 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     });
   }
 
-  // ─── 4 карточки: R / R★ / B2 / B1 (идентично wz5RenderCards) ───
+  // ─── 5 карточек: R / R★ / Адаптация / B2 / B1 ───
   function _prRenderCards(r) {
-    const a = r.adaptation, o = r.optimal, b2 = r.observation, b1 = r.b1;
+    const a = r.adaptation, o = r.optimal, ha = r.histAdaptation, b2 = r.observation, b1 = r.b1;
     const box = $('pr-cards-block');
     if (!box) return;
+    // Очищаем название периода от слова "Отчёт/Отчет"
+    const rawTitle = (_prCurrentReport && _prCurrentReport.title) || 'Период';
+    const periodTitle = rawTitle.replace(/^Отч[её]т\s*/i, '').trim() || rawTitle;
 
     const card = (cls, title, period, items) => `
       <div class="wz5-card ${cls}">
@@ -13553,7 +14299,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       </div>
     `;
     let html = '<div class="wz5-cards">';
-    if (a) html += card('r', 'R · Период (весь)',
+    if (a) html += card('r', `R · ${escapeHtmlW7(periodTitle)} (весь)`,
       `${(a.date_from || '').slice(0,10)} → ${(a.date_to || '').slice(0,10)} · ${a.duration_label || (a.duration_days + ' сут.')}`,
       [
         ['Q мед', fmt(a.flow_median)],
@@ -13568,6 +14314,14 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
         ['ΔP мед', fmt(o.dp_median)],
         ['КИВ, %', fmt(o.utilization_pct, 1)],
         ['Score', o.score !== undefined ? fmt(o.score, 2) : '—'],
+      ]);
+    if (ha) html += card('adapt', '🔧 Адаптация (ист.)',
+      `${(ha.date_from || '').slice(0,10)} → ${(ha.date_to || '').slice(0,10)} · ${ha.duration_label || (ha.duration_days + ' сут.')}`,
+      [
+        ['Q мед', fmt(ha.flow_median)],
+        ['ΔP мед', fmt(ha.dp_median)],
+        ['КИВ, %', fmt(ha.utilization_pct, 1)],
+        ['Вбросов', ha.reagent_count ?? '—'],
       ]);
     if (b2) html += card('b2', 'B2 · Наблюдение',
       `${(b2.date_from || '').slice(0,10)} → ${(b2.date_to || '').slice(0,10)} · ${b2.duration_label || (b2.duration_days + ' сут.')}`,
@@ -13597,6 +14351,9 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     const a = r.adaptation, o = r.optimal, b2 = r.observation, b1 = r.b1;
     const box = $('pr-cmp-block');
     if (!box) return;
+    // Очищаем название периода от слова "Отчёт/Отчет"
+    const rawTitle = (_prCurrentReport && _prCurrentReport.title) || 'Период';
+    const periodTitle = rawTitle.replace(/^Отч[её]т\s*/i, '').trim() || rawTitle;
     if (!a && !o && !b2 && !b1) {
       box.innerHTML = '';
       return;
@@ -13645,9 +14402,9 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
 
     let html = `
       <div class="wz5cmp-wrap">
-        <h3 class="wz5cmp-title">🎯 Сравнение метрик: Период · R★ · B2 · B1</h3>
+        <h3 class="wz5cmp-title">🎯 Сравнение метрик: ${escapeHtmlW7(periodTitle)} · R★ · B2 · B1</h3>
         <div class="wz5cmp-subtitle">
-          Каждая метрика периода (R) и оптимума (R★) в контексте baseline'ов.
+          Каждая метрика «${escapeHtmlW7(periodTitle)}» (R) и оптимума (R★) в контексте baseline'ов.
           Зелёный = улучшение, красный = деградация, серый = без значимого изменения (&lt;5%).
         </div>
         <div style="overflow-x:auto;">
@@ -13656,7 +14413,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
             <th>Показатель</th>
             <th class="col-b1">B1<br><span style="font-weight:400;">заказчик</span></th>
             <th class="col-b2">B2<br><span style="font-weight:400;">наблюдение</span></th>
-            <th class="col-r">R<br><span style="font-weight:400;">период</span></th>
+            <th class="col-r">R<br><span style="font-weight:400;">${escapeHtmlW7(periodTitle)}</span></th>
             <th class="col-rstar">R★<br><span style="font-weight:400;">оптимум</span></th>
             <th class="col-d">Δ R vs B2</th>
             <th class="col-d">Δ R vs B1</th>
@@ -13694,14 +14451,14 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       const pq = b2.flow_median !== 0 ? dq / Math.abs(b2.flow_median) * 100 : null;
       if (pq != null) {
         const verb = pq > 5 ? 'вырос' : pq < -5 ? 'снизился' : 'стабилен';
-        conclusions.push(`Q периода <b>${verb}</b> на ${dq >= 0 ? '+' : ''}${dq.toFixed(2)} тыс.м³/сут (${pq >= 0 ? '+' : ''}${pq.toFixed(1)}%) <b>относительно B2</b>.`);
+        conclusions.push(`Q «${periodTitle}» <b>${verb}</b> на ${dq >= 0 ? '+' : ''}${dq.toFixed(2)} тыс.м³/сут (${pq >= 0 ? '+' : ''}${pq.toFixed(1)}%) <b>относительно B2</b>.`);
       }
     }
     if (a?.flow_median != null && b1QMed != null) {
       const dq = a.flow_median - b1QMed;
       const pq = b1QMed !== 0 ? dq / Math.abs(b1QMed) * 100 : null;
       if (pq != null) {
-        conclusions.push(`Q периода vs B1: ${dq >= 0 ? '+' : ''}${dq.toFixed(2)} тыс.м³/сут (${pq >= 0 ? '+' : ''}${pq.toFixed(1)}%).`);
+        conclusions.push(`Q «${periodTitle}» vs B1: ${dq >= 0 ? '+' : ''}${dq.toFixed(2)} тыс.м³/сут (${pq >= 0 ? '+' : ''}${pq.toFixed(1)}%).`);
       }
     }
     if (o?.flow_median != null && b2?.flow_median != null) {
@@ -13737,10 +14494,13 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
   function _prRenderCharts(r) {
     const box = $('pr-charts-block');
     if (!box) return;
-    const a = r.adaptation, b2 = r.observation, b1 = r.b1;
+    const a = r.adaptation, b2 = r.observation, b1 = r.b1, o = r.optimal;
     const cd = a?.chart_data || [];
+    // Очищаем название периода от слова "Отчёт/Отчет"
+    const rawTitle = (_prCurrentReport && _prCurrentReport.title) || 'период';
+    const periodTitle = rawTitle.replace(/^Отч[её]т\s*/i, '').trim() || rawTitle;
     if (!cd.length) {
-      box.innerHTML = '<div class="wz5-empty">Нет почасовых данных за период адаптации.</div>';
+      box.innerHTML = `<div class="wz5-empty">Нет почасовых данных за «${escapeHtmlW7(periodTitle)}».</div>`;
       return;
     }
 
@@ -13835,12 +14595,30 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       ? '<div class="wz5-warn" style="margin-bottom:8px;">B1/B2 не заданы — на графиках не будет опорных линий. Закрепите B1 в шаге 2 и B2 в шаге 3.</div>'
       : '';
 
+    // ─── Добавляем опорные линии текущего периода (R) и оптимума (R★) ───
+    const C_R_MED  = '#7c3aed', C_R_MEAN  = '#8b5cf6';  // фиолетовый - текущий период
+    const C_RS_MED = '#059669', C_RS_MEAN = '#10b981'; // изумрудный - R★
+
+    // R (весь период) и R★ (оптимум) как опорные линии
+    if (a) {
+      if (a.flow_avg != null)    refsForChart.flow.push({key:'flow_r_mean', label:'R ср',  value:a.flow_avg,    color:C_R_MEAN, dash:'solid', traceLabel:'Q'});
+      if (a.flow_median != null) refsForChart.flow.push({key:'flow_r_med',  label:'R мед', value:a.flow_median, color:C_R_MED,  dash:'dash',  traceLabel:'Q'});
+      if (a.dp_avg != null)      refsForChart.dp.push({key:'dp_r_mean', label:'R ср',  value:a.dp_avg,    color:C_R_MEAN, dash:'solid', traceLabel:'ΔP'});
+      if (a.dp_median != null)   refsForChart.dp.push({key:'dp_r_med',  label:'R мед', value:a.dp_median, color:C_R_MED,  dash:'dash',  traceLabel:'ΔP'});
+    }
+    if (o) {
+      if (o.flow_avg != null)    refsForChart.flow.push({key:'flow_rs_mean', label:'R★ ср',  value:o.flow_avg,    color:C_RS_MEAN, dash:'solid', traceLabel:'Q'});
+      if (o.flow_median != null) refsForChart.flow.push({key:'flow_rs_med',  label:'R★ мед', value:o.flow_median, color:C_RS_MED,  dash:'dash',  traceLabel:'Q'});
+      if (o.dp_avg != null)      refsForChart.dp.push({key:'dp_rs_mean', label:'R★ ср',  value:o.dp_avg,    color:C_RS_MEAN, dash:'solid', traceLabel:'ΔP'});
+      if (o.dp_median != null)   refsForChart.dp.push({key:'dp_rs_med',  label:'R★ мед', value:o.dp_median, color:C_RS_MED,  dash:'dash',  traceLabel:'ΔP'});
+    }
+
     box.innerHTML = `
       <div class="wz-section">
-        <h3>Графики адаптации с опорными линиями B1 / B2</h3>
+        <h3>Графики «${escapeHtmlW7(periodTitle)}» с опорными линиями</h3>
         <div class="wz-step-hint" style="margin-bottom:6px;">
-          На каждом графике — свои опорные значения базовых периодов
-          (среднее и медиана для B1 и B2). Включаются/выключаются чекбоксами над графиком.
+          На каждом графике — опорные значения базовых периодов (B1/B2), текущего периода (R) и оптимума (R★).
+          Включаются/выключаются чекбоксами над графиком.
         </div>
         ${refsHint}
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.7rem;">
@@ -14134,9 +14912,217 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
   }
 
   // ─── ИРВ реагентов (идентично wz5RenderIRV) ───
+  // ═══ Раздел «Продувки» в конструкторе: полные (анализ) + прочие события ═══
+  // Правила: счёт продувок = только полные циклы (start→press→stop). Нет полных —
+  // показываем только «Прочие события». Нет ничего — фраза «продувки не проводились».
+  // РУЧНОЙ КОНТРОЛЬ: ячейки редактируются на месте, строки переносятся между
+  // таблицами (drag-n-drop или кнопка ↑/↓). Правки идут в _prLastResult.adaptation
+  // → попадают в снапшот при сохранении. Паритет с chapter_render.js / _attached_blocks.tex.
+  // Итого цикла = стравливание + набор; пока обе фазы не заданы — «—» (не выдумываем).
+  function _prPurgeTotal(c) {
+    const v = Number(c.venting_min), b = Number(c.buildup_min);
+    if (c.venting_min == null || c.buildup_min == null || isNaN(v) || isNaN(b)) return null;
+    return Math.round((v + b) * 10) / 10;
+  }
+
+  function _prRenderPurges(r) {
+    const box = $('pr-purge-block');
+    if (!box) return;
+    const adapt = (r && r.adaptation) || {};
+    if (!Array.isArray(adapt.purge_cycles)) adapt.purge_cycles = [];
+    if (!Array.isArray(adapt.other_events)) adapt.other_events = [];
+    const cycles = adapt.purge_cycles, others = adapt.other_events;
+
+    const esc = (s) => String(s == null ? '' : s)
+      .replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
+    const pf1 = (v) => (v == null || v === '' || isNaN(v)) ? '—' : Number(v).toFixed(1);
+    const num = (v) => {
+      const s = String(v == null ? '' : v).replace(',', '.').replace('—', '').trim();
+      if (!s) return null;
+      const n = Number(s);
+      return isNaN(n) ? null : n;
+    };
+    const rerender = () => _prRenderPurges(r);
+    const ref = (src, i) => (src === 'cycle' ? cycles[i] : others[i]);
+
+    // Счётчик продувок скважины = только полные циклы (пересчитывается после правок).
+    adapt.purge_count = cycles.filter(c => c.complete).length;
+
+    const completeIdx = cycles.map((c, i) => i).filter(i => cycles[i].complete);
+    const bottom = cycles.map((c, i) => ({ src: 'cycle', i })).filter(x => !cycles[x.i].complete)
+      .concat(others.map((o, i) => ({ src: 'other', i })))
+      .map(x => Object.assign({}, x, { o: ref(x.src, x.i) }))
+      .sort((a, b) => String(a.o.start || '').localeCompare(String(b.o.start || '')));
+
+    if (!completeIdx.length && !bottom.length) {
+      box.innerHTML = `<div style="font-size:0.86rem; color:#6b7280; padding:10px 12px;
+        background:#f9fafb; border-radius:6px;">В период проведения работ продувки не проводились.</div>`;
+      return;
+    }
+
+    // Редактируемая ячейка: data-src/data-i/data-f (поле), data-n=1 для числовых.
+    const ed = (src, i, f, val, opts) => {
+      const o = opts || {};
+      return `<td contenteditable="true" spellcheck="false"
+        data-src="${src}" data-i="${i}" data-f="${f}"${o.num ? ' data-n="1"' : ''}
+        style="text-align:${o.num ? 'right' : 'left'}; background:#fff; outline:none;
+        border-bottom:1px dotted #cbd5e1; cursor:text;">${esc(val)}</td>`;
+    };
+
+    const hint = `<div style="font-size:0.78rem; color:#6b7280; margin-bottom:8px; padding:6px 10px;
+      background:#eff6ff; border-left:3px solid #3b82f6; border-radius:4px;">
+      Ячейки с пунктиром редактируются: кликни и впиши значение (пусто → «—»).
+      Кнопкой <b>↓</b>/<b>↑</b> или перетаскиванием строка переносится между таблицами —
+      так помечают, например, продувку манометра или лубрикатора. «Итого» и счётчик
+      считаются автоматически. Правки сохраняются вместе с отчётом.</div>`;
+
+    let html = hint + `<div style="font-size:0.8rem; color:#6b7280; margin-bottom:8px;">
+      В счёт продувок скважины входят только полные циклы (start→press→stop):
+      <b>${completeIdx.length}</b>. Прочие события в счёт не идут.</div>`;
+
+    const sumV = completeIdx.reduce((s, i) => s + (Number(cycles[i].venting_min) || 0), 0);
+    const sumB = completeIdx.reduce((s, i) => s + (Number(cycles[i].buildup_min) || 0), 0);
+    const cRows = completeIdx.map((ci, n) => {
+      const c = cycles[ci];
+      const total = _prPurgeTotal(c);
+      return `<tr draggable="true" data-drag="cycle:${ci}">
+        <td style="text-align:right; cursor:grab;">⠿ ${n + 1}</td>
+        ${ed('cycle', ci, 'start', (c.start || '').replace('T', ' '))}
+        ${ed('cycle', ci, 'venting_min', pf1(c.venting_min), { num: 1 })}
+        ${ed('cycle', ci, 'buildup_min', pf1(c.buildup_min), { num: 1 })}
+        <td style="text-align:right; color:#6b7280;">${pf1(total)}</td>
+        ${ed('cycle', ci, 'p_start', pf1(c.p_start), { num: 1 })}
+        ${ed('cycle', ci, 'p_bottom', pf1(c.p_bottom), { num: 1 })}
+        ${ed('cycle', ci, 'p_end', pf1(c.p_end), { num: 1 })}
+        <td style="font-size:0.75rem; color:#6b7280;">${esc(c.source || 'событие')}${c.manual ? ' ✎' : ''}</td>
+        <td><button type="button" data-move="down:cycle:${ci}" title="Перенести в «Прочие события»"
+          style="border:1px solid #d1d5db; background:#fff; border-radius:4px; cursor:pointer; padding:0 6px;">↓</button></td>
+      </tr>`;
+    }).join('');
+    html += `<div style="font-size:0.84rem; font-weight:600; color:#374151; margin:4px 0;">Полные продувки (анализ) — ${completeIdx.length}</div>
+      <table class="cd-table" id="pr-purge-tbl-full" style="font-size:0.8rem; width:100%; margin-bottom:12px;">
+        <thead><tr><th>№</th><th style="text-align:left;">Начало</th><th>Стравл., мин</th><th>Набор, мин</th><th>Итого, мин</th><th>P до</th><th>P дно</th><th>P после</th><th style="text-align:left;">Источник</th><th></th></tr></thead>
+        <tbody>${cRows || `<tr><td colspan="10" style="color:#9ca3af; text-align:center; padding:10px;">Перетащи сюда строку из «Прочих событий» (или нажми ↑)</td></tr>`}
+          ${completeIdx.length ? `<tr style="font-weight:700; border-top:2px solid #d1d5db;">
+            <td colspan="2" style="text-align:left;">Итого</td>
+            <td style="text-align:right;">${pf1(sumV)}</td><td style="text-align:right;">${pf1(sumB)}</td>
+            <td style="text-align:right;">${pf1(sumV + sumB)}</td><td colspan="5"></td></tr>` : ''}
+        </tbody>
+      </table>`;
+
+    const oRows = bottom.map((x, n) => {
+      const o = x.o;
+      const typ = o.type_label || o.type || (x.src === 'cycle' ? 'продувка' : 'прочее');
+      return `<tr draggable="true" data-drag="${x.src}:${x.i}">
+        <td style="text-align:right; cursor:grab;">⠿ ${n + 1}</td>
+        ${ed(x.src, x.i, 'start', (o.start || '').replace('T', ' '))}
+        ${ed(x.src, x.i, 'type_label', typ)}
+        ${ed(x.src, x.i, 'venting_min', pf1(o.venting_min), { num: 1 })}
+        ${ed(x.src, x.i, 'descr', o.descr || '')}
+        <td><button type="button" data-move="up:${x.src}:${x.i}" title="Перенести в «Полные продувки»"
+          style="border:1px solid #d1d5db; background:#fff; border-radius:4px; cursor:pointer; padding:0 6px;">↑</button></td>
+      </tr>`;
+    }).join('');
+    html += `<div style="font-size:0.84rem; font-weight:600; color:#b45309; margin:4px 0;">⚠️ Прочие события — ${bottom.length}
+        <span style="font-weight:400; color:#92702a;">(в счёт не входят)</span></div>
+      <table class="cd-table" id="pr-purge-tbl-other" style="font-size:0.8rem; width:100%; margin-bottom:8px; background:#fffbeb;">
+        <thead><tr><th>№</th><th style="text-align:left;">Начало</th><th style="text-align:left;">Тип</th><th>Стравл., мин</th><th style="text-align:left;">Примечание</th><th></th></tr></thead>
+        <tbody>${oRows || `<tr><td colspan="6" style="color:#9ca3af; text-align:center; padding:10px;">Перетащи сюда строку из «Полных продувок» (или нажми ↓)</td></tr>`}</tbody>
+      </table>`;
+
+    box.innerHTML = html;
+
+    // ── правка ячеек ──
+    const NUM_FIELDS = ['venting_min', 'buildup_min', 'p_start', 'p_bottom', 'p_end'];
+    box.querySelectorAll('td[contenteditable]').forEach(td => {
+      td.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); td.blur(); } });
+      td.addEventListener('blur', () => {
+        const o = ref(td.getAttribute('data-src'), parseInt(td.getAttribute('data-i'), 10));
+        if (!o) return;
+        const f = td.getAttribute('data-f');
+        const raw = td.textContent.trim();
+        const val = NUM_FIELDS.indexOf(f) >= 0 ? num(raw) : (raw || null);
+        if ((o[f] == null ? null : o[f]) === val) return;
+        o[f] = val;
+        o.manual = true;
+        o.source = 'ручная правка';
+        if (o.complete) o.total_min = _prPurgeTotal(o);
+        rerender();
+      });
+    });
+
+    // ── перенос строки: полная ⇄ прочая ──
+    // Вверх: строка становится полным циклом (недостающие фазы правятся в ячейках).
+    // Вниз: цикл перестаёт быть полным — набор/итого/P после снимаем (не выдумываем).
+    const move = (dir, src, idx) => {
+      if (dir === 'up') {
+        if (src === 'cycle') {
+          const c = cycles[idx];
+          if (!c || c.complete) return;
+          c.complete = true;
+          c.total_min = _prPurgeTotal(c);
+          c.manual = true; c.source = 'ручная правка';
+        } else {
+          const o = others[idx];
+          if (!o) return;
+          others.splice(idx, 1);
+          cycles.push({
+            start: o.start, venting_min: num(o.venting_min), buildup_min: null, total_min: null,
+            p_start: null, p_bottom: null, p_end: null, descr: o.descr || '',
+            type_label: o.type_label || o.type, complete: true,
+            manual: true, source: 'ручная правка',
+          });
+          cycles[cycles.length - 1].total_min = _prPurgeTotal(cycles[cycles.length - 1]);
+        }
+      } else {
+        if (src !== 'cycle') return;
+        const c = cycles[idx];
+        if (!c || !c.complete) return;
+        c.complete = false;
+        c.buildup_min = null; c.total_min = null; c.p_end = null;
+        c.manual = true; c.source = 'ручная правка';
+      }
+      rerender();
+    };
+
+    box.querySelectorAll('button[data-move]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const [dir, src, i] = btn.getAttribute('data-move').split(':');
+        move(dir, src, parseInt(i, 10));
+      });
+    });
+
+    box.querySelectorAll('tr[data-drag]').forEach(tr => {
+      tr.addEventListener('dragstart', e => {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', tr.getAttribute('data-drag'));
+      });
+    });
+    const bindDrop = (tblId, dir) => {
+      const tbl = document.getElementById(tblId);
+      if (!tbl) return;
+      tbl.addEventListener('dragover', e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; tbl.style.outline = '2px dashed #3b82f6'; });
+      tbl.addEventListener('dragleave', () => { tbl.style.outline = 'none'; });
+      tbl.addEventListener('drop', e => {
+        e.preventDefault(); tbl.style.outline = 'none';
+        const [src, idxStr] = String(e.dataTransfer.getData('text/plain') || '').split(':');
+        const idx = parseInt(idxStr, 10);
+        if (!src || isNaN(idx)) return;
+        move(dir, src, idx);
+      });
+    };
+    bindDrop('pr-purge-tbl-full', 'up');
+    bindDrop('pr-purge-tbl-other', 'down');
+  }
+
   function _prRenderIRV(r) {
     const box = $('pr-irv-block');
     if (!box) return;
+
+    // Получаем настройки частей из блока
+    const irvBlock = _prBlocks.find(b => b.kind === 'reagent_irv_summary');
+    const parts = irvBlock ? _prPartsOf(irvBlock) : {};
+    const on = (k) => parts[k] !== false;
 
     const irv = r.irv;
     if (!irv || (!irv.scores?.length && !irv.irv_results?.length)) {
@@ -14156,12 +15142,14 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     const totalInj  = irv.injections_total || rows.length;
     const mergedInj = irv.merged_injections || rows.length;
 
-    // Цвета по реагентам (стабильная палитра)
-    const PALETTE = ['#3b82f6','#ef4444','#16a34a','#f59e0b','#8b5cf6',
-                     '#ec4899','#0ea5e9','#22c55e','#d946ef','#14b8a6'];
+    // Цвета по реагентам (из БД + fallback)
     const reagentNames = [...new Set(rows.map(x => x.reagent).filter(Boolean))];
+    const fallbackColors = window.buildFallbackColors ? window.buildFallbackColors(reagentNames) : {};
     const colorByReagent = {};
-    reagentNames.forEach((n, i) => { colorByReagent[n] = PALETTE[i % PALETTE.length]; });
+    reagentNames.forEach(n => {
+      colorByReagent[n] = (window.REAGENT_COLORS && window.REAGENT_COLORS[n])
+        || fallbackColors[n] || '#9ca3af';
+    });
 
     // Σ qty по каждому реагенту
     const qtyByReagent = {};
@@ -14234,40 +15222,42 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     let html = `<div class="wz-section">
       <h3>🧪 Анализ реагентов</h3>`;
 
-    html += `<div class="wz5-cards" style="margin-bottom:10px;">
-      <div class="wz5-card rstar">
-        <div class="wz5-card-title">⭐ Лучший реагент</div>
-        ${best ? `
-          <div style="font-size:1.05rem; font-weight:700; color:#92400e; margin:2px 0 4px;">
-            ${best.reagent}
-          </div>
+    if (on('cards')) {
+      html += `<div class="wz5-cards" style="margin-bottom:10px;">
+        <div class="wz5-card rstar">
+          <div class="wz5-card-title">⭐ Лучший реагент</div>
+          ${best ? `
+            <div style="font-size:1.05rem; font-weight:700; color:#92400e; margin:2px 0 4px;">
+              ${best.reagent}
+            </div>
+            <div class="wz5-card-grid">
+              <div class="lbl">Score</div><div class="val">${best.score != null ? Math.round(best.score * 100) : '—'}</div>
+              <div class="lbl">Уровень</div><div class="val" style="font-size:0.74rem;">${best.level_name || '—'}</div>
+              <div class="lbl">Q/шт мед.</div><div class="val">${fmt(best.median_q_per_unit, 2)}</div>
+              <div class="lbl">Эффект, ч</div><div class="val">${fmt(best.median_effect_hours, 1)}</div>
+            </div>` : '<div style="color:#9ca3af;">Не определён</div>'}
+        </div>
+        <div class="wz5-card" style="border-left-color:#7c3aed; background:#f5f3ff;">
+          <div class="wz5-card-title" style="color:#5b21b6;">Всего вбросов</div>
           <div class="wz5-card-grid">
-            <div class="lbl">Score</div><div class="val">${best.score != null ? Math.round(best.score * 100) : '—'}</div>
-            <div class="lbl">Уровень</div><div class="val" style="font-size:0.74rem;">${best.level_name || '—'}</div>
-            <div class="lbl">Q/шт мед.</div><div class="val">${fmt(best.median_q_per_unit, 2)}</div>
-            <div class="lbl">Эффект, ч</div><div class="val">${fmt(best.median_effect_hours, 1)}</div>
-          </div>` : '<div style="color:#9ca3af;">Не определён</div>'}
-      </div>
-      <div class="wz5-card" style="border-left-color:#7c3aed; background:#f5f3ff;">
-        <div class="wz5-card-title" style="color:#5b21b6;">Всего вбросов</div>
-        <div class="wz5-card-grid">
-          <div class="lbl">Событий</div><div class="val">${totalInj}</div>
-          <div class="lbl">После группировки</div><div class="val">${mergedInj}</div>
-          <div class="lbl">Типов реагентов</div><div class="val">${scores.length}</div>
-          ${ratePerDay > 0 ? `<div class="lbl">Темп, вбр./сут</div><div class="val">${ratePerDay.toFixed(2)}</div>` : ''}
+            <div class="lbl">Событий</div><div class="val">${totalInj}</div>
+            <div class="lbl">После группировки</div><div class="val">${mergedInj}</div>
+            <div class="lbl">Типов реагентов</div><div class="val">${scores.length}</div>
+            ${ratePerDay > 0 ? `<div class="lbl">Темп, вбр./сут</div><div class="val">${ratePerDay.toFixed(2)}</div>` : ''}
+          </div>
         </div>
-      </div>
-      <div class="wz5-card" style="border-left-color:#059669; background:#ecfdf5;">
-        <div class="wz5-card-title" style="color:#065f46;">Расход</div>
-        <div class="wz5-card-grid">
-          <div class="lbl">Σ qty</div><div class="val">${someQty ? totalQty.toFixed(1) : '— нет qty —'}</div>
-          ${choke != null ? `<div class="lbl">Штуцер, мм</div><div class="val">${fmt(choke, 1)}</div>` : ''}
+        <div class="wz5-card" style="border-left-color:#059669; background:#ecfdf5;">
+          <div class="wz5-card-title" style="color:#065f46;">Расход</div>
+          <div class="wz5-card-grid">
+            <div class="lbl">Σ qty</div><div class="val">${someQty ? totalQty.toFixed(1) : '— нет qty —'}</div>
+            ${choke != null ? `<div class="lbl">Штуцер, мм</div><div class="val">${fmt(choke, 1)}</div>` : ''}
+          </div>
         </div>
-      </div>
-    </div>`;
+      </div>`;
+    }
 
     // Нарратив словами
-    if (narr.length) {
+    if (on('narrative') && narr.length) {
       html += `<div class="wz5cmp-wrap" style="border-color:#7c3aed; box-shadow:none; margin-bottom:10px;">
         <h3 class="wz5cmp-title" style="color:#5b21b6;">📖 Описание словами</h3>
         <div style="font-size:0.92rem; color:#4b5563; line-height:1.7;">
@@ -14277,7 +15267,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     }
 
     // Шкала эффективности реагентов
-    html += `<h4 style="margin:10px 0 6px; color:#5b21b6;">Шкала эффективности реагентов</h4>
+    if (on('scores_table')) { html += `<h4 style="margin:10px 0 6px; color:#5b21b6;">Шкала эффективности реагентов</h4>
       <div style="overflow-x:auto; margin-bottom:14px;">
         <table class="wz5-irv-table">
           <thead><tr>
@@ -14327,23 +15317,147 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       }
     }
     html += '</tbody></table></div>';
+    }
+
+    // ─── Анализ периодичности вбросов ───
+    if (on('periodicity_table') || on('intervals_chart')) {
+      const _times = rows.map(r => r.event_time).filter(Boolean)
+        .map(t => new Date(t).getTime()).filter(x => !isNaN(x)).sort((a, b) => a - b);
+      const fmtH = (h) => h >= 24 ? (h / 24).toFixed(2) + ' сут' : h.toFixed(1) + ' ч';
+      if (_times.length >= 2) {
+        const iv = []; for (let i = 1; i < _times.length; i++) iv.push((_times[i] - _times[i - 1]) / 3600000);
+        const n = iv.length, mean = iv.reduce((s, x) => s + x, 0) / n;
+        const srt = iv.slice().sort((a, b) => a - b);
+        const median = n % 2 ? srt[(n - 1) / 2] : (srt[n / 2 - 1] + srt[n / 2]) / 2;
+        const sd = Math.sqrt(iv.reduce((s, x) => s + (x - mean) ** 2, 0) / n);
+        const cv = mean > 0 ? sd / mean : 0;
+        const regime = cv < 0.3 ? 'регулярный' : cv < 0.6 ? 'умеренно нерегулярный' : 'нерегулярный';
+        const chip = (l, v) => `<span style="margin-right:16px; white-space:nowrap;"><b>${l}:</b> ${v}</span>`;
+        // Детальная таблица интервалов (от вброса до следующего)
+        const srtRows = rows.filter(r => r.event_time).slice()
+          .sort((a, b) => new Date(a.event_time) - new Date(b.event_time));
+
+        // Расчёт корреляции интервал↔Score следующего ИРВ
+        const ivScorePairs = []; // [{interval_h, score}]
+        for (let i = 0; i < srtRows.length - 1; i++) {
+          const h = (new Date(srtRows[i + 1].event_time) - new Date(srtRows[i].event_time)) / 3600000;
+          const nextScore = srtRows[i + 1].extended && srtRows[i + 1].extended.score;
+          if (!isNaN(h) && nextScore != null) ivScorePairs.push({ h, sc: nextScore });
+        }
+        let corrStr = '—', optIntervalStr = '—', analysisText = '';
+        if (ivScorePairs.length >= 3) {
+          const mH = ivScorePairs.reduce((s, p) => s + p.h, 0) / ivScorePairs.length;
+          const mS = ivScorePairs.reduce((s, p) => s + p.sc, 0) / ivScorePairs.length;
+          let cov = 0, varH = 0, varS = 0;
+          for (const p of ivScorePairs) {
+            cov += (p.h - mH) * (p.sc - mS);
+            varH += (p.h - mH) ** 2;
+            varS += (p.sc - mS) ** 2;
+          }
+          const denom = Math.sqrt(varH * varS);
+          const corr = denom > 0 ? cov / denom : 0;
+          corrStr = corr.toFixed(2);
+          // Оптимальный интервал: диапазон интервалов где Score ≥ медианы Score
+          const scSorted = ivScorePairs.map(p => p.sc).sort((a, b) => a - b);
+          const scMedian = scSorted.length % 2 ? scSorted[(scSorted.length - 1) / 2] : (scSorted[scSorted.length / 2 - 1] + scSorted[scSorted.length / 2]) / 2;
+          const goodIntervals = ivScorePairs.filter(p => p.sc >= scMedian).map(p => p.h);
+          if (goodIntervals.length) {
+            const minh = Math.min(...goodIntervals), maxh = Math.max(...goodIntervals);
+            optIntervalStr = fmtH(minh) + ' – ' + fmtH(maxh);
+          }
+          // Описательный анализ: разбиваем на 3 группы по квартилям интервалов
+          const hSorted = ivScorePairs.map(p => p.h).sort((a, b) => a - b);
+          const q1 = hSorted[Math.floor(hSorted.length * 0.33)] || hSorted[0];
+          const q2 = hSorted[Math.floor(hSorted.length * 0.67)] || hSorted[hSorted.length - 1];
+          const grpShort = ivScorePairs.filter(p => p.h <= q1);
+          const grpMid = ivScorePairs.filter(p => p.h > q1 && p.h <= q2);
+          const grpLong = ivScorePairs.filter(p => p.h > q2);
+          const avgSc = (arr) => arr.length ? Math.round(arr.reduce((s, p) => s + p.sc, 0) / arr.length) : null;
+          const scShort = avgSc(grpShort), scMid = avgSc(grpMid), scLong = avgSc(grpLong);
+          const catLbl = (sc) => sc >= 70 ? 'хороший' : sc >= 45 ? 'средний' : 'слабый';
+          const catClr = (sc) => sc >= 70 ? '#16a34a' : sc >= 45 ? '#ca8a04' : '#dc2626';
+          // Найти лучшую группу
+          const groups = [
+            { name: 'короткие', range: `≤${fmtH(q1)}`, sc: scShort, n: grpShort.length },
+            { name: 'средние', range: `${fmtH(q1)}–${fmtH(q2)}`, sc: scMid, n: grpMid.length },
+            { name: 'длинные', range: `>${fmtH(q2)}`, sc: scLong, n: grpLong.length },
+          ].filter(g => g.sc != null && g.n >= 2);
+          if (groups.length >= 2) {
+            const best = groups.reduce((a, b) => (b.sc > a.sc ? b : a));
+            const worst = groups.reduce((a, b) => (b.sc < a.sc ? b : a));
+            const corrDesc = Math.abs(corr) < 0.15 ? 'слабая связь' : corr > 0 ? 'положительная связь (длиннее → лучше)' : 'отрицательная связь (короче → лучше)';
+            analysisText = `<div style="margin-top:6px; padding:8px 10px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:6px; font-size:0.82rem; color:#166534;">
+              <b>📊 Анализ периодичности:</b> ${corrDesc} (r=${corrStr}).<br>
+              • <b>${best.name.charAt(0).toUpperCase() + best.name.slice(1)}</b> интервалы (${best.range}): средний Score <b style="color:${catClr(best.sc)}">${best.sc}</b> (${catLbl(best.sc)}) — ${best.n} наблюдений.<br>
+              • <b>${worst.name.charAt(0).toUpperCase() + worst.name.slice(1)}</b> интервалы (${worst.range}): средний Score <b style="color:${catClr(worst.sc)}">${worst.sc}</b> (${catLbl(worst.sc)}) — ${worst.n} наблюдений.<br>
+              ⭐ <b>Рекомендация:</b> поддерживать интервал <b>${best.range}</b> для максимальной эффективности.
+            </div>`;
+          }
+        }
+
+        let ivBody = '';
+        for (let i = 0; i < srtRows.length - 1; i++) {
+          const t0 = (srtRows[i].event_time || '').replace('T', ' ').slice(0, 16);
+          const t1 = (srtRows[i + 1].event_time || '').replace('T', ' ').slice(0, 16);
+          const h = (new Date(srtRows[i + 1].event_time) - new Date(srtRows[i].event_time)) / 3600000;
+          const nextScore = srtRows[i + 1].extended && srtRows[i + 1].extended.score;
+          const scCell = nextScore != null ? Math.round(nextScore) : '—';
+          ivBody += `<tr><td style="padding:3px 8px; border-bottom:1px solid #eee;">${i + 1}</td>
+            <td style="padding:3px 8px; border-bottom:1px solid #eee; font-family:monospace;">${t0}</td>
+            <td style="padding:3px 8px; border-bottom:1px solid #eee; font-family:monospace;">${t1}</td>
+            <td style="padding:3px 8px; border-bottom:1px solid #eee;">${srtRows[i].reagent || '—'} → ${srtRows[i + 1].reagent || '—'}</td>
+            <td style="padding:3px 8px; border-bottom:1px solid #eee; text-align:right; font-weight:600;">${fmtH(h)}</td>
+            <td style="padding:3px 8px; border-bottom:1px solid #eee; text-align:right;">${scCell}</td></tr>`;
+        }
+        if (on('periodicity_table')) {
+          html += `<div style="margin:10px 0; padding:10px 12px; background:#faf5ff; border:1px solid #e9d5ff; border-radius:8px;">
+            <div style="font-weight:600; color:#5b21b6; margin-bottom:2px;">⏱ Анализ периодичности вбросов</div>
+            <div style="font-size:0.78rem; color:#6b7280; margin-bottom:6px;">${n} интервалов между ${_times.length} вбросами. CV = σ/среднее — мера регулярности дозирования: режим <b>${regime}</b>.</div>
+            <div style="font-size:0.84rem; color:#374151; margin-bottom:6px;">${chip('Среднее', fmtH(mean))}${chip('Медиана', fmtH(median))}${chip('Мин', fmtH(srt[0]))}${chip('Макс', fmtH(srt[n - 1]))}${chip('σ', fmtH(sd))}${chip('CV', cv.toFixed(2))}</div>
+            <div style="font-size:0.84rem; color:#374151; margin-bottom:6px; padding-top:4px; border-top:1px dashed #e9d5ff;">
+              ${chip('Corr(интервал↔Score)', `<span style="font-weight:700; color:${parseFloat(corrStr) > 0.3 ? '#16a34a' : parseFloat(corrStr) < -0.3 ? '#dc2626' : '#6b7280'};">${corrStr}</span>`)}
+              ${chip('Оптимальный интервал', optIntervalStr)}
+            </div>
+            ${analysisText}
+            <details style="margin-top:6px;"><summary style="cursor:pointer; color:#5b21b6; font-size:0.82rem;">Полный список интервалов (${n})</summary>
+              <table style="width:100%; border-collapse:collapse; font-size:0.8rem; margin-top:6px;">
+                <thead><tr style="background:#f5f3ff;"><th style="padding:4px 8px; text-align:left;">№</th><th style="padding:4px 8px; text-align:left;">От вброса</th><th style="padding:4px 8px; text-align:left;">До вброса</th><th style="padding:4px 8px; text-align:left;">Реагент</th><th style="padding:4px 8px; text-align:right;">Интервал</th><th style="padding:4px 8px; text-align:right;">Score→</th></tr></thead>
+                <tbody>${ivBody}</tbody></table>
+              <div style="font-size:0.72rem; color:#9ca3af; margin-top:4px;"><i>Score→</i> — Score ИРВ после интервала (т.е. Score следующего вброса, на который повлияла длительность предыдущего интервала).</div>
+            </details>
+          </div>`;
+        }
+        // Контейнеры для графиков интервалов
+        if (on('intervals_chart')) {
+          html += `<div style="margin-bottom:10px;">
+            <div style="font-weight:600; color:#5b21b6; font-size:0.9rem; margin-bottom:4px;">Интервалы между вбросами</div>
+            <div id="pr-irv-intervals" style="height:160px;"></div>
+            <div style="font-weight:600; color:#5b21b6; font-size:0.9rem; margin:8px 0 4px;">Score→ по номеру интервала</div>
+            <div id="pr-irv-intervals-score" style="height:140px;"></div>
+            <div style="font-size:0.78rem; color:#6b7280; margin-top:4px;">Верхний график: длительность интервала (ч) между вбросами. Нижний: Score→ ИРВ после интервала. Визуально синхронизированы по оси X.</div>
+          </div>`;
+        }
+      }
+    }
 
     // Диаграммы
-    html += `
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px;">
-        <div>
-          <h4 style="margin:0 0 4px; color:#5b21b6; font-size:0.92rem;">Вбросы по реагентам</h4>
-          <div id="pr-reagent-pie" style="height:280px;"></div>
+    if (on('charts')) {
+      html += `
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px;">
+          <div>
+            <h4 style="margin:0 0 4px; color:#5b21b6; font-size:0.92rem;">Вбросы по реагентам</h4>
+            <div id="pr-reagent-pie" style="height:280px;"></div>
+          </div>
+          <div>
+            <h4 style="margin:0 0 4px; color:#5b21b6; font-size:0.92rem;">Эффективность вбросов (Score по времени)</h4>
+            <div id="pr-reagent-score-chart" style="height:280px;"></div>
+          </div>
         </div>
-        <div>
-          <h4 style="margin:0 0 4px; color:#5b21b6; font-size:0.92rem;">Эффективность вбросов (Score по времени)</h4>
-          <div id="pr-reagent-score-chart" style="height:280px;"></div>
-        </div>
-      </div>
-    `;
+      `;
+    }
 
     // Детально по ИРВ под expander
-    if (rows.length) {
+    if (on('detailed') && rows.length) {
       html += `<details>
         <summary style="cursor:pointer; font-size:0.86rem; color:#5b21b6; font-weight:500; margin-top:8px;">
           Развернуть детально по ИРВ (${rows.length})
@@ -14399,7 +15513,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     box.innerHTML = html;
 
     // Plotly диаграммы
-    if (scores.length) {
+    if (on('charts') && scores.length) {
       const labels = scores.map(s => s.reagent);
       const cnts   = scores.map(s => cntByReagent[s.reagent] ?? s.irv_count ?? 0);
       const qtys   = scores.map(s => qtyByReagent[s.reagent] ?? 0);
@@ -14427,40 +15541,111 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
           text: totalInj + ' вбр.', x:0.5, y:0.5,
         }],
       }, {displaylogo:false, responsive:true});
+
+      if (rows.length) {
+        const traces = reagentNames.map(name => {
+          const items = rows.filter(r => r.reagent === name);
+          return {
+            type:'bar',
+            name: name,
+            x: items.map(it => it.event_time),
+            y: items.map(it => (it.extended && it.extended.score) != null
+                                ? it.extended.score : null),
+            marker:{ color: colorByReagent[name] },
+            hovertemplate: '<b>' + name + '</b><br>%{x}<br>Score: %{y}<extra></extra>',
+          };
+        });
+        Plotly.newPlot('pr-reagent-score-chart', traces, {
+          margin:{l:40, r:10, t:10, b:40},
+          xaxis:{type:'date', title:'Дата вброса'},
+          yaxis:{title:'Score (0–100)', range:[0, 100]},
+          font:{size:11},
+          legend:{orientation:'h', y:-0.18},
+          shapes:[
+            {type:'line', xref:'paper', x0:0, x1:1, y0:70, y1:70,
+             line:{color:'#16a34a', dash:'dash', width:1}},
+            {type:'line', xref:'paper', x0:0, x1:1, y0:45, y1:45,
+             line:{color:'#ca8a04', dash:'dash', width:1}},
+          ],
+          annotations:[
+            {x:1, xref:'paper', y:70, text:'70 — хороший', showarrow:false,
+             xanchor:'right', font:{size:9, color:'#16a34a'}, bgcolor:'rgba(255,255,255,0.8)'},
+            {x:1, xref:'paper', y:45, text:'45 — средний', showarrow:false,
+             xanchor:'right', font:{size:9, color:'#ca8a04'}, bgcolor:'rgba(255,255,255,0.8)'},
+          ],
+        }, {displaylogo:false, responsive:true});
+      }
     }
 
-    if (rows.length) {
-      const traces = reagentNames.map(name => {
-        const items = rows.filter(r => r.reagent === name);
-        return {
-          type:'bar',
-          name: name,
-          x: items.map(it => it.event_time),
-          y: items.map(it => (it.extended && it.extended.score) != null
-                              ? it.extended.score : null),
-          marker:{ color: colorByReagent[name] },
-          hovertemplate: '<b>' + name + '</b><br>%{x}<br>Score: %{y}<extra></extra>',
-        };
-      });
-      Plotly.newPlot('pr-reagent-score-chart', traces, {
-        margin:{l:40, r:10, t:10, b:40},
-        xaxis:{type:'date', title:'Дата вброса'},
-        yaxis:{title:'Score (0–100)', range:[0, 100]},
-        font:{size:11},
-        legend:{orientation:'h', y:-0.18},
-        shapes:[
-          {type:'line', xref:'paper', x0:0, x1:1, y0:70, y1:70,
-           line:{color:'#16a34a', dash:'dash', width:1}},
-          {type:'line', xref:'paper', x0:0, x1:1, y0:45, y1:45,
-           line:{color:'#ca8a04', dash:'dash', width:1}},
-        ],
-        annotations:[
-          {x:1, xref:'paper', y:70, text:'70 — хороший', showarrow:false,
-           xanchor:'right', font:{size:9, color:'#16a34a'}, bgcolor:'rgba(255,255,255,0.8)'},
-          {x:1, xref:'paper', y:45, text:'45 — средний', showarrow:false,
-           xanchor:'right', font:{size:9, color:'#ca8a04'}, bgcolor:'rgba(255,255,255,0.8)'},
-        ],
-      }, {displaylogo:false, responsive:true});
+    // Plotly: интервалы между вбросами (два stacked графика)
+    const ivEl = document.getElementById('pr-irv-intervals');
+    const scEl2 = document.getElementById('pr-irv-intervals-score');
+    if (on('intervals_chart') && ivEl && rows.length >= 2) {
+      const srtIv = rows.filter(r => r.event_time).slice()
+        .sort((a, b) => new Date(a.event_time) - new Date(b.event_time));
+      const xs = [], ys = [];
+      const scoreXs = [], scoreYs = [], scoreColors = [], scoreHov = [];
+      const byReagent = {};
+      for (let i = 0; i < srtIv.length - 1; i++) {
+        const h = (new Date(srtIv[i + 1].event_time) - new Date(srtIv[i].event_time)) / 3600000;
+        if (isNaN(h)) continue;
+        const name = srtIv[i].reagent || '—';
+        xs.push(i + 1); ys.push(h);
+        const g = (byReagent[name] = byReagent[name] || { x: [], y: [], hov: [] });
+        g.x.push(i + 1); g.y.push(h);
+        g.hov.push(`${name}<br>${(srtIv[i].event_time || '').slice(0, 16)}<br>интервал ${h.toFixed(1)} ч`);
+        const nextScore = srtIv[i + 1].extended && srtIv[i + 1].extended.score;
+        if (nextScore != null) {
+          scoreXs.push(i + 1); scoreYs.push(nextScore);
+          const cat = nextScore >= 70 ? '#16a34a' : nextScore >= 45 ? '#ca8a04' : '#dc2626';
+          scoreColors.push(cat);
+          scoreHov.push(`Score→ ${Math.round(nextScore)}<br>интервал ${h.toFixed(1)} ч<br>${(srtIv[i + 1].reagent || '—')}`);
+        }
+      }
+      // Верхний график: интервалы
+      const ivTraces = [{
+        type: 'scatter', mode: 'lines', x: xs, y: ys,
+        line: { shape: 'hv', color: '#7c3aed', width: 2 },
+        fill: 'tozeroy', fillcolor: 'rgba(124,58,237,0.08)',
+        showlegend: false, hoverinfo: 'skip',
+      }];
+      for (const name of Object.keys(byReagent)) {
+        const g = byReagent[name];
+        ivTraces.push({
+          type: 'scatter', mode: 'markers', name: name, x: g.x, y: g.y,
+          marker: { color: colorByReagent[name] || '#9ca3af', size: 8, line: { color: '#fff', width: 1 } },
+          text: g.hov, hovertemplate: '%{text}<extra></extra>',
+        });
+      }
+      const xRange = xs.length ? [0.5, xs.length + 0.5] : undefined;
+      try {
+        Plotly.newPlot(ivEl, ivTraces, {
+          margin: { l: 48, r: 12, t: 8, b: 24 },
+          xaxis: { tickfont: { size: 10 }, dtick: 5, range: xRange, showticklabels: false },
+          yaxis: { title: { text: 'ч', font: { size: 11 } }, tickfont: { size: 10 }, rangemode: 'tozero' },
+          font: { size: 11 }, showlegend: true,
+          legend: { orientation: 'h', y: 1.15, x: 0.5, xanchor: 'center', font: { size: 9 } },
+        }, { displaylogo: false, responsive: true });
+      } catch (e) { /* no-op */ }
+      // Нижний график: Score→ (столбики)
+      if (scEl2 && scoreXs.length) {
+        try {
+          Plotly.newPlot(scEl2, [{
+            type: 'bar', x: scoreXs, y: scoreYs,
+            marker: { color: scoreColors },
+            text: scoreHov, hovertemplate: '%{text}<extra></extra>',
+          }], {
+            margin: { l: 48, r: 12, t: 8, b: 32 },
+            xaxis: { title: { text: '№ интервала', font: { size: 10 } }, tickfont: { size: 10 }, dtick: 5, range: xRange },
+            yaxis: { title: { text: 'Score→', font: { size: 11 } }, tickfont: { size: 10 }, range: [0, 105] },
+            font: { size: 11 }, showlegend: false,
+            shapes: [
+              { type: 'line', xref: 'paper', x0: 0, x1: 1, y0: 70, y1: 70, line: { color: '#16a34a', width: 1, dash: 'dash' } },
+              { type: 'line', xref: 'paper', x0: 0, x1: 1, y0: 45, y1: 45, line: { color: '#ca8a04', width: 1, dash: 'dash' } },
+            ],
+          }, { displaylogo: false, responsive: true });
+        } catch (e) { /* no-op */ }
+      }
     }
   }
 
@@ -14553,11 +15738,31 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
           reagentSummary: _prLastResult.reagentSummary,
           b1: _prLastResult.b1,
           irv: _prLastResult.irv,
+          // Реальный этап Адаптация (не текущий период) — чтобы не терялся в главе.
+          histAdaptation: _prLastResult.histAdaptation,
+          periodTitle: _prCurrentReport.title || 'Текущий период',
         },
         created_at: new Date().toISOString(),
       };
 
-      _prBlocks = [block];  // Заменяем все блоки одним полным анализом
+      // ИРВ реагентов — ОТДЕЛЬНЫЙ блок (переиспользует рендер reagent_irv_summary,
+      // как глава Адаптация). Снапшот — те же ключи, что adaptation-версия.
+      const _irv = _prLastResult.irv;
+      const irvBlock = (_irv && (_irv.irv_results?.length || _irv.scores?.length)) ? {
+        kind: 'reagent_irv_summary',
+        title: `Реагенты ${_prCurrentReport.period_start} — ${_prCurrentReport.period_end}`,
+        params: { chapter: 'period', parts: {} },
+        data_snapshot: {
+          irv_results: _irv.irv_results || [], scores: _irv.scores || [],
+          injections_total: _irv.injections_total, merged_injections: _irv.merged_injections,
+          irv_count: (_irv.irv_results || []).length, choke_mm: _irv.choke_mm,
+          best_reagent: _irv.best_reagent, warnings: _irv.warnings || [],
+          period: { from: _prCurrentReport.period_start, to: _prCurrentReport.period_end },
+        },
+        created_at: new Date().toISOString(),
+      } : null;
+
+      _prBlocks = irvBlock ? [block, irvBlock] : [block];  // полный анализ + ИРВ
 
       const r = await fetch(`/api/period-report/${_prCurrentReport.id}`, {
         method: 'PUT',
@@ -14592,6 +15797,28 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify(blockForChapter)
         });
+
+        // Отдельный блок ИРВ реагентов для главы «Периоды».
+        if (irvBlock) {
+          await fetch('/api/customer-daily/blocks', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+              well_id: wellId,
+              kind: 'reagent_irv_summary',
+              chapter: 'period',
+              title: irvBlock.title,
+              params: Object.assign({}, irvBlock.params, {
+                chapter: 'period',
+                period_report_id: _prCurrentReport.id,
+                date_from: _prCurrentReport.period_start,
+                date_to: _prCurrentReport.period_end,
+              }),
+              data_snapshot: irvBlock.data_snapshot,
+              in_report: true,
+            }),
+          });
+        }
       }
 
       alert('Отчёт сохранён');
@@ -14731,6 +15958,11 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       const segTo = $('pr-seg-to');
       if (segFrom) segFrom.value = report.period_start;
       if (segTo) segTo.value = report.period_end;
+      // Сброс результата сегментного анализа предыдущего периода (каждый период —
+      // свой снапшот; старые значения не должны оставаться в окне / сохраняться).
+      if (window._prSegmentWidget && typeof window._prSegmentWidget.reset === 'function') {
+        window._prSegmentWidget.reset();
+      }
 
       // Обновить well badge в сегментном анализе
       const prWellBadge = $('pr-seg-well-badge');
@@ -14751,6 +15983,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
           reagentSummary: savedAnalysis.data_snapshot.reagentSummary,
           b1: savedAnalysis.data_snapshot.b1,
           irv: savedAnalysis.data_snapshot.irv,
+          periodTitle: savedAnalysis.data_snapshot.periodTitle || report.title || 'Текущий период',
           period: { from: report.period_start, to: report.period_end },
           params: savedAnalysis.params || {},
         };
@@ -14769,7 +16002,9 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       // отчёта (изоляция по period_report_id). Без этого список/панель остаются
       // от предыдущего отчёта.
       _prCmpSnapshot = null;
-      const _cmpPrev = $('pr-cmp-preview'); if (_cmpPrev) _cmpPrev.innerHTML = '';
+      // Сброс кэша предыдущих периодов — у каждого отчёта свой список «до него».
+      const _cmpPrev = $('pr-cmp-preview');
+      if (_cmpPrev) { _cmpPrev.innerHTML = ''; _cmpPrev._prevAll = null; _cmpPrev._prevSel = null; }
       const _cmpSrc = $('pr-cmp-sources'); if (_cmpSrc) _cmpSrc.innerHTML = '';
       const _cmpSave = $('pr-cmp-save-btn'); if (_cmpSave) _cmpSave.style.display = 'none';
       const _cmpSec = $('pr-sec-compare-metrics'); if (_cmpSec) _cmpSec.style.display = 'none';
@@ -14818,19 +16053,15 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
   function renderTiles() {
     const box = $('wz-tiles');
     if (!state.well) { box.innerHTML = ''; return; }
-    const titles = [
-      [1, 'Скважина'],
-      [2, 'B1: Заказчик'],
-      [3, 'B2: Наблюдение'],
-      [4, 'Кросс-валидация'],
-      [5, 'R/R★ Адаптация'],
-      [6, 'Сравнение'],
-      [7, 'Сборка'],
-      [8, 'Периоды'],
-    ];
+
+    // Только основные шаги, отсортированные по displayOrder
+    const mainSteps = Object.entries(state.steps)
+      .filter(([_, s]) => s.group === 'main')
+      .sort((a, b) => a[1].displayOrder - b[1].displayOrder);
+
     let html = '';
-    for (const [n, name] of titles) {
-      const s = state.steps[n];
+    for (const [id, s] of mainSteps) {
+      const n = Number(id);
       const cls = ['wz-tile'];
       if (s.status === 'done') cls.push('done');
       cls.push(s.include ? 'included' : 'excluded');
@@ -14847,8 +16078,8 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       }
       html += `
         <div class="${cls.join(' ')}" onclick="goToStep(${n})">
-          <div class="tile-num">Шаг ${n}</div>
-          <div class="tile-name">${name}</div>
+          <div class="tile-num">Шаг ${s.displayOrder}</div>
+          <div class="tile-name">${s.title}</div>
           <div class="tile-status">${status}</div>
         </div>
       `;

@@ -40,6 +40,23 @@
   }%
 }
 
+% \rtTile{title}{l1}{sub1}{sub2}{l2}{sub2b} — плитка реагентного ТОП-2 (выше kmTile,
+% вмещает 1-е и 2-е место, как HTML-карта). \strut в каждой строке — чтобы пустые
+% слоты не роняли «There's no line here to end».
+\newlength{\rtTileW}\setlength{\rtTileW}{0.303\textwidth}
+\newcommand{\rtTile}[6]{%
+  \fcolorbox{tilebd}{tilebg}{%
+    \begin{minipage}[t][2.3cm][t]{\rtTileW}\centering
+      {\scriptsize\color{tiletit}\textbf{#1}\strut}\\[0.35em]
+      {\footnotesize\textbf{#2}\strut}\\[0.1em]
+      {\tiny\color{tilesub}#3\strut}\\[0.05em]
+      {\tiny\color{tilesub}#4\strut}\\[0.3em]
+      {\footnotesize\textbf{#5}\strut}\\[0.05em]
+      {\tiny\color{tilesub}#6\strut}%
+    \end{minipage}%
+  }%
+}
+
 % ─── ЦВЕТНЫЕ ПЛИТКИ (как в HTML metrics_tiles): акцент по метрике ───
 \definecolor{tileBlue}{HTML}{1D4ED8}\definecolor{tileBlueBg}{HTML}{EFF6FF}
 \definecolor{tileOrange}{HTML}{EA580C}\definecolor{tileOrangeBg}{HTML}{FFF7ED}
@@ -73,7 +90,7 @@
 
 \pagestyle{fancy}
 \fancyhf{}
-\fancyhead[L]{\footnotesize Отчёт об адаптации Скв №\VAR{well.number} · №\VAR{doc_number}}
+\fancyhead[L]{\footnotesize \BLOCK{ if is_period_report }Отчёт по оптимизации\BLOCK{ else }Отчёт об адаптации\BLOCK{ endif } Скв №\VAR{well.number} · №\VAR{doc_number}}
 \fancyhead[R]{\footnotesize \thepage\ / \pageref{LastPage}}
 \fancyfoot[C]{\scriptsize Сформировано \VAR{generated_at}}
 
@@ -84,7 +101,36 @@
 % ═══════════════════════════════════════════════════════════════
 \thispagestyle{fancy}
 
+%# ── Титул главы «Периоды» (УТВЕРЖДАЮ + печать/подпись на линии + заголовок), инлайн ──
+\BLOCK{ if is_period_report and cover }
+\thispagestyle{empty}
+\vspace*{0.2em}
+
+\hspace*{0.06\textwidth}%
+\begin{minipage}{0.56\textwidth}
+\centering
+{\large\bfseries УТВЕРЖДАЮ}\par\vspace{0.4em}
+{\normalsize \VAR{cover.signatory_title}}\par\vspace{1.9em}
+%# подпись + печать (поверх) на линии-черте; боксы нулевой ширины не сдвигают линию
+\makebox[0pt][l]{\hspace{1.1cm}\raisebox{-0.15em}{\includegraphics[height=1.7cm]{\VAR{cover.sign_path}}}}%
+\makebox[0pt][l]{\hspace{-0.3cm}\raisebox{-0.9em}{\includegraphics[height=3.2cm]{\VAR{cover.seal_path}}}}%
+\makebox[5.4cm]{\hrulefill}\hspace{0.4em}{\normalsize\bfseries \VAR{cover.signatory_name}}\par\vspace{1.5em}
+\makebox[5.4cm]{\hrulefill}\hspace{0.4em}{\normalsize \VAR{cover.year}\,г}\par
+\end{minipage}
+
+\vspace{2.6em}
+\begin{center}
+{\Large\bfseries ОТЧЕТ}\par\vspace{0.5em}
+{\large\bfseries ПО ОПТИМИЗАЦИИ РАБОТЫ СКВАЖИНЫ №\VAR{well.number} С ПРИМЕНЕНИЕМ ТПАВ}\par\vspace{0.3em}
+{\large\bfseries МЕСТОРОЖДЕНИЕ \VAR{cover.field_upper}}\par
+\vspace{1.4em}
+{\normalsize\bfseries период \VAR{cover.period_start} --- \VAR{cover.period_end}}
+\end{center}
+
+\vspace{1.6em}
+\BLOCK{ else }
 {\large\bfseries Отчёт об адаптации работы скважины №\VAR{well.number}}
+\BLOCK{ endif }
 
 %# Мета-таблица шапки (Документ/Горизонт/Штуцер + этапы/длительность) убрана
 %# по запросу — оставляем только заголовок документа.

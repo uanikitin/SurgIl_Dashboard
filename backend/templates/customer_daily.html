@@ -4908,11 +4908,49 @@
       html += tbl;
     }
 
-    // ─── 3. Полное описание сегментов (§6.4) — из алгоритма ────────
-    // Показываем полный текст описания из snapshot.descriptions
-    // (генерируется в segment_analysis_module.py)
-    if (on('descriptions') && descriptions.length) {
-      html += `<h3 style="margin:14px 0 6px;">📝 Описание сегментов (${descriptions.length})</h3>` +
+    // ─── 3a. Описание сегментов (КРАТКО, rich по-сегментно) — тоггл «descriptions».
+    //     Парность с PDF _build_rich_segment_describes (adaptation_report_service.py)
+    //     и chapter_render.js: та же шапка + строки из полей segments_extended.
+    if (on('descriptions') && segs.length) {
+      const _escSeg = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const richCards = segs.map((s, i) => {
+        const prev = i > 0 ? segs[i - 1] : null;
+        const segType = segTypeLabels[s.type || 'unknown'] || s.type || '—';
+        const lines = [];
+        lines.push(`Средние: Q общ ${fmt(s.mean_q, 1)}, Q раб ${fmt(s.mean_q_working, 1)} тыс.м³/сут, `
+          + `ΔP ${fmt(s.mean_dp, 2)} кгс/см², P уст ${fmt(s.mean_p_wellhead, 1)}, `
+          + `P шл ${fmt(s.mean_p_flowline, 1)} кгс/см², штуцер ${fmt(s.mean_choke_mm, 1)} мм, `
+          + `раб. время ${fmt(s.working_pct, 0)}%.`);
+        if (prev) {
+          const p2 = [];
+          if (s.change_pct != null) p2.push(`Q общ ${fmtSigned(s.change_pct, 1)}%`);
+          if (s.change_q_working_pct != null) p2.push(`Q раб ${fmtSigned(s.change_q_working_pct, 1)}%`);
+          if (s.change_dp_pct != null) p2.push(`ΔP ${fmtSigned(s.change_dp_pct, 1)}%`);
+          if (s.change_shutdown != null) p2.push(`простой ${fmtSigned(s.change_shutdown, 0)} мин`);
+          if (s.change_choke != null && Math.abs(s.change_choke) > 0.01) p2.push(`штуцер ${fmtSigned(s.change_choke, 1)} мм`);
+          if (p2.length) lines.push(`Изменение vs Сег.${prev.num ?? '—'}: ` + p2.join(', ') + '.');
+        }
+        if (s.gradual_trend) {
+          const w = s.gradual_trend === 'down' ? 'спад' : 'рост';
+          lines.push(`Плавный тренд: ${w} на ${fmtSigned(s.gradual_drift_pct, 1)}% за период.`);
+        }
+        if (s.preshutdown_q != null && s.preshutdown_verdict) {
+          lines.push(`До простоя/после: ${fmt(s.preshutdown_q, 1)} → ${fmt(s.mean_q, 1)} `
+            + `(${fmtSigned(s.preshutdown_delta_pct, 0)}%). ${s.preshutdown_verdict}`);
+        }
+        if (s.cause) lines.push(`Основной фактор: ${s.cause}`);
+        const header = `Сегмент ${s.num ?? ''} · ${s.start || ''}–${s.end || ''} · ${s.days ?? '—'} дн · тип: ${segType}`;
+        return `<div style="padding:10px 14px; background:#fff; border-left:3px solid ${s.color || '#6366f1'};
+                  border-radius:3px; font-size:0.86rem; line-height:1.6; color:#1f2937;">
+            <b>${_escSeg(header)}</b><br>${lines.map(_escSeg).join('<br>')}</div>`;
+      }).join('');
+      html += `<h3 style="margin:14px 0 6px;">📝 Описание сегментов (${segs.length})</h3>` +
+        `<div style="display:flex; flex-direction:column; gap:6px;">${richCards}</div>`;
+    }
+
+    // ─── 3b. Развёрнутые описания (ПОДРОБНО, текст алгоритма) — тоггл «detailed».
+    if (on('detailed') && descriptions.length) {
+      html += `<h3 style="margin:14px 0 6px;">📑 Развёрнутые описания (${descriptions.length})</h3>` +
         `<div style="display:flex; flex-direction:column; gap:6px;">` +
         descriptions.map(t => `<div style="padding:10px 14px; background:#fff;
                   border-left:3px solid #6366f1; border-radius:3px;

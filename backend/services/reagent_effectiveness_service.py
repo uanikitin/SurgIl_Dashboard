@@ -103,6 +103,15 @@ class IRVMetrics:
     avg_flow_rate: Optional[float] = None
     data_points: int = 0
     invalid_reason: Optional[str] = None
+    # Дополнительный дебит от реагента (тыс. м³) = Q_факт - Q_baseline
+    delta_q: Optional[float] = None
+    # Дополнительный дебит на единицу (тыс. м³/шт)
+    delta_q_per_unit: Optional[float] = None
+    # Базовый расход (тыс. м³/ч) — расход при baseline ΔP
+    baseline_flow_rate: Optional[float] = None
+    # Относительный эффект = dp_gain × duration (атм·ч) — "площадь под кривой"
+    # Это главная метрика эффективности: учитывает И прирост, И длительность
+    dp_area: Optional[float] = None
 
 
 @dataclass
@@ -135,6 +144,8 @@ class ReagentScore:
     median_q_per_unit: Optional[float]
     median_dp_gain: Optional[float]
     median_effect_hours: Optional[float]
+    median_dp_area: Optional[float]  # dp_gain × duration (атм·ч)
+    median_above_baseline: Optional[float]  # % времени ΔP ≥ local baseline (2ч до вброса)
     degradation_slope: Optional[float]  # M6
     flags: list[str]
 
@@ -554,19 +565,29 @@ def _detect_segments(
 #   • Сглаженная ΔP-серия из `_smooth_dp_for_display` — для расчёта
 #     ΔP_peak (максимум за период ИРВ, относительно baseline_dp).
 #
-# Семь метрик (см. `_compute_extended_metrics` ниже):
+# Девять метрик (см. `_compute_extended_metrics` ниже):
 #
 #   ┌──────────┬────────────────────────────────┬─────────┬──────────────┬──────┐
 #   │   Код    │ Семантика                      │ Хорошо  │ Норм. диап.  │ Вес  │
 #   ├──────────┼────────────────────────────────┼─────────┼──────────────┼──────┤
-#   │ T_resp   │ от вброса до начала 1-го rise  │ ↓ малое │ 0..2 ч       │ 0.10 │
-#   │ ΔP_peak  │ max(сглаж.ΔP) − baseline_dp    │ ↑ больш.│ 0..3 кгс/см² │ 0.25 │
-#   │ V_rise   │ slope первого rise             │ ↑ больш.│ 0..1 кгс/см²/ч│ 0.10 │
-#   │ T_plat.  │ Σ длит. plateau-сегментов      │ ↑ больш.│ 0..6 ч       │ 0.20 │
-#   │ V_decay  │ взвеш. сред. |slope| decay     │ ↓ малая │ 0..1 кгс/см²/ч│ 0.15 │
-#   │ T_decay  │ Σ длит. decay-сегментов        │ ↑ больш.│ 0..12 ч      │ 0.15 │
-#   │ M5       │ utilisation (рабочих минут %)  │ ↑ больш.│ 0..100 %     │ 0.05 │
+#   │ T_resp   │ от вброса до начала 1-го rise  │ ↓ малое │ 0..2 ч       │ 0.07 │
+#   │ ΔP_peak  │ max(сглаж.ΔP) − baseline_dp    │ ↑ больш.│ 0..3 кгс/см² │ 0.18 │
+#   │ V_rise   │ slope первого rise             │ ↑ больш.│ 0..1 кгс/см²/ч│ 0.08 │
+#   │ T_plat.  │ Σ длит. plateau-сегментов      │ ↑ больш.│ 0..6 ч       │ 0.14 │
+#   │ V_decay  │ взвеш. сред. |slope| decay     │ ↓ малая │ 0..1 кгс/см²/ч│ 0.11 │
+#   │ T_decay  │ Σ длит. decay-сегментов        │ ↑ больш.│ 0..12 ч      │ 0.10 │
+#   │ M5       │ utilisation (рабочих минут %)  │ ↑ больш.│ 0..100 %     │ 0.04 │
+#   │ above_bl │ % времени ΔP ≥ LOCAL baseline  │ ↑ больш.│ 0..100 %     │ 0.13 │
+#   │ above_gl │ % времени ΔP ≥ GLOBAL baseline │ ↑ больш.│ 0..100 %     │ 0.15 │
 #   └──────────┴────────────────────────────────┴─────────┴──────────────┴──────┘
+#
+#   LOCAL baseline  = медиана ΔP за 2ч ДО вброса (была ли реакция?)
+#   GLOBAL baseline = медиана ΔP за ВЕСЬ период анализа (держится ли выше среднего?)
+#
+#   Метрика above_gl решает проблему «накопленного эффекта»:
+#   если предыдущий вброс поднял ΔP и оно не упало, следующий вброс имеет
+#   высокий LOCAL baseline → peak_dp_gain будет низким. Но above_gl покажет,
+#   что ΔP всё равно высокое относительно среднего по скважине за период.
 #
 #   Σ весов = 1.00. Score = 100 × Σ(w_i × n_i),
 #   где n_i ∈ [0..1] — нормализованное значение по диапазону lo..hi.
@@ -582,6 +603,9 @@ def _detect_segments(
 #   • Плато     = стабильное действие; дольше — лучше.
 #   • Спад      = затухание эффекта. МЕДЛЕННЫЙ спад лучше резкого:
 #                 длительность T_decay ↑ полезна, скорость |V_decay| ↓ полезна.
+#   • above_bl  = % времени, когда ΔP ≥ LOCAL baseline. «Была ли реакция?»
+#   • above_gl  = % времени, когда ΔP ≥ GLOBAL baseline. «Держится ли выше среднего?»
+#                 Решает проблему накопленного эффекта (см. выше).
 #   • Только plateau без rise/decay → реагент НЕ контактирует с водой,
 #                                     рекомендовать другой состав.
 #   • Рост Q (отдельно) = эффективность реагента + удаление воды
@@ -590,7 +614,7 @@ def _detect_segments(
 #
 # Где используется в системе:
 #   1. `get_irv_detail()` → result["extended_metrics"]
-#      → отображается в модалке ИРВ (большая Score-плашка + таблица из 7 строк
+#      → отображается в модалке ИРВ (большая Score-плашка + таблица из 9 строк
 #        с цветовой индикацией ячеек по нормализованному значению).
 #   2. `analyze_reagent_effectiveness()` → IRVResult.extended
 #      → отображается как колонка «Score» в основной таблице ИРВ
@@ -606,14 +630,19 @@ def _detect_segments(
 
 
 # Веса Score (сумма = 1.00). Можно откалибровать по реальным данным.
+# Две метрики "выше baseline":
+#   - above_bl: локальный baseline (2ч до вброса) — "была ли реакция на вброс?"
+#   - above_gl: глобальный baseline (медиана за период) — "держится ли выше среднего?"
 _SCORE_WEIGHTS = {
-    "peak":     0.25,
-    "plateau":  0.20,
-    "decay_t":  0.15,
-    "decay_v":  0.15,  # уже инвертировано
-    "resp":     0.10,  # уже инвертировано
-    "rise":     0.10,
-    "util":     0.05,
+    "peak":     0.18,
+    "plateau":  0.14,
+    "decay_t":  0.10,
+    "decay_v":  0.11,  # уже инвертировано
+    "resp":     0.07,  # уже инвертировано
+    "rise":     0.08,
+    "util":     0.04,
+    "above_bl": 0.13,  # % времени ΔP ≥ local baseline
+    "above_gl": 0.15,  # % времени ΔP ≥ global baseline (решает проблему накопленного эффекта)
 }
 
 
@@ -631,15 +660,17 @@ def _compute_extended_metrics(
     baseline_dp: Optional[float],
     dp_smoothed: pd.Series,
     utilisation_pct: Optional[float] = None,
+    global_baseline_dp: Optional[float] = None,
 ) -> dict:
     """Расширенные метрики реагента + сводный Score (0..100).
 
     Параметры
     ---------
     segments    — выход _detect_segments (список, отсортирован по времени)
-    baseline_dp — медиана ΔP в pre-window
+    baseline_dp — медиана ΔP в pre-window (локальный baseline)
     dp_smoothed — сглаженная серия ΔP внутри ИРВ (для peak)
     utilisation_pct — M5
+    global_baseline_dp — медиана ΔP за весь период (глобальный baseline)
     """
     rises    = [s for s in segments if s.get("type") == "rise"]
     plateaus = [s for s in segments if s.get("type") == "plateau"]
@@ -688,24 +719,45 @@ def _compute_extended_metrics(
     if segments:
         effect_total = round(float(segments[-1]["end_hours"]), 2)
 
+    # above_baseline_pct — % времени, когда ΔP ≥ baseline (не упало ниже baseline = хорошо)
+    above_baseline_pct = None
+    if dp_smoothed is not None and len(dp_smoothed) > 0 and baseline_dp is not None:
+        above_mask = dp_smoothed >= baseline_dp
+        above_baseline_pct = round(100.0 * above_mask.sum() / len(above_mask), 1)
+
+    # above_global_pct — % времени, когда ΔP ≥ global_baseline
+    # Показывает: "держится ли ΔP выше среднего по всему периоду?"
+    # Решает проблему "накопленного эффекта": если предыдущий вброс поднял ΔP
+    # и оно не упало, следующий вброс будет иметь высокий baseline — и локальная
+    # реакция (peak_dp_gain) будет низкой. Но above_global_pct покажет, что ΔP
+    # всё равно высокое относительно среднего по скважине.
+    above_global_pct = None
+    if dp_smoothed is not None and len(dp_smoothed) > 0 and global_baseline_dp is not None:
+        above_global_mask = dp_smoothed >= global_baseline_dp
+        above_global_pct = round(100.0 * above_global_mask.sum() / len(above_global_mask), 1)
+
     # ── Score: нормализуем + взвешенно складываем ──
-    n_peak    = _norm(peak_dp_gain, 0.0, 3.0)
-    n_plat    = _norm(plateau_total, 0.0, 6.0)
-    n_decay_t = _norm(decay_total, 0.0, 12.0)
-    n_decay_v = 1.0 - _norm(decay_v_abs, 0.0, 1.0)   # инвертируем
-    n_resp    = 1.0 - _norm(response_time, 0.0, 2.0) # инвертируем
-    n_rise    = _norm(rise_slope, 0.0, 1.0)
-    n_util    = _norm(utilisation_pct, 0.0, 100.0)
+    n_peak     = _norm(peak_dp_gain, 0.0, 3.0)
+    n_plat     = _norm(plateau_total, 0.0, 6.0)
+    n_decay_t  = _norm(decay_total, 0.0, 12.0)
+    n_decay_v  = 1.0 - _norm(decay_v_abs, 0.0, 1.0)   # инвертируем
+    n_resp     = 1.0 - _norm(response_time, 0.0, 2.0) # инвертируем
+    n_rise     = _norm(rise_slope, 0.0, 1.0)
+    n_util     = _norm(utilisation_pct, 0.0, 100.0)
+    n_above_bl = _norm(above_baseline_pct, 0.0, 100.0)  # 100% = всё время выше local baseline
+    n_above_gl = _norm(above_global_pct, 0.0, 100.0)    # 100% = всё время выше global baseline
 
     w = _SCORE_WEIGHTS
     score = 100.0 * (
-        w["peak"]    * n_peak
-        + w["plateau"] * n_plat
-        + w["decay_t"] * n_decay_t
-        + w["decay_v"] * n_decay_v
-        + w["resp"]    * n_resp
-        + w["rise"]    * n_rise
-        + w["util"]    * n_util
+        w["peak"]     * n_peak
+        + w["plateau"]  * n_plat
+        + w["decay_t"]  * n_decay_t
+        + w["decay_v"]  * n_decay_v
+        + w["resp"]     * n_resp
+        + w["rise"]     * n_rise
+        + w["util"]     * n_util
+        + w["above_bl"] * n_above_bl
+        + w["above_gl"] * n_above_gl
     )
 
     # Качественная категория
@@ -737,26 +789,30 @@ def _compute_extended_metrics(
     summary = "; ".join(parts) if parts else "недостаточно данных"
 
     return {
-        "response_time_h":  response_time,
-        "peak_dp":          peak_dp,
-        "peak_dp_gain":     peak_dp_gain,
-        "rise_slope":       rise_slope,
-        "plateau_total_h":  plateau_total,
-        "decay_total_h":    decay_total,
-        "decay_v_abs":      decay_v_abs,
-        "effect_total_h":   effect_total,
-        "score":            round(score, 1),
-        "category":         category,
-        "summary":          summary,
-        # Нормализованные значения — для возможной отладки/тюнинга
+        "response_time_h":    response_time,
+        "peak_dp":            peak_dp,
+        "peak_dp_gain":       peak_dp_gain,
+        "rise_slope":         rise_slope,
+        "plateau_total_h":    plateau_total,
+        "decay_total_h":      decay_total,
+        "decay_v_abs":        decay_v_abs,
+        "effect_total_h":     effect_total,
+        "above_baseline_pct": above_baseline_pct,  # % времени ≥ local baseline
+        "above_global_pct":   above_global_pct,    # % времени ≥ global baseline
+        "score":              round(score, 1),
+        "category":           category,
+        "summary":            summary,
+        # Нормализованные значения — для возможной отладки/тюнинга (9 метрик)
         "normalized": {
-            "peak": round(n_peak, 3),
-            "plateau": round(n_plat, 3),
-            "decay_t": round(n_decay_t, 3),
-            "decay_v": round(n_decay_v, 3),
-            "resp": round(n_resp, 3),
-            "rise": round(n_rise, 3),
-            "util": round(n_util, 3),
+            "peak":     round(n_peak, 3),
+            "plateau":  round(n_plat, 3),
+            "decay_t":  round(n_decay_t, 3),
+            "decay_v":  round(n_decay_v, 3),
+            "resp":     round(n_resp, 3),
+            "rise":     round(n_rise, 3),
+            "util":     round(n_util, 3),
+            "above_bl": round(n_above_bl, 3),
+            "above_gl": round(n_above_gl, 3),
         },
     }
 
@@ -881,8 +937,14 @@ def _compute_irv_metrics_from_df(
         (df_pre_valid["p_tube"] > df_pre_valid["p_line"])
         & ((df_pre_valid["p_tube"] - df_pre_valid["p_line"]) > 0.1)
     ]
+    baseline_flow_rate: Optional[float] = None
     if not df_pre_valid.empty:
         baseline_dp = float(np.median(df_pre_valid["p_tube"] - df_pre_valid["p_line"]))
+        # Рассчитываем baseline_flow_rate (расход при baseline ΔP)
+        if choke_mm is not None and choke_mm > 0:
+            df_pre_calc = calculate_flow_rate(df_pre_valid.copy(), choke_mm, flow_cfg)
+            baseline_flow_rate = float(df_pre_calc["flow_rate"].median())
+            metrics.baseline_flow_rate = round(baseline_flow_rate, 4)
     else:
         baseline_dp = None
     metrics.baseline_dp = baseline_dp
@@ -948,6 +1010,11 @@ def _compute_irv_metrics_from_df(
             else:
                 metrics.effect_duration_hours = 0.0
 
+    # --- dp_area: Относительный эффект (площадь под кривой выше baseline) ---
+    # dp_area = dp_gain × effect_duration_hours (атм·ч)
+    if metrics.dp_gain is not None and metrics.effect_duration_hours is not None:
+        metrics.dp_area = round(metrics.dp_gain * metrics.effect_duration_hours, 4)
+
     # --- Фазовый анализ ΔP ---
     metrics.phases = _analyze_dp_phases(df_irv, baseline_dp, cfg)
 
@@ -962,6 +1029,16 @@ def _compute_irv_metrics_from_df(
         # --- M2: Q_cum / qty ---
         if inj.qty is not None and inj.qty > 0:
             metrics.q_per_unit = round(q_cum / inj.qty, 4)
+
+        # --- DELTA_Q: Дополнительный дебит от реагента ---
+        # delta_q = Q_факт - Q_baseline_expected
+        # Q_baseline_expected = baseline_flow_rate (тыс.м³/сут) × duration_hours / 24
+        if baseline_flow_rate is not None and baseline_flow_rate > 0:
+            q_baseline_expected = baseline_flow_rate * (duration_hours / 24.0)
+            delta_q = q_cum - q_baseline_expected
+            metrics.delta_q = round(delta_q, 4)
+            if inj.qty is not None and inj.qty > 0:
+                metrics.delta_q_per_unit = round(delta_q / inj.qty, 4)
 
     return metrics, df_full
 
@@ -1065,6 +1142,20 @@ def _compute_scores(
 ) -> list[ReagentScore]:
     """
     Рассчитывает Score для каждого реагента на основе его ИРВ.
+
+    Формула Score (3 компонента + коэффициент надёжности):
+      raw_score = dp_area × 0.5 + above_baseline × 0.3 + Q/шт × 0.2
+      confidence = min(1.0, valid_count / 5)
+      Score = raw_score × confidence
+
+    Метрики:
+    - dp_area (50%): ΔP_gain × duration (атм·ч) — "площадь эффекта"
+    - above_baseline (30%): % времени ΔP ≥ local baseline (2ч до вброса) — "подъём и удержание"
+    - Q/шт (20%): прирост дебита на единицу реагента — "удельная эффективность"
+
+    Коэффициент надёжности (confidence):
+    - Реагенты с < 5 валидных ИРВ получают штраф: Score × (valid_count / 5)
+    - Это предотвращает завышение оценки при малой выборке
     """
     # Собираем медианные значения по каждому реагенту
     reagent_medians: dict[str, dict] = {}
@@ -1077,6 +1168,14 @@ def _compute_scores(
         m2_vals = [r.metrics.q_per_unit for r in valid if r.metrics.q_per_unit is not None]
         m3_vals = [r.metrics.dp_gain for r in valid if r.metrics.dp_gain is not None]
         m4_vals = [r.metrics.effect_duration_hours for r in valid if r.metrics.effect_duration_hours is not None]
+        # dp_area = dp_gain × duration
+        dp_area_vals = [r.metrics.dp_area for r in valid if r.metrics.dp_area is not None]
+        # above_baseline_pct из extended (% времени ≥ local baseline 2ч до вброса)
+        above_bl_vals = [
+            r.extended.get("above_baseline_pct")
+            for r in valid
+            if r.extended.get("above_baseline_pct") is not None
+        ]
 
         reagent_medians[reagent] = {
             "valid_count": len(valid),
@@ -1084,13 +1183,17 @@ def _compute_scores(
             "m2_median": float(np.median(m2_vals)) if m2_vals else None,
             "m3_median": float(np.median(m3_vals)) if m3_vals else None,
             "m4_median": float(np.median(m4_vals)) if m4_vals else None,
+            "dp_area_median": float(np.median(dp_area_vals)) if dp_area_vals else None,
+            "above_bl_median": float(np.median(above_bl_vals)) if above_bl_vals else None,
             "m2_vals": m2_vals,
         }
 
-    # Нормализация M3 и M4 по всем реагентам
+    # Нормализация метрик по всем реагентам
     all_m3 = [v["m3_median"] for v in reagent_medians.values() if v["m3_median"] is not None]
     all_m4 = [v["m4_median"] for v in reagent_medians.values() if v["m4_median"] is not None]
     all_m2 = [v["m2_median"] for v in reagent_medians.values() if v["m2_median"] is not None]
+    all_dp_area = [v["dp_area_median"] for v in reagent_medians.values() if v["dp_area_median"] is not None]
+    all_above_bl = [v["above_bl_median"] for v in reagent_medians.values() if v["above_bl_median"] is not None]
 
     norm_m3 = dict(zip(
         [r for r, v in reagent_medians.items() if v["m3_median"] is not None],
@@ -1104,20 +1207,34 @@ def _compute_scores(
         [r for r, v in reagent_medians.items() if v["m2_median"] is not None],
         _normalize_values(all_m2),
     ))
+    norm_dp_area = dict(zip(
+        [r for r, v in reagent_medians.items() if v["dp_area_median"] is not None],
+        _normalize_values(all_dp_area),
+    ))
+    norm_above_bl = dict(zip(
+        [r for r, v in reagent_medians.items() if v["above_bl_median"] is not None],
+        _normalize_values(all_above_bl),
+    ))
 
     results = []
     for reagent, irvs in irv_by_reagent.items():
         med = reagent_medians[reagent]
         flags: list[str] = []
 
-        # Score
-        s_m2 = norm_m2.get(reagent, 0.0) * 0.5
-        s_m3 = norm_m3.get(reagent, 0.0) * 0.3
-        s_m4 = norm_m4.get(reagent, 0.0) * 0.2
-        score = round(s_m2 + s_m3 + s_m4, 4)
+        # Score: dp_area (50%) + above_baseline (30%) + Q/шт (20%)
+        s_dp_area = norm_dp_area.get(reagent, 0.0) * 0.5
+        s_above_bl = norm_above_bl.get(reagent, 0.0) * 0.3
+        s_m2 = norm_m2.get(reagent, 0.0) * 0.2
+        raw_score = s_dp_area + s_above_bl + s_m2
+
+        # Коэффициент надёжности: штраф за малое число валидных ИРВ
+        # confidence = min(1.0, valid_count / 5)
+        MIN_RELIABLE_COUNT = 5
+        confidence = min(1.0, med["valid_count"] / MIN_RELIABLE_COUNT)
+        score = round(raw_score * confidence, 4)
 
         # Флаги
-        if med["valid_count"] < 5:
+        if med["valid_count"] < MIN_RELIABLE_COUNT:
             flags.append("мало данных")
         if med["m2_vals"] and len(med["m2_vals"]) >= 3:
             cv = float(np.std(med["m2_vals"]) / max(np.mean(med["m2_vals"]), 1e-9))
@@ -1145,6 +1262,8 @@ def _compute_scores(
             median_q_per_unit=med["m2_median"],
             median_dp_gain=med["m3_median"],
             median_effect_hours=med["m4_median"],
+            median_dp_area=med["dp_area_median"],
+            median_above_baseline=med["above_bl_median"],
             degradation_slope=degradation,
             flags=flags,
         ))
@@ -1202,6 +1321,7 @@ def analyze_reagent_effectiveness(
             "irv_results": [],
             "scores": [],
             "best_reagent": None,
+            "best_reagents": [],
             "warnings": ["Нет вбросов реагента за выбранный период"],
         }
 
@@ -1235,6 +1355,16 @@ def analyze_reagent_effectiveness(
     else:
         df_period = pd.DataFrame()
 
+    # --- 6b. Глобальный baseline (медиана ΔP за весь период) ---
+    # Используется для метрики above_global_pct: "% времени выше среднего по скважине"
+    global_baseline_dp: Optional[float] = None
+    if not df_period.empty:
+        dp_all = df_period["p_tube"] - df_period["p_line"]
+        dp_valid = dp_all.dropna()
+        dp_valid = dp_valid[dp_valid > 0.1]  # фильтр false-zeros
+        if len(dp_valid) > 0:
+            global_baseline_dp = float(np.median(dp_valid))
+
     # --- 7. Рассчитываем метрики для каждого ИРВ ---
     _t_loop = _time.perf_counter()
     irv_results: list[IRVResult] = []
@@ -1255,6 +1385,7 @@ def analyze_reagent_effectiveness(
                 segments=segs, baseline_dp=metrics.baseline_dp,
                 dp_smoothed=dp_smoothed,
                 utilisation_pct=metrics.utilisation_pct,
+                global_baseline_dp=global_baseline_dp,
             )
         irv_results.append(IRVResult(
             injection=inj,
@@ -1307,6 +1438,8 @@ def analyze_reagent_effectiveness(
         "irv_results": [_irv_to_dict(irv) for irv in irv_results],
         "scores": [_score_to_dict(s) for s in scores],
         "best_reagent": _score_to_dict(best) if best else None,
+        # Ранжированный ТОП-2 (1-е и 2-е место по Score). best_reagent = best_reagents[0].
+        "best_reagents": [_score_to_dict(s) for s in scores[:2]],
         "warnings": warnings,
     }
 
@@ -1610,6 +1743,8 @@ def _score_to_dict(s: ReagentScore) -> dict:
         "median_q_per_unit": s.median_q_per_unit,
         "median_dp_gain": s.median_dp_gain,
         "median_effect_hours": s.median_effect_hours,
+        "median_dp_area": s.median_dp_area,       # ΔP × duration (атм·ч)
+        "median_above_baseline": s.median_above_baseline,  # % времени ≥ local baseline (2ч до вброса)
         "degradation_slope": s.degradation_slope,
         "flags": s.flags,
     }

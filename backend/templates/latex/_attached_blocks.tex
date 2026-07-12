@@ -1,0 +1,1328 @@
+\#{ PARTIAL прикреплённых блоков главы — §4.7 Адаптация и Отчёт за период. ЕДИНЫЙ ИСТОЧНИК, парность HTML<->PDF. Контракт: set attached_blocks (adaptation_blocks|period_blocks), attached_title, attached_sec (4.7|7.1), attached_fig (4|7); затем include этого файла. Тело НЕ дублировать per-глава — править только здесь. }
+\BLOCK{ if attached_blocks and attached_blocks|length > 0 }
+%# Без \newpage: подраздел идёт сразу за заголовком главы (без пустой страницы).
+\subsection*{\VAR{attached_title}}
+
+\vspace{0.3em}
+
+%% for ab in attached_blocks
+
+%# ─── Анализ периода адаптации (полный анализ) ───
+\BLOCK{ if ab.kind == 'adaptation_period_analysis' or ab.kind == 'period_full_analysis' }
+\subsubsection*{\VAR{attached_sec}.\VAR{loop.index}. \VAR{ab.title} {\small\textmd{(анализ периода)}}}
+
+%# Описание установки (ШУ, мониторинг, расчёт дебита) — парность с HTML
+\BLOCK{ if ab.show_setup_description }
+{\footnotesize \BLOCK{ if ab.kind == 'period_full_analysis' }Для оптимизации работы скважины с применением\BLOCK{ else }Для адаптации технологии и оптимизации работы скважины с применением\BLOCK{ endif }
+ТПАВ на устье скважины №\VAR{well.number} установлено шлюзовое устройство для
+дозирования ТПАВ (ШУ-50-З5-550, ТУ~У~29.5-40846045-002:2018). Для on-line мониторинга
+устьевых параметров (давление на буфере, давление в линии за штуцером) установлен
+комплект системы мониторинга SMOD-03.001U.\par
+\smallskip До начала работ по выбору типа и периодичности дозирования реагента, с
+целью уточнения текущих режимов работы скважины, предварительного анализа и прогноза,
+проводилась фиксация и запись базовых рабочих параметров скважины (устьевое давление,
+давление в линии за штуцером) системой мониторинга технологических параметров
+SMOD-03.001U. Технические характеристики измерительных датчиков приведены в Табл.~2.1.\par
+\smallskip На основании данных, полученных с датчиков системы мониторинга, проведён
+расчёт текущего дебита скважины. Расчёт текущего дебита газа выполнен с использованием
+эмпирических коэффициентов СП ООО <<Uz-Kor Gas Chemical>>.\par}
+\vspace{0.2em}
+\BLOCK{ endif }
+
+%# Таблица 2.1. Параметры измерительных датчиков
+\BLOCK{ if ab.show_sensor_table }
+{\footnotesize\textbf{Табл.~2.1. Параметры измерительных датчиков (SMOD)}}
+\vspace{0.1em}
+
+{\footnotesize
+\begin{tabularx}{\textwidth}{|X|R{6cm}|}
+\hline
+\textbf{Параметр датчика} & \textbf{Значение} \\
+\hline
+Напряжение питания & 3.6~В DC, литий-ионный батарейный источник \\
+\hline
+Диапазон давления & $-0.1$--6 МПа \\
+\hline
+Ток возбуждения & 0.2 мА \\
+\hline
+Интерфейс связи & беспроводной сигнал (wireless) \\
+\hline
+Рабочая температура & $-20$--60 $^\circ$C \\
+\hline
+Рабочая влажность & 0--80 \% RH \\
+\hline
+Точность измерения & 0.5 \% FS \\
+\hline
+Интервал между измерениями & 60 сек \\
+\hline
+\end{tabularx}
+}
+\vspace{0.2em}
+\BLOCK{ endif }
+
+%# Методика расчёта дебита (формулы) — по умолчанию выключено
+\BLOCK{ if ab.show_flow_methodology }
+\vspace{0.2em}
+{\footnotesize\textbf{Методика расчёта дебита.} Расчётный дебит газа определяется по
+модифицированной формуле \textbf{Гилберта-Пирвердяна}, связывающей перепад давлений
+через штуцер ($P_\text{тр}$ и $P_\text{шл}$) с расходом газа.\par}
+\vspace{0.1em}
+{\footnotesize
+Докритический режим ($r<0.5$):\quad $Q = M\,(C_1 P_\text{тр} - C_2 P_\text{шл})\,d^2 / C_3$\par
+Критический режим ($r\ge0.5$):\quad $Q = M\,C_1 P_\text{тр}\,(1-r)\,d^2 / C_3$,\quad где $r = P_\text{шл}/P_\text{тр}$.\par
+\smallskip $Q$ --- дебит газа (тыс.\,м$^3$/сут); $M$ --- калибровочный множитель (4.1);
+$P_\text{тр}$, $P_\text{шл}$ --- давления устья и шлейфа (кгс/см$^2$); $d$ --- диаметр
+штуцера (мм); $C_1, C_2, C_3$ --- эмпирические константы.\par
+\smallskip\textbf{Алгоритм:} чтение давлений из БД; очистка (отрицательные/нулевые
+$\to$ NaN, интерполяция); сглаживание фильтром Савицкого-Голея (окно 17, полином 3,
+2 прохода); расчёт по формуле поминутно; детекция продувок; потери при стравливании
+(Бернулли через штуцер); простои при $P_\text{тр}\le P_\text{шл}$ (дебит $=0$);
+накопленный дебит интеграцией трапециями.\par
+\smallskip\textbf{Потери при стравливании:} $Q_\text{loss} = C_d\,A\,\sqrt{2\,\Delta P/\rho}$,
+где $C_d=0.9$, $A=\pi d^2/4$, $\Delta P = P_\text{уст}-P_\text{атм}$, $\rho$ ---
+плотность газа.\par}
+\vspace{0.2em}
+\BLOCK{ endif }
+
+%# 1. Введение с датчиками
+\BLOCK{ if ab.has_intro }
+{\footnotesize
+\VAR{ab.intro_text}
+}
+\vspace{0.2em}
+\BLOCK{ endif }
+
+%# Период (если нет intro)
+\BLOCK{ if not ab.has_intro }
+{\footnotesize
+\textbf{Период:} \VAR{ab.date_from}~--~\VAR{ab.date_to}
+\BLOCK{if ab.adapt_duration_days} (\VAR{ab.adapt_duration_days}~сут.)\BLOCK{endif}.
+\BLOCK{if ab.adapt_working_hours_fmt != '---'}
+Рабочих часов: \VAR{ab.adapt_working_hours_fmt}, КИВ: \VAR{ab.adapt_utilization_fmt}\%.
+\BLOCK{endif}
+}
+\vspace{0.2em}
+\BLOCK{ endif }
+
+\BLOCK{ if ab.comment }
+{\footnotesize\itshape \VAR{ab.comment}\par}
+\vspace{0.2em}
+\BLOCK{ endif }
+
+%# 1.2 — переходный текст с описанием графиков
+\vspace{0.2em}
+{\footnotesize Ниже показана динамика ключевых параметров скважины за период адаптации
+по данным датчиков давления (1 измерение/мин). На графиках отображены: устьевое и линейное
+давление (Рис.~\VAR{attached_fig}.\VAR{loop.index}.1), перепад $\Delta P$ между ними (Рис.~\VAR{attached_fig}.\VAR{loop.index}.2)
+и расчётный дебит газа $Q$ (Рис.~\VAR{attached_fig}.\VAR{loop.index}.3). Маркеры — события периода:
+точки — вбросы реагента, вертикальные линии — продувки.}
+\vspace{0.2em}
+
+%# 2,3,4. Графики давлений, ΔP, Q — сначала Plotly, фолбэк на matplotlib
+\BLOCK{ set k_pres = 'adapt-' ~ ab.block_id ~ '-pres' }
+\BLOCK{ set k_dp   = 'adapt-' ~ ab.block_id ~ '-dp' }
+\BLOCK{ set k_flow = 'adapt-' ~ ab.block_id ~ '-flow' }
+
+%# Давления: Plotly или matplotlib
+\BLOCK{ if plotly_charts.get(k_pres) }
+\vspace{0.3em}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\VAR{plotly_charts[k_pres]}}
+\caption*{{\footnotesize Рис.~\VAR{attached_fig}.\VAR{loop.index}.1. Динамика устьевого и линейного давления за период адаптации.
+Вертикальные линии — продувки, точки — вбросы реагента.}}
+\end{figure}
+\BLOCK{ elif ab.chart_pressures }
+\vspace{0.3em}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\VAR{ab.chart_pressures}}
+\caption*{{\footnotesize Рис.~\VAR{attached_fig}.\VAR{loop.index}.1. Динамика устьевого и линейного давления за период адаптации.
+Вертикальные линии — продувки, точки — вбросы реагента.}}
+\end{figure}
+\BLOCK{ endif }
+
+%# Перепад ΔP: Plotly или matplotlib
+\BLOCK{ if plotly_charts.get(k_dp) }
+\vspace{0.2em}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\VAR{plotly_charts[k_dp]}}
+\caption*{{\footnotesize Рис.~\VAR{attached_fig}.\VAR{loop.index}.2. Перепад давления ($\Delta P = P$ устье $- P$ линия).
+Рост $\Delta P$ указывает на увеличение дебита; снижение — на возможное накопление жидкости.}}
+\end{figure}
+\BLOCK{ elif ab.chart_dp }
+\vspace{0.2em}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\VAR{ab.chart_dp}}
+\caption*{{\footnotesize Рис.~\VAR{attached_fig}.\VAR{loop.index}.2. Перепад давления ($\Delta P = P$ устье $- P$ линия).
+Рост $\Delta P$ указывает на увеличение дебита; снижение — на возможное накопление жидкости.}}
+\end{figure}
+\BLOCK{ endif }
+
+%# Дебит Q: Plotly или matplotlib
+\BLOCK{ if plotly_charts.get(k_flow) }
+\vspace{0.2em}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\VAR{plotly_charts[k_flow]}}
+\caption*{{\footnotesize Рис.~\VAR{attached_fig}.\VAR{loop.index}.3. Расчётный дебит газа по показаниям датчиков давления.}}
+\end{figure}
+\BLOCK{ elif ab.chart_flow }
+\vspace{0.2em}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\VAR{ab.chart_flow}}
+\caption*{{\footnotesize Рис.~\VAR{attached_fig}.\VAR{loop.index}.3. Расчётный дебит газа по показаниям датчиков давления.}}
+\end{figure}
+\BLOCK{ endif }
+
+%# 1.3 Посуточный график рабочего/нерабочего времени (PNG из того же Plotly)
+\BLOCK{ set k_down = 'adapt-' ~ ab.block_id ~ '-downtime' }
+\BLOCK{ if plotly_charts.get(k_down) }
+\vspace{0.2em}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\VAR{plotly_charts[k_down]}}
+\caption*{{\footnotesize Рис.~\VAR{attached_fig}.\VAR{loop.index}.4. Рабочее и нерабочее время по суткам.
+Зелёным (полупрозрачно) — часы работы, красным — простой; высота столбца — число часов с данными за сутки.}}
+\end{figure}
+\BLOCK{ endif }
+
+%# 4.5. Таблица статистических показателей (1.4) — парность с chapter_render.js
+\BLOCK{ if ab.has_stat_table }
+\vspace{0.3em}
+{\footnotesize\textbf{Табл. Статистические показатели за период}}\\
+{\scriptsize Сводные статистики по активным точкам (исключены простои): среднее, медиана,
+минимум, максимум и стандартное отклонение $\sigma$ по дебиту $Q$ и давлениям;
+ниже — сводка режима работы (продувки, рабочее время/КИВ, простои).}
+\vspace{0.15em}
+
+{\footnotesize
+\begin{tabularx}{\textwidth}{|X|R{2cm}|R{2cm}|R{2cm}|R{2cm}|R{2cm}|}
+\hline
+\textbf{Показатель} & \textbf{Среднее} & \textbf{Медиана} & \textbf{Мин} & \textbf{Макс} & \textbf{$\sigma$} \\
+\hline
+%% for s in ab.stat_rows
+\VAR{s.label} & \VAR{s.mean} & \VAR{s.median} & \VAR{s.min} & \VAR{s.max} & \VAR{s.sd} \\
+\hline
+%% endfor
+\end{tabularx}
+}
+
+\vspace{0.2em}
+{\footnotesize
+\textbf{Продувки:} \VAR{ab.stat_purge_count if ab.stat_purge_count is not none else '—'} \quad
+\textbf{Рабочее время:} \VAR{ab.stat_working_hours_fmt}~ч (КИВ \VAR{ab.stat_utilization_fmt}\%) \quad
+\textbf{Простои:} \VAR{ab.stat_downtime_hours_fmt}~ч\BLOCK{ if ab.stat_downtime_periods } (\VAR{ab.stat_downtime_periods} периодов)\BLOCK{ endif }
+}
+\BLOCK{ endif }
+
+%# 4.6. Текстовое описание этапа (нарратив: длительность, КИВ, давления,
+%#      дебит, тренды, анализ трендов) — ПАРНОСТЬ с HTML (adapt.narrative).
+\BLOCK{ if ab.period_narrative }
+\vspace{0.3em}
+{\footnotesize \VAR{ab.period_narrative}\par}
+\vspace{0.2em}
+\BLOCK{ endif }
+
+%# 5. Таблица событий (до таблицы сравнения)
+\BLOCK{ if ab.has_events }
+\vspace{0.3em}
+{\scriptsize \textbf{Табл.~\VAR{attached_sec}.\VAR{loop.index}.1.} События за период (\VAR{ab.events_count}).}\\
+{\scriptsize Хронология событий: вбросы реагента (название и количество), продувки и прочие события; для каждого приведены давления устья и линии на момент события.}
+\vspace{0.2em}
+
+{\scriptsize
+\begin{tabularx}{\textwidth}{|P{2.4cm}|P{2.0cm}|X|R{0.7cm}|R{0.7cm}|R{0.7cm}|}
+\hline
+\textbf{Дата/время} & \textbf{Тип} & \textbf{Описание} & \textbf{Кол-во} & \textbf{P уст.} & \textbf{P лин.} \\
+\hline
+%% for ev in ab.events
+\VAR{ev.ts} & \VAR{ev.type} & \VAR{ev.label} & \VAR{ev.qty} & \VAR{ev.p_tube} & \VAR{ev.p_line} \\
+\hline
+%% endfor
+\end{tabularx}
+}
+
+%# Плитки «Статистика событий» (1.6) — парность с chapter_render.js
+\vspace{0.2em}
+\setlength{\kmTileWidth}{0.30\textwidth}%
+\setlength{\fboxsep}{4pt}\setlength{\fboxrule}{0.6pt}\noindent%
+\kmTile{ВБРОСЫ РЕАГЕНТА}{\VAR{ab.reagent_count_ev}}{\BLOCK{ if ab.reagent_qty_sum != '---' }$\Sigma$ \VAR{ab.reagent_qty_sum}~ед.\BLOCK{ endif }}{}{}\hfill%
+\kmTile{ПРОДУВКИ}{\VAR{ab.purge_count_ev}}{}{}{}\hfill%
+\kmTile{ПРОЧИЕ СОБЫТИЯ}{\VAR{ab.other_count_ev}}{}{}{}%
+\setlength{\kmTileWidth}{0.176\textwidth}%
+\vspace{0.3em}
+\BLOCK{ endif }
+
+%# ── Секция «Продувки» (2 таблицы: полные + прочие) — парность с chapter_render.js ──
+\BLOCK{ if ab.show_purge_analysis }
+\vspace{0.3em}
+{\normalsize\textbf{Продувки скважины}}\par\vspace{0.15em}
+\BLOCK{ if not ab.has_any_purge }
+{\footnotesize В период продувки не выполнялись.\par}
+\BLOCK{ else }
+{\scriptsize В счёт продувок скважины входят только полные циклы (start~$\rightarrow$~press~$\rightarrow$~stop): \textbf{\VAR{ab.purge_complete_count}}. Неполные (нет фазы «стоп») вынесены отдельно и в счёт не идут.\par}
+\vspace{0.15em}
+\BLOCK{ if ab.has_purge_analysis }
+{\scriptsize \textbf{Полные продувки (анализ)} (\VAR{ab.purge_complete_count}). Цикл <<стравливание~$\rightarrow$~набор давления>>. $P$ до/дно/после --- устьевое, кгс/см$^2$.}
+\vspace{0.1em}
+{\scriptsize
+\begin{tabularx}{\textwidth}{|c|X|r|r|r|r|r|r|c|}
+\hline
+\textbf{№} & \textbf{Начало} & \textbf{Стравл.} & \textbf{Набор} & \textbf{Итого} & \textbf{$P$ до} & \textbf{$P$ дно} & \textbf{$P$ после} & \textbf{Ист.} \\
+\hline
+%% for r in ab.purge_analysis_rows
+\VAR{r.n} & \VAR{r.start} & \VAR{r.venting} & \VAR{r.buildup} & \VAR{r.total} & \VAR{r.p_start} & \VAR{r.p_bottom} & \VAR{r.p_end} & \VAR{r.source} \\
+\hline
+%% endfor
+\textbf{Итого} & & \textbf{\VAR{ab.purge_venting_sum_fmt}} & \textbf{\VAR{ab.purge_buildup_sum_fmt}} & \textbf{\VAR{ab.purge_total_sum_fmt}} & & & & \\
+\hline
+\end{tabularx}}
+\vspace{0.2em}
+\BLOCK{ endif }
+\BLOCK{ if ab.has_purge_other }
+{\scriptsize \textbf{Прочие события} (\VAR{ab.purge_other_count}) --- всё, кроме вброса реагента, замера давления и полного цикла продувки (неполные продувки, тех-обслуживание, лубрикатор/штуцер и др.); тип и описание из журнала; в счёт продувок НЕ входят.}
+\vspace{0.1em}
+{\scriptsize
+\begin{tabularx}{\textwidth}{|c|l|l|r|X|}
+\hline
+\textbf{№} & \textbf{Начало} & \textbf{Тип} & \textbf{Стравл., мин} & \textbf{Примечание} \\
+\hline
+%% for r in ab.purge_other_rows
+\VAR{r.n} & \VAR{r.start} & \VAR{r.type} & \VAR{r.venting} & \VAR{r.note} \\
+\hline
+%% endfor
+\end{tabularx}}
+\vspace{0.2em}
+\BLOCK{ endif }
+\BLOCK{ endif }
+\BLOCK{ endif }
+
+%# 7. Богатая таблица сравнения B1·B2·R·R★ + дельты (3.2) — парность с HTML/wz5RenderCompare
+\BLOCK{ if ab.has_cmp_rich }
+\vspace{0.3em}
+{\footnotesize Для оценки результатов адаптации показатели сравниваются с базовыми
+периодами: \textbf{B2} --- этап наблюдения (до начала работ) и \textbf{B1} --- данные
+УзКорГаз (суточные сводки). Это позволяет отделить технологический эффект от естественной
+динамики скважины и оценить как фактический режим адаптации (\textbf{R}), так и
+выбранное оптимальное окно (\textbf{R$^\star$}).\par}
+\vspace{0.2em}
+{\small \textbf{Сравнение метрик: Адаптация · R$^\star$ · B2 · B1}}
+\vspace{0.1em}
+
+{\scriptsize Каждая метрика R и R$^\star$ в контексте baseline'ов. Зелёный --- улучшение,
+красный --- деградация, серый --- без значимого изменения ($<5\%$).}
+\vspace{0.2em}
+
+{\scriptsize
+\begin{tabularx}{\textwidth}{|X|r|r|r|>{\columncolor[HTML]{fef9e7}}r|R{1.9cm}|R{1.9cm}|R{1.9cm}|}
+\hline
+\rowcolor[HTML]{f3f4f6}
+\textbf{Показатель} & \textbf{B1} & \textbf{B2} & \textbf{R} & \textbf{R$^\star$} &
+\textbf{$\Delta$ R/B2} & \textbf{$\Delta$ R/B1} & \textbf{$\Delta$ R$^\star$/B2} \\
+\hline
+%% for row in ab.cmp_rich
+\BLOCK{ if row.section }
+\rowcolor[HTML]{eef2ff}
+\multicolumn{8}{|l|}{\textbf{\VAR{row.section}}} \\
+\hline
+\BLOCK{ else }
+\VAR{row.label}{\scriptsize ,~\VAR{row.unit}} & \VAR{row.b1} & \VAR{row.b2} & \VAR{row.r} & \VAR{row.rs}
+ & \textcolor{\VAR{row.d_r_b2.color}}{\VAR{row.d_r_b2.text}}
+ & \textcolor{\VAR{row.d_r_b1.color}}{\VAR{row.d_r_b1.text}}
+ & \textcolor{\VAR{row.d_rs_b2.color}}{\VAR{row.d_rs_b2.text}} \\
+\hline
+\BLOCK{ endif }
+%% endfor
+\end{tabularx}
+}
+
+%# Детальное пояснение баз сравнения и метрик (3.x) — парность с HTML
+\vspace{0.3em}
+{\footnotesize
+\textbf{Базы сравнения (что это за период):}
+\begin{itemize}[nosep,leftmargin=1.4em]
+\item \textbf{B1 — База заказчика:} официальные суточные показатели заказчика (УзКорГаз) до наблюдения — исходная точка «как было».
+\item \textbf{B2 — Наблюдение:} период наблюдения без активного дозирования реагента — фон, относительно которого оценивается эффект адаптации.
+\item \textbf{R — Адаптация:} весь период активного дозирования реагента.
+\item \textbf{R$^\star$ — Оптимум:} лучший подпериод внутри адаптации (\VAR{ab.opt_duration_days}~сут.), выбранный скользящим окном по максимуму композитного Score (стабильность $Q$, прирост $\Delta P$, КИВ, минимум простоев).
+\end{itemize}
+\vspace{0.1em}
+\textbf{Метрики (как считаются на каждом периоде):}
+\begin{itemize}[nosep,leftmargin=1.4em]
+\item \textbf{$Q$ медиана / среднее} — центральная / средняя суточная добыча газа (тыс.м$^3$/сут) по суточным значениям периода; медиана устойчива к выбросам.
+\item \textbf{$Q$ максимум / накопл.} — наибольшая суточная и суммарная добыча за период.
+\item \textbf{$\Delta P$ медиана / среднее} — перепад «трубное~−~линейное» (кгс/см$^2$); в данной оценке снижение $\Delta P$ трактуется как улучшение.
+\item \textbf{$P$ трубное / линейное мед.} — медианные устьевое (трубное) и линейное давления (кгс/см$^2$).
+\item \textbf{КИВ, \%} — коэффициент использования времени: доля рабочего времени без простоев за период.
+\item \textbf{Простой, ч} — суммарная длительность простоев (меньше — лучше).
+\item \textbf{Вбросов реагента / Продувок, шт} — число вбросов реагента и продувок за период.
+\item \textbf{Длительность, сут} — длина соответствующего периода.
+\end{itemize}
+\vspace{0.1em}
+\textbf{Дельты:} $\Delta$~R/B2 — эффект адаптации относительно наблюдения; $\Delta$~R/B1 — относительно базы заказчика; $\Delta$~R$^\star$/B2 — эффект лучшего окна относительно наблюдения. Цвет: зелёный — улучшение, красный — деградация, серый — изменение $<5\%$. Для $\Delta P$, простоев и продувок «улучшение» означает снижение.\par}
+
+\BLOCK{ endif }
+
+%# ─── 4 карточки метрик (R, R★, B2, B1) — плитки ───
+\vspace{0.4em}
+{\scriptsize \textbf{Карточки метрик} (R — Адаптация, R$^\star$ — Оптимум, B2 — Наблюдение, B1 — Базовый).}
+\vspace{0.2em}
+
+% Переключаем на 4 плитки (ширина 0.21\textwidth)
+\setlength{\kmTileWidth}{0.21\textwidth}%
+\setlength{\fboxsep}{4pt}%
+\setlength{\fboxrule}{0.6pt}%
+\noindent%
+\kmTile{R (Адапт.)}%
+  {\VAR{ab.adapt_flow_median_fmt}~{\tiny\color{tilesub}Q мед.}}%
+  {\VAR{ab.adapt_dp_median_fmt}~{\tiny\color{tilesub}$\Delta$P}}%
+  {\VAR{ab.adapt_duration_days}~дн.}{}\hfill%
+\kmTile{R$^\star$ (Опт.)}%
+  {\VAR{ab.opt_flow_median_fmt}~{\tiny\color{tilesub}Q мед.}}%
+  {\VAR{ab.opt_dp_median_fmt}~{\tiny\color{tilesub}$\Delta$P}}%
+  {\VAR{ab.opt_duration_days}~дн.}{}\hfill%
+\kmTile{B2 (Набл.)}%
+  {\VAR{ab.obs_flow_median_fmt}~{\tiny\color{tilesub}Q мед.}}%
+  {\VAR{ab.obs_dp_median_fmt}~{\tiny\color{tilesub}$\Delta$P}}%
+  {\VAR{ab.obs_duration_days}~дн.}{}\hfill%
+\kmTile{B1 (Баз.)}%
+  {\VAR{ab.b1_flow_median_fmt}~{\tiny\color{tilesub}Q мед.}}%
+  {\VAR{ab.b1_dp_median_fmt}~{\tiny\color{tilesub}$\Delta$P}}%
+  {\VAR{ab.b1_duration_days}~дн.}{}%
+% Возвращаем ширину для 5 плиток
+\setlength{\kmTileWidth}{0.176\textwidth}%
+
+%# ─── Тренды (все 4 параметра) ───
+\BLOCK{ if ab.has_trends }
+\vspace{0.3em}
+{\footnotesize
+\textbf{Тренды за период адаптации:}
+$Q$: \VAR{ab.q_trend_dir} (\VAR{ab.q_trend_slope_fmt}~тыс.м$^3$/сут/д), значимость: \VAR{ab.q_trend_sig}.
+$\Delta P$: \VAR{ab.dp_trend_dir} (\VAR{ab.dp_trend_slope_fmt}~кгс/см$^2$/д).
+$P$ труб: \VAR{ab.p_tube_trend_dir} (\VAR{ab.p_tube_trend_slope_fmt}~кгс/см$^2$/д).
+$P$ лин: \VAR{ab.p_line_trend_dir} (\VAR{ab.p_line_trend_slope_fmt}~кгс/см$^2$/д).
+
+\vspace{0.15em}
+{\scriptsize Тренд --- наклон линейной регрессии показателя за период (изменение в сутки);
+«значимость: да» --- статистически значимый тренд по критерию Манна--Кендалла.
+Рост $Q$ и $\Delta P$ при снижении $P$ трубного указывает на эффективную очистку ствола реагентом.}
+}
+\BLOCK{ endif }
+
+%# ─── R★ Оптимальное окно ───
+\BLOCK{ if ab.has_optimal }
+\vspace{0.3em}
+{\footnotesize
+\textbf{R$^\star$ Оптимальное окно:} \VAR{ab.opt_date_from}~--~\VAR{ab.opt_date_to}
+\BLOCK{if ab.opt_duration_label}(\VAR{ab.opt_duration_label})\BLOCK{endif}.
+\BLOCK{if ab.opt_score_fmt != '---'}Score: \textbf{\VAR{ab.opt_score_fmt}}.\BLOCK{endif}
+$Q$ мед.: \VAR{ab.opt_flow_median_fmt}~тыс.м$^3$/сут,
+$\Delta P$: \VAR{ab.opt_dp_median_fmt}~кгс/см$^2$.
+
+\vspace{0.15em}
+{\scriptsize Методика выбора: внутри этапа адаптации скользящим окном (\textasciitilde3~сут.)
+ищется подпериод с наилучшим композитным Score (0--100), агрегирующим стабильность дебита
+(низкий CV), максимум $Q$, высокий КИВ и минимум продувок. Сравнение «до/после» --- по этому окну.}
+}
+\BLOCK{ endif }
+
+%# ─── Сегментный анализ УБРАН из отчёта (1.7/3.1) ───
+%# Отдельный функционал (блок segment_analysis), не дублируем внутри «Полного анализа».
+
+%# ─── Описание (без заголовка «Автоматическое описание») ───
+\BLOCK{ if ab.has_narrative }
+\vspace{0.3em}
+{\footnotesize
+\VAR{ab.narrative}
+}
+\BLOCK{ endif }
+
+%# ─── Выводы «оценка эффективности» УБРАНЫ из period-блока (парность с HTML):
+%# контент переехал в отдельный блок adaptation_effectiveness (§\VAR{attached_sec}.x).
+%# См. chapter_render.js: «ВЫВОДЫ — вынесены в отдельный блок».
+
+\BLOCK{ endif }
+
+%# ─── Сравнение участков адаптации (wz3cmp_v1) ───
+\BLOCK{ if ab.kind == 'adaptation_comparison' }
+\subsubsection*{\VAR{attached_sec}.\VAR{loop.index}. \VAR{ab.title} {\small\textmd{(сравнение участков)}}}
+
+{\footnotesize\itshape Цель раздела --- сопоставить выбранные участки работы скважины
+(до/после изменения режима или разные интервалы дозирования) по ключевой метрике и
+её тренду, чтобы оценить направление и величину изменения режима.\par}
+\vspace{0.2em}
+
+{\footnotesize
+\textbf{Метрика:} \VAR{ab.metric_label} \quad
+\textbf{Метод тренда:} \VAR{ab.method_label} \quad
+\textbf{Сегментов:} \VAR{ab.segments|length}
+\BLOCK{ if ab.comment }
+
+{\itshape \VAR{ab.comment}\par}
+\BLOCK{ endif }
+}
+
+\vspace{0.2em}
+\BLOCK{ if ab.has_data }
+{\scriptsize
+\begin{tabularx}{\textwidth}{|c|X|R{1.6cm}|R{0.7cm}|R{1.4cm}|R{1.4cm}|R{1.4cm}|c|}
+\hline
+\textbf{Сег.} & \textbf{Источник} & \textbf{Длит.} & \textbf{N} &
+\textbf{Среднее} & \textbf{Медиана} & \textbf{Накл./день} & \textbf{Тренд} \\
+\hline
+%% for s in ab.segments
+\VAR{s.letter} & \VAR{s.source} & \VAR{s.duration} & \VAR{s.n}
+& \VAR{s.mean_fmt} & \VAR{s.median_fmt}
+& \VAR{s.slope_d_fmt} & \VAR{s.arrow} \\
+\hline
+%% endfor
+\end{tabularx}
+}
+
+\BLOCK{ if ab.chart_path }
+\vspace{0.3em}
+\begin{center}
+\includegraphics[width=\textwidth,height=0.30\textheight,keepaspectratio]{\VAR{ab.chart_path}}
+\end{center}
+{\scriptsize \textbf{Рис.~\VAR{attached_sec}.\VAR{loop.index}.1.} Сравнение участков (\VAR{ab.metric_label}). Кривые совмещены по началу; пунктир --- тренд (\VAR{ab.method_label}).}
+\BLOCK{ endif }
+\BLOCK{ else }
+{\footnotesize \textit{Снимок данных пуст.}}
+\BLOCK{ endif }
+\BLOCK{ endif }
+
+%# ─── Сравнение метрик периода (period_comparison): таблица Δ/% + overlay-графики ───
+%# PARITY с chapter_render.js::_buildPeriodComparisonHtml. Источник истины — снапшот.
+\BLOCK{ if ab.kind == 'period_comparison' }
+\subsubsection*{\VAR{attached_sec}.\VAR{loop.index}. \VAR{ab.title} {\small\textmd{(сравнение метрик)}}}
+
+{\footnotesize\itshape Текущий период <<\VAR{ab.cmp_current_label}>> (медиана за период)
+сопоставлен с выбранными источниками: наблюдение (B2) --- этап наблюдения; оптимум R$^\star$ ---
+лучшее окно адаптации; УзКорГаз --- данные заказчика; остальные --- медианы других сохранённых
+периодов. В каждой колонке справа от значения --- отклонение ($\Delta$, \%) относительно текущего.\par}
+\BLOCK{ if ab.comment }
+{\footnotesize\itshape \VAR{ab.comment}\par}
+\BLOCK{ endif }
+\vspace{0.2em}
+
+\BLOCK{ if ab.has_data }
+\BLOCK{ if ab.show_summary_table }
+{\scriptsize
+\begin{tabularx}{\textwidth}{|X|R{2.2cm}|*{\VAR{ab.cmp_targets|length}}{R{2.7cm}|}}
+\hline
+\textbf{Показатель} & \shortstack[r]{\textbf{\VAR{ab.cmp_current_label}}\\[-1pt]{\tiny \VAR{ab.cmp_current_sub}}}
+%% for c in ab.cmp_targets
+ & \shortstack[r]{\textbf{\VAR{c.label}}\\[-1pt]{\tiny \VAR{c.sublabel}}}
+%% endfor
+\\
+\hline
+%% for row in ab.cmp_rows
+\VAR{row.label} & \VAR{row.cur_fmt}
+%% for cell in row.cells
+ & \VAR{cell.val_fmt}~{\tiny\textcolor{\VAR{cell.delta.color}}{\VAR{cell.delta.text}}}
+%% endfor
+\\
+\hline
+%% endfor
+\end{tabularx}
+}
+\vspace{0.3em}
+\BLOCK{ endif }
+
+%# PARITY: Таблица продувок (если есть данные и show_purge_table)
+\BLOCK{ if ab.show_purge_table and ab.has_purge_data and ab.purge_rows and ab.purge_rows|length > 0 }
+\vspace{0.3em}
+{\scriptsize \textbf{Продувки (детекция):}}
+\vspace{0.1em}
+
+{\scriptsize
+\begin{tabularx}{\textwidth}{|X|R{2.2cm}|*{\VAR{ab.cmp_targets|length}}{R{2.7cm}|}}
+\hline
+\textbf{Показатель} & \shortstack[r]{\textbf{\VAR{ab.cmp_current_label}}\\[-1pt]{\tiny \VAR{ab.cmp_current_sub}}}
+%% for c in ab.cmp_targets
+ & \shortstack[r]{\textbf{\VAR{c.label}}\\[-1pt]{\tiny \VAR{c.sublabel}}}
+%% endfor
+\\
+\hline
+%% for row in ab.purge_rows
+\VAR{row.label} & \VAR{row.cur_fmt}
+%% for cell in row.cells
+ & \VAR{cell.val_fmt}~{\tiny\textcolor{\VAR{cell.delta.color}}{\VAR{cell.delta.text}}}
+%% endfor
+\\
+\hline
+%% endfor
+\end{tabularx}
+}
+\vspace{0.3em}
+\BLOCK{ endif }
+
+\BLOCK{ if ab.show_overlay_charts }
+\BLOCK{ set k_pcq = 'prcmp-' ~ ab.block_id ~ '-q' }
+\BLOCK{ set k_pcdp = 'prcmp-' ~ ab.block_id ~ '-dp' }
+\BLOCK{ set k_pcdown = 'prcmp-' ~ ab.block_id ~ '-down' }
+\BLOCK{ if plotly_charts.get(k_pcq) }
+\begin{figure}[H]\centering
+\includegraphics[width=0.8\textwidth]{\VAR{plotly_charts[k_pcq]}}
+\caption*{{\footnotesize \textbf{Рис.~\VAR{attached_sec}.\VAR{loop.index}.1.} Дебит $Q$ (тыс.м$^3$/сут) по источникам --- больше лучше.}}
+\end{figure}
+\BLOCK{ endif }
+\BLOCK{ if plotly_charts.get(k_pcdp) }
+\begin{figure}[H]\centering
+\includegraphics[width=0.8\textwidth]{\VAR{plotly_charts[k_pcdp]}}
+\caption*{{\footnotesize \textbf{Рис.~\VAR{attached_sec}.\VAR{loop.index}.2.} Перепад $\Delta P$ (кгс/см$^2$) по источникам --- рост = вынос воды.}}
+\end{figure}
+\BLOCK{ endif }
+\BLOCK{ if plotly_charts.get(k_pcdown) }
+\begin{figure}[H]\centering
+\includegraphics[width=0.8\textwidth]{\VAR{plotly_charts[k_pcdown]}}
+\caption*{{\footnotesize \textbf{Рис.~\VAR{attached_sec}.\VAR{loop.index}.3.} Нерабочее время / простой (ч) по источникам --- меньше лучше.}}
+\end{figure}
+\BLOCK{ endif }
+\BLOCK{ endif }
+
+%# PARITY: Графики продувок (если есть данные и show_purge_charts)
+\BLOCK{ if ab.show_purge_charts and ab.has_purge_data }
+\BLOCK{ set k_pc_purge_cnt = 'prcmp-' ~ ab.block_id ~ '-purge-cnt' }
+\BLOCK{ set k_pc_purge_q = 'prcmp-' ~ ab.block_id ~ '-purge-q' }
+\BLOCK{ if plotly_charts.get(k_pc_purge_cnt) }
+\begin{figure}[H]\centering
+\includegraphics[width=0.8\textwidth]{\VAR{plotly_charts[k_pc_purge_cnt]}}
+\caption*{{\footnotesize \textbf{Рис.~\VAR{attached_sec}.\VAR{loop.index}.4.} Количество продувок (детекция) по источникам --- меньше лучше.}}
+\end{figure}
+\BLOCK{ endif }
+\BLOCK{ if plotly_charts.get(k_pc_purge_q) }
+\begin{figure}[H]\centering
+\includegraphics[width=0.8\textwidth]{\VAR{plotly_charts[k_pc_purge_q]}}
+\caption*{{\footnotesize \textbf{Рис.~\VAR{attached_sec}.\VAR{loop.index}.5.} Качество продувок: время стравливания + набора (ч) по источникам --- меньше лучше.}}
+\end{figure}
+\BLOCK{ endif }
+\BLOCK{ endif }
+
+\BLOCK{ if ab.show_description and ab.text_lines and ab.text_lines|length > 0 }
+\vspace{0.2em}
+{\footnotesize\textbf{Сравнение метрик:}
+\begin{itemize}[nosep,leftmargin=14pt]
+%% for line in ab.text_lines
+\item \VAR{line}
+%% endfor
+\end{itemize}}
+\BLOCK{ endif }
+\BLOCK{ else }
+{\footnotesize\itshape Не выбраны источники для сравнения.}
+\BLOCK{ endif }
+\BLOCK{ endif }
+
+%# ─── Оптимальное окно R★ ───
+\BLOCK{ if ab.kind == 'optimal_window' }
+\subsubsection*{\VAR{attached_sec}.\VAR{loop.index}. \VAR{ab.title} {\small\textmd{(окно R★)}}}
+
+{\footnotesize\itshape Цель раздела --- выделить внутри этапа адаптации оптимальное
+окно работы R$^\star$ и зафиксировать его параметры как целевой режим. Окно
+выбирается по совокупному показателю эффективности (Score): максимум дебита при
+стабильном режиме (узкий разброс давлений) и минимуме простоев. Установлено в
+период \VAR{ab.regime_from}~--~\VAR{ab.regime_to}.\par}
+\vspace{0.2em}
+
+{\footnotesize
+\textbf{Окно:} \VAR{ab.regime_from}~--~\VAR{ab.regime_to}\BLOCK{ if ab.duration_label } (\VAR{ab.duration_label})\BLOCK{ endif }.
+\BLOCK{ if ab.comment }
+
+{\itshape \VAR{ab.comment}\par}
+\BLOCK{ endif }
+}
+
+\vspace{0.2em}
+\BLOCK{ if ab.has_data }
+{\footnotesize
+\begin{tabularx}{\textwidth}{|X|R{3.5cm}|}
+\hline
+$P_\text{тр}$ (медиана), кгс/см$^2$ & \VAR{ab.p_tube_median_fmt} \\
+\hline
+$P_\text{лин}$ (медиана), кгс/см$^2$ & \VAR{ab.p_line_median_fmt} \\
+\hline
+$\Delta P$ (медиана), кгс/см$^2$ & \VAR{ab.dp_median_fmt} \\
+\hline
+$Q$ медианный, тыс.м$^3$/сут & \VAR{ab.flow_median_fmt} \\
+\hline
+$Q$ средний, тыс.м$^3$/сут & \VAR{ab.flow_avg_fmt} \\
+\hline
+КИВ, \% & \VAR{ab.utilization_pct_fmt} \\
+\hline
+Score & \VAR{ab.score_fmt} \\
+\hline
+\end{tabularx}
+}
+\BLOCK{ else }
+{\footnotesize \textit{Окно не выбрано / снимок пуст.}}
+\BLOCK{ endif }
+\BLOCK{ endif }
+
+%# ─── Сводка по реагентам (ИРВ + Score) — ПОЛНАЯ (парность с HTML) ───
+\BLOCK{ if ab.kind == 'reagent_irv_summary' }
+\subsubsection*{\VAR{attached_sec}.\VAR{loop.index}. Анализ эффективности реагентов {\small\textmd{(\VAR{ab.title})}}}
+
+{\footnotesize\itshape Для оценки эффективности и выбора оптимального режима и типа
+реагента проведено исследование интервалов реагентного воздействия (ИРВ) --- от
+вброса до следующего вброса/продувки. По каждому ИРВ рассчитаны расширенные метрики
+(прирост $\Delta P$, удельный дебит, длительность эффекта и др.) и сводный показатель
+эффективности Score; выполнен анализ периодичности вбросов и динамики эффективности
+по реагентам.\par}
+\vspace{0.2em}
+
+%# ═══ Три плитки как в HTML-карте — строго в один ряд; ТОП-2 содержит 1-е и 2-е ═══
+\vspace{0.2em}
+\setlength{\fboxsep}{3pt}%
+\setlength{\fboxrule}{0.6pt}%
+% ВАЖНО: между \rtTile НЕ ставить %#-строк (Jinja line_comment) — они оставляют
+% пустую строку (\par), и плитки ломаются на отдельные строки. Только обычный %.
+\noindent%
+\rtTile{ТОП-2 РЕАГЕНТА}%
+  {1.~\VAR{ab.best_reagent}}%
+  {Score: \VAR{ab.best_score_fmt} · Уровень: \VAR{ab.best_level}}%
+  {Q/шт мед.: \VAR{ab.best_q_per_unit} · Эффект: \VAR{ab.best_effect_h}~ч}%
+  {\VAR{ab.second_name_disp}}{\VAR{ab.second_sub}}\hfill%
+\rtTile{ВСЕГО ВБРОСОВ}%
+  {Событий: \VAR{ab.injections_total}}%
+  {После группировки: \VAR{ab.merged_injections}}%
+  {Типов реагентов: \VAR{ab.reagent_types}}%
+  {Темп: \VAR{ab.rate_per_day}~вбр./сут}{}\hfill%
+\rtTile{РАСХОД}%
+  {$\Sigma$~qty: \VAR{ab.total_qty}}%
+  {Штуцер: \VAR{ab.choke_mm}~мм}%
+  {}{}{}%
+
+%# ═══ «Описание словами» (7 пунктов) ═══
+\BLOCK{ if ab.narrative and ab.narrative|length > 0 }
+\vspace{0.4em}
+\begin{tcolorbox}[colback=violet!3, colframe=violet!40, boxrule=0.5pt]
+\footnotesize
+\begin{itemize}[nosep,leftmargin=12pt]
+%% for line in ab.narrative
+\item \VAR{line}
+%% endfor
+\end{itemize}
+\end{tcolorbox}
+\BLOCK{ endif }
+
+\BLOCK{ if ab.comment }
+\vspace{0.2em}
+{\footnotesize\itshape \VAR{ab.comment}\par}
+\BLOCK{ endif }
+
+%# ═══ Таблица «Эффективность реагентов» (13 колонок) ═══
+\BLOCK{ if ab.scores and ab.scores|length > 0 }
+\vspace{0.3em}
+%# Описание метода ПЕРЕД таблицей — статический текст, парность с HTML
+{\footnotesize
+Метод ИРВ (Интервал Реагентного Воздействия): анализируется каждый отрезок
+«от вброса до следующего вброса/продувки». По каждому реагенту считается сводный
+\textbf{Score (0--100)}. Пояснение колонок:
+\textbf{Вбр.} — число ИРВ; \textbf{Вал.} — пригодных к расчёту;
+\textbf{Σ~qty} — суммарный расход;
+\textbf{Q/шт} — медианный прирост дебита на единицу реагента (тыс.м$^3$/сут);
+\textbf{ΔP} — медианный рост перепада после вброса (кгс/см$^2$);
+\textbf{Эфф,ч} — медианная длительность эффекта (ч);
+\textbf{ΔP×T} — площадь эффекта = ΔP $\times$ длительность (атм·ч);
+\textbf{>Bl} — \% времени $\Delta P \geq$ baseline (2ч до вброса) — подъём и удержание;
+\textbf{Деград.} — тренд Score от вброса к вбросу;
+\textbf{Флаги} — предупреждения.\par}
+\vspace{0.2em}
+
+{\scriptsize \textbf{Табл.~\VAR{attached_sec}.\VAR{loop.index}.1.} Эффективность реагентов.}
+\vspace{0.2em}
+
+{\scriptsize
+\setlength{\tabcolsep}{2.5pt}%
+% Реагент — узкая фикс. колонка (было X → занимала пол-таблицы); Флаги — гибкая X
+% (переносит длинный текст); Уровень/Деград./Эфф расширены под их значения.
+\begin{tabularx}{\textwidth}{|P{2.5cm}|R{0.5cm}|R{0.5cm}|R{0.65cm}|R{0.9cm}|R{0.6cm}|R{0.75cm}|R{0.75cm}|R{0.55cm}|R{0.65cm}|C{1.5cm}|R{1.4cm}|X|}
+\hline
+\textbf{Реагент} & \textbf{Вбр.} & \textbf{Вал.} & \textbf{Σ~qty} & \textbf{Q/шт} & \textbf{ΔP} & \textbf{Эфф,ч} & \textbf{ΔP×T} & \textbf{>Bl} & \textbf{Score} & \textbf{Уровень} & \textbf{Деград.} & \textbf{Флаги} \\
+\hline
+%% for r in ab.scores
+\VAR{r.name} & \VAR{r.irv_count} & \VAR{r.valid_irv_count} & \VAR{r.qty_fmt} & \VAR{r.q_per_unit_fmt} & \VAR{r.dp_gain_fmt} & \VAR{r.effect_h_fmt} & \VAR{r.dp_area_fmt} & \VAR{r.above_bl_fmt} & \VAR{r.score_fmt} & \VAR{r.level_name} & \VAR{r.degradation_fmt} & \VAR{r.flags} \\
+\hline
+%% endfor
+\end{tabularx}
+}
+\BLOCK{ endif }
+
+%# ═══ Методика расчёта Score (как считается эффективность реагента) ═══
+\vspace{0.3em}
+\begin{tcolorbox}[colback=violet!4, colframe=violet!45, boxrule=0.5pt, left=5pt, right=5pt, top=3pt, bottom=3pt]
+{\footnotesize
+\textbf{Как считается Score (оценка эффективности реагента).}
+Score — единая оценка эффективности реагента, основанная на 3 метриках:
+
+\vspace{0.2em}
+\textbf{Формула:}
+$\text{Score} = (0{,}5 \times \text{dp\_area} + 0{,}3 \times \text{above\_bl} + 0{,}2 \times Q/\text{шт}) \times \text{confidence}$
+
+\vspace{0.2em}
+\begin{itemize}[nosep,leftmargin=1.3em]
+\item \textbf{dp\_area (50\%)} = $\Delta P_{\text{прирост}} \times T_{\text{эффекта}}$ (атм·ч) — площадь эффекта.
+\item \textbf{above\_bl (30\%)} = \% времени, когда $\Delta P \geq$ baseline (2ч до вброса) — подъём и удержание.
+\item \textbf{Q/шт (20\%)} = прирост дебита на единицу реагента — удельная эффективность.
+\item \textbf{confidence} = min(1, валидных\_ИРВ / 5) — штраф за малую выборку.
+\end{itemize}
+
+\vspace{0.2em}
+Пороги: \textcolor{green!55!black}{\textbf{$\geq$70 — хороший}},
+\textcolor{orange!85!black}{\textbf{45--70 — средний}},
+\textcolor{red!75!black}{\textbf{$<$45 — слабый}} (рекомендуется другой состав).
+\par}
+\end{tcolorbox}
+
+%# ═══ Анализ периодичности вбросов (2.7) + ступенчатая диаграмма (2.8) ═══
+\BLOCK{ if ab.periodicity }
+\vspace{0.4em}
+{\footnotesize \textbf{Табл.~\VAR{attached_sec}.\VAR{loop.index}.2.} Анализ периодичности вбросов.}
+\vspace{0.1em}
+
+{\footnotesize
+\VAR{ab.periodicity.n} интервалов между \VAR{ab.periodicity.n_inj} вбросами.
+CV = σ/среднее — мера регулярности дозирования: режим \textbf{\VAR{ab.periodicity.regime}}.\par
+\vspace{0.2em}
+\textbf{Среднее:} \VAR{ab.periodicity.mean_fmt} \quad
+\textbf{Медиана:} \VAR{ab.periodicity.median_fmt} \quad
+\textbf{Мин:} \VAR{ab.periodicity.min_fmt} \quad
+\textbf{Макс:} \VAR{ab.periodicity.max_fmt} \quad
+\textbf{σ:} \VAR{ab.periodicity.sd_fmt} \quad
+\textbf{CV:} \VAR{ab.periodicity.cv_fmt}\par
+\vspace{0.1em}
+\textbf{Corr(интервал$\leftrightarrow$Score):} \VAR{ab.periodicity.corr_str} \quad
+\textbf{Оптимальный интервал:} \VAR{ab.periodicity.opt_interval}\par}
+
+%# Анализ периодичности (парность с HTML «Анализ периодичности»)
+\BLOCK{ if ab.periodicity.analysis and ab.periodicity.analysis|length > 0 }
+\vspace{0.2em}
+\begin{tcolorbox}[colback=green!4, colframe=green!45!black, boxrule=0.5pt]
+\footnotesize
+\textbf{Анализ периодичности.}\par
+%% for line in ab.periodicity.analysis
+\VAR{line}\par
+%% endfor
+\end{tcolorbox}
+\BLOCK{ endif }
+
+\BLOCK{ if ab.periodicity.rows and ab.periodicity.rows|length > 0 }
+\vspace{0.2em}
+{\footnotesize \textit{Полный список интервалов (\VAR{ab.periodicity.rows|length}):}}
+\vspace{0.1em}
+
+{\scriptsize
+\begin{longtable}{|@{\extracolsep{\fill}}r|l|l|l|r|r|}
+\hline
+\textbf{№} & \textbf{От вброса} & \textbf{До вброса} & \textbf{Реагент} & \textbf{Интервал} & \textbf{Score→} \\
+\hline
+\endfirsthead
+\hline
+\textbf{№} & \textbf{От вброса} & \textbf{До вброса} & \textbf{Реагент} & \textbf{Интервал} & \textbf{Score→} \\
+\hline
+\endhead
+%% for r in ab.periodicity.rows
+\VAR{r.n} & \VAR{r.t0} & \VAR{r.t1} & \VAR{r.reagent_pair} & \VAR{r.h_fmt} & \VAR{r.score_next} \\
+\hline
+%% endfor
+\end{longtable}
+}
+\BLOCK{ endif }
+
+%# Ступенчатая диаграмма интервалов (2.8) — Plotly PNG
+\BLOCK{ set k_intervals = 'irv-' ~ ab.block_id ~ '-intervals' }
+\BLOCK{ if plotly_charts.get(k_intervals) }
+\vspace{0.2em}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\VAR{plotly_charts[k_intervals]}}
+\caption*{{\footnotesize \textbf{Рис.~\VAR{attached_sec}.\VAR{loop.index}.3. Диаграмма интервалов между вбросами.}
+\textit{Как читать:} ось~$X$ — номер интервала между последовательными вбросами, ось~$Y$ —
+его длительность (ч); ступень = один интервал, точка окрашена по реагенту начала интервала.
+Ровные ступени = регулярное дозирование, резкие скачки = нерегулярный режим.}}
+\end{figure}
+\BLOCK{ endif }
+%# Score→ по номеру интервала (2-й график — парность с HTML irv-*-intervals-score)
+\BLOCK{ set k_ivscore = 'irv-' ~ ab.block_id ~ '-intervals-score' }
+\BLOCK{ if plotly_charts.get(k_ivscore) }
+\vspace{0.2em}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\VAR{plotly_charts[k_ivscore]}}
+\caption*{{\footnotesize \textbf{Рис.~\VAR{attached_sec}.\VAR{loop.index}.3b. Score ИРВ по номеру интервала.}
+\textit{Как читать:} ось~$X$ — номер интервала (синхронно с диаграммой выше), ось~$Y$ — Score
+ИРВ, следующего за интервалом. Показывает связь длительности интервала с эффективностью.}}
+\end{figure}
+\BLOCK{ endif }
+\BLOCK{ endif }
+
+%# ═══ Детальная таблица ИРВ по вбросам (11 колонок × N строк) ═══
+\BLOCK{ if ab.irv_details and ab.irv_details|length > 0 }
+\vspace{0.4em}
+{\scriptsize \textbf{Табл.~\VAR{attached_sec}.\VAR{loop.index}.3.} Детализация по интервалам реагентного воздействия (ИРВ) (\VAR{ab.irv_details|length} строк).}
+\vspace{0.2em}
+
+{\scriptsize
+\begin{longtable}{|@{\extracolsep{\fill}}l|l|r|r|r|r|r|r|r|r|l|}
+\hline
+\textbf{Дата вброса} & \textbf{Реагент} & \textbf{qty} & \textbf{Длит.,ч} & \textbf{Q/шт} & \textbf{ΔP} & \textbf{Эфф.,ч} & \textbf{КИВ,\%} & \textbf{Σ~Q} & \textbf{Score} & \textbf{Статус} \\
+\hline
+\endfirsthead
+\hline
+\textbf{Дата} & \textbf{Реагент} & \textbf{qty} & \textbf{Дл.,ч} & \textbf{Q/шт} & \textbf{ΔP} & \textbf{Эф.,ч} & \textbf{КИВ} & \textbf{Σ~Q} & \textbf{Sc} & \textbf{Ст.} \\
+\hline
+\endhead
+%% for d in ab.irv_details
+\VAR{d.event_time} & \VAR{d.reagent} & \VAR{d.qty} & \VAR{d.duration_h} & \VAR{d.q_per_unit} & \VAR{d.dp_gain} & \VAR{d.effect_h} & \VAR{d.kiv_pct} & \VAR{d.q_cumulative} & \VAR{d.score} & \VAR{d.status} \\
+\hline
+%% endfor
+\end{longtable}
+}
+%# Легенда колонки «Статус»
+{\footnotesize \textit{Колонка «Статус»:} \textcolor{green!55!black}{$\checkmark$} — ИРВ
+\textbf{валиден} (пригоден к расчёту Score и вошёл в сводную оценку реагента). Если вместо
+галочки указана причина (например «мало данных», «нет роста $\Delta P$», «короткий интервал»)
+— ИРВ \textbf{исключён} из расчёта Score. Критерии валидности — в методике расчёта реагентов
+(сервис \texttt{reagent\_effectiveness\_service}).\par}
+\BLOCK{ endif }
+
+%# ═══ Графики реагентов: круговая (центр) + Score (на всю ширину) ═══
+\BLOCK{ set k_pie   = 'irv-' ~ ab.block_id ~ '-pie' }
+\BLOCK{ set k_score = 'irv-' ~ ab.block_id ~ '-score' }
+\BLOCK{ if plotly_charts.get(k_pie) }
+\vspace{0.4em}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.30\textwidth]{\VAR{plotly_charts[k_pie]}}
+\caption*{{\footnotesize \textbf{Рис.~\VAR{attached_sec}.\VAR{loop.index}.4. Структура применения реагентов.}
+\textit{Как читать:} кольцо — доля каждого реагента в суммарном расходе (Σ~qty, в центре — итог);
+цвет сектора = реагент, подпись — доля \% и число ИРВ. Чем больше сектор, тем больше израсходовано реагента.}}
+\end{figure}
+\BLOCK{ endif }
+\BLOCK{ if plotly_charts.get(k_score) }
+\vspace{0.2em}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\VAR{plotly_charts[k_score]}}
+\caption*{{\footnotesize \textbf{Рис.~\VAR{attached_sec}.\VAR{loop.index}.5. Эффективность вбросов (Score во времени).}
+\textit{Как читать:} каждый столбец — один вброс; высота = сводный Score (0--100, ось~$Y$),
+положение по оси~$X$ = дата вброса; цвет столбца = реагент (см. легенду снизу).
+Зелёный пунктир (70) — порог «хороший», оранжевый пунктир (45) — «средний»;
+чем выше столбец, тем эффективнее вброс.}}
+\end{figure}
+\BLOCK{ endif }
+
+\BLOCK{ endif }
+
+%# ─── Оценка эффективности (adaptation_effectiveness) — парность с HTML ───
+\BLOCK{ if ab.kind == 'adaptation_effectiveness' }
+\subsubsection*{\VAR{attached_sec}.\VAR{loop.index}. \VAR{ab.title} {\small\textmd{(оценка эффективности)}}}
+\BLOCK{ if ab.has_effectiveness }
+%# 3 графика — КАЖДЫЙ на всю ширину, на отдельной строке, с подписью.
+%# Размерности разные (тыс.м³/сут, кгс/см², ч) → отдельные графики.
+%# Столбцы во всех: B1 (заказчик), B2 (наблюдение), R (адаптация), R★ (оптимум).
+\BLOCK{ set k_eq  = 'adapt-' ~ ab.block_id ~ '-eff-q' }
+\BLOCK{ set k_edp = 'adapt-' ~ ab.block_id ~ '-eff-dp' }
+\BLOCK{ set k_ed  = 'adapt-' ~ ab.block_id ~ '-eff-down' }
+\vspace{0.2em}
+\BLOCK{ if ab.eff_intro }
+{\footnotesize Оценка эффективности сопоставляет ключевые показатели работы скважины
+по периодам: \textbf{B1} — данные УзКорГаз (суточные сводки), \textbf{B2} — наблюдение,
+\textbf{R} — адаптация, \textbf{R$^\star$} — выбранное оптимальное окно. По каждому
+показателю видно изменение режима и технологический эффект перехода к оптимальному
+режиму R$^\star$. Размерности у графиков разные, поэтому они раздельные.\par}
+\BLOCK{ endif }
+%# Сводная таблица (столбцы по периодам, фильтр series-тогглами — как графики)
+\BLOCK{ if ab.eff_show_table and ab.eff_table_latex }
+\vspace{0.3em}
+{\footnotesize\textbf{Сводная таблица показателей по периодам.}\par}
+\vspace{0.15em}
+\VAR{ab.eff_table_latex}
+\BLOCK{ endif }
+\BLOCK{ if plotly_charts.get(k_eq) }
+\vspace{0.3em}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\VAR{plotly_charts[k_eq]}}
+\caption*{{\footnotesize \textbf{Рис.~\VAR{attached_sec}.\VAR{loop.index}.1. Дебит $Q$ (тыс.м$^3$/сут) по периодам.}
+\BLOCK{ if ab.eff_captions } На рисунке отображено сравнение показателей суточного дебита $Q$ (тыс.м$^3$/сут) по периодам. Чем выше столбец --- тем больше добыча; рост к R$^\star$ соответствует положительному технологическому эффекту.\BLOCK{ endif }}}
+\end{figure}
+\BLOCK{ endif }
+\BLOCK{ if plotly_charts.get(k_edp) }
+\vspace{0.2em}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\VAR{plotly_charts[k_edp]}}
+\caption*{{\footnotesize \textbf{Рис.~\VAR{attached_sec}.\VAR{loop.index}.2. Перепад $\Delta P$ (кгс/см$^2$) по периодам.}
+\BLOCK{ if ab.eff_captions } На рисунке отображено сравнение перепада давления $\Delta P$ (кгс/см$^2$) по периодам. Рост $\Delta P$ при дозировании реагента --- признак вспенивания и выноса воды из ствола скважины.\BLOCK{ endif }}}
+\end{figure}
+\BLOCK{ endif }
+\BLOCK{ if plotly_charts.get(k_ed) }
+\vspace{0.2em}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\VAR{plotly_charts[k_ed]}}
+\caption*{{\footnotesize \textbf{Рис.~\VAR{attached_sec}.\VAR{loop.index}.3. Нерабочее время / простой (ч) по периодам.}
+\BLOCK{ if ab.eff_captions } На рисунке отображено сравнение нерабочего времени / простоев (ч) по периодам. Меньше простоев --- стабильнее и эффективнее работа скважины.\BLOCK{ endif }}}
+\end{figure}
+\BLOCK{ endif }
+%# Дельты: относительно наблюдения (B2) и/или заказчика (B1) — по настройкам блока
+\BLOCK{ if ab.eff_show_b2 or ab.eff_show_b1 }
+\BLOCK{ set dwidth = '0.49' if (ab.eff_show_b2 and ab.eff_show_b1) else '0.98' }
+\vspace{0.2em}
+\noindent
+\BLOCK{ if ab.eff_show_b2 }
+\begin{minipage}[t]{\VAR{dwidth}\textwidth}
+{\footnotesize \textbf{Относительно наблюдения (B2):}\par}
+\BLOCK{ if ab.eff_lines_b2 and ab.eff_lines_b2|length > 0 }
+{\footnotesize
+\begin{itemize}[nosep,leftmargin=1.2em]
+%% for line in ab.eff_lines_b2
+\item \VAR{line}
+%% endfor
+\end{itemize}
+}
+\BLOCK{ else }
+{\footnotesize —\par}
+\BLOCK{ endif }
+\end{minipage}\BLOCK{ if ab.eff_show_b1 }\hfill\BLOCK{ endif }
+\BLOCK{ endif }
+\BLOCK{ if ab.eff_show_b1 }
+\begin{minipage}[t]{\VAR{dwidth}\textwidth}
+{\footnotesize \textbf{Относительно данных УзКорГаз (суточные сводки):}\par}
+\BLOCK{ if ab.eff_lines_b1 and ab.eff_lines_b1|length > 0 }
+{\footnotesize
+\begin{itemize}[nosep,leftmargin=1.2em]
+%% for line in ab.eff_lines_b1
+\item \VAR{line}
+%% endfor
+\end{itemize}
+}
+\BLOCK{ else }
+{\footnotesize —\par}
+\BLOCK{ endif }
+\end{minipage}
+\BLOCK{ endif }
+\par\vspace{0.3em}
+\BLOCK{ endif }
+%# Заключение (вердикт) — структурированные абзацы с ведущими подзаголовками
+\BLOCK{ if ab.effectiveness_verdict_parts }
+\begin{tcolorbox}[colback=yellow!12, colframe=yellow!60!orange, boxrule=0.5pt]
+\footnotesize
+{\normalsize\textbf{Заключение по эффективности}}\par\vspace{0.4em}
+\BLOCK{ for vp in ab.effectiveness_verdict_parts }
+\textbf{\VAR{vp.lead}.} \VAR{vp.body}\par\vspace{0.35em}
+\BLOCK{ endfor }
+\end{tcolorbox}
+\BLOCK{ elif ab.effectiveness_verdict }
+\begin{tcolorbox}[colback=yellow!12, colframe=yellow!60!orange, boxrule=0.5pt]
+\footnotesize \textbf{Заключение:} \VAR{ab.effectiveness_verdict}
+\end{tcolorbox}
+\BLOCK{ endif }
+%# Рекомендации (ручные, params.recommendation)
+\BLOCK{ if ab.effectiveness_recommendations }
+\vspace{0.2em}
+{\footnotesize \textbf{Рекомендации:} \VAR{ab.effectiveness_recommendations}\par}
+\BLOCK{ endif }
+\BLOCK{ else }
+{\footnotesize \textit{Недостаточно данных для оценки эффективности.}}
+\BLOCK{ endif }
+\BLOCK{ endif }
+
+%# ─── Сегментный анализ (segment_analysis с chapter='adaptation') ───
+\BLOCK{ if ab.kind == 'segment_analysis' }
+\subsubsection*{\VAR{attached_sec}.\VAR{loop.index}. \VAR{ab.title} {\small\textmd{(сегментный анализ)}}}
+
+{\footnotesize\itshape Цель раздела --- разбить кривую дебита на характерные участки
+(рост / плато / спад) по точкам перелома и оценить реакцию скважины на вбросы
+реагента. По каждому сегменту приведены тренды и признаки выноса воды (ПАВ), что
+помогает понять, как реагент влияет на режим в динамике.\par}
+\vspace{0.2em}
+
+%# ── ПРАВИЛЬНАЯ таблица (форматтер Наблюдения): график + latex_content
+%#    (единый столбец фактического Q, заполненные P, без пустой «Q раб»).
+%#    Период идёт этим путём; адаптация — прежним (segments_rows) ниже. ──
+\BLOCK{ if ab.latex_content }
+\BLOCK{ set k_seg_lc = 'segprev-' ~ ab.block_id ~ '-qchart' }
+\BLOCK{ if plotly_charts.get(k_seg_lc) }
+\begin{center}
+\includegraphics[width=\textwidth]{\VAR{plotly_charts[k_seg_lc]}}
+\end{center}
+{\scriptsize \textbf{Рис.~\VAR{attached_sec}.\VAR{loop.index}.1.} Сегментный анализ: суточный $Q$
+с трендами, переломами и кластерами простоев.}
+\vspace{0.3em}
+\BLOCK{ elif ab.seg_chart_path }
+\begin{center}
+\includegraphics[width=\textwidth,keepaspectratio]{\VAR{ab.seg_chart_path}}
+\end{center}
+{\scriptsize \textbf{Рис.~\VAR{attached_sec}.\VAR{loop.index}.1.} Сегментный анализ: суточный $Q$
+с трендами, переломами и кластерами простоев.}
+\vspace{0.3em}
+\BLOCK{ endif }
+\VAR{ab.latex_content}
+\BLOCK{ elif ab.has_data }
+{\footnotesize
+\textbf{Скважина:} \VAR{ab.well_number} \quad
+\textbf{Период:} \VAR{ab.date_from}~--~\VAR{ab.date_to} \quad
+\textbf{Сегментов:} \VAR{ab.segments_rows|length} \quad
+\textbf{Точек:} \VAR{ab.n_points}
+}
+
+%# ── Prefix note ──
+\BLOCK{ if ab.parts.prefix_note and ab.prefix_note_tex }
+\vspace{0.2em}
+{\footnotesize {\itshape \VAR{ab.prefix_note_tex}\par}}
+\BLOCK{ endif }
+
+%# ── График Q с сегментами — Plotly или matplotlib ──
+\BLOCK{ set k_seg_block = 'segprev-' ~ ab.block_id ~ '-qchart' }
+\BLOCK{ if ab.parts.q_segment_chart }
+\BLOCK{ if plotly_charts.get(k_seg_block) }
+\vspace{0.3em}
+\begin{center}
+\includegraphics[width=\textwidth]{\VAR{plotly_charts[k_seg_block]}}
+\end{center}
+{\scriptsize \textbf{Рис.~\VAR{attached_sec}.\VAR{loop.index}.1.} Сегментный анализ: суточный $Q$
+с трендами, переломами и кластерами простоев.
+Нижняя панель --- длительность простоев по дням.}
+\vspace{0.4em}
+\BLOCK{ elif ab.chart_q_path }
+\vspace{0.3em}
+\begin{center}
+\includegraphics[width=\textwidth]{\VAR{ab.chart_q_path}}
+\end{center}
+{\scriptsize \textbf{Рис.~\VAR{attached_sec}.\VAR{loop.index}.1.} Сегментный анализ: суточный $Q$
+с трендами, переломами и кластерами простоев.
+Нижняя панель --- длительность простоев по дням.}
+\vspace{0.4em}
+\BLOCK{ endif }
+\BLOCK{ endif }
+
+%# ── Таблица сегментов (11 колонок) ──
+\BLOCK{ if ab.parts.segments_table and ab.segments_rows|length > 0 }
+{\scriptsize \textbf{Табл.~\VAR{attached_sec}.\VAR{loop.index}.1.} Параметры сегментов.}
+\vspace{0.2em}
+
+{\scriptsize
+\begin{tabularx}{\textwidth}{|c|X|R{0.7cm}|R{0.9cm}|R{0.9cm}|R{0.9cm}|R{0.9cm}|R{0.7cm}|R{0.7cm}|R{0.7cm}|R{0.7cm}|R{0.7cm}|c|}
+\hline
+\textbf{№} & \textbf{Период} & \textbf{Дн.} &
+\textbf{Q общ} & \textbf{Q раб} &
+\textbf{Накл.} & \textbf{$\Delta$Q, \%} &
+\textbf{Прост.} & \textbf{Раб., \%} &
+\textbf{P шл} & \textbf{P уст} & \textbf{$\Delta$P} & \textbf{Тип} \\
+\hline
+%% for s in ab.segments_rows
+\VAR{s.num} & \VAR{s.period_tex} & \VAR{s.days}
+& \VAR{s.q_total_fmt} & \VAR{s.q_working_fmt}
+& \VAR{s.slope_fmt} & \VAR{s.change_fmt_tex}
+& \VAR{s.shutdown_fmt} & \VAR{s.working_fmt}
+& \VAR{s.p_flowline_fmt} & \VAR{s.p_wellhead_fmt} & \VAR{s.dp_fmt} & \VAR{s.type_tex} \\
+\hline
+%% endfor
+\end{tabularx}
+}
+
+\vspace{0.4em}
+\BLOCK{ endif }
+
+%# ── Описание сегментов (краткое, rich) — тоггл «descriptions» ──
+\BLOCK{ if ab.parts.descriptions and ab.rich_segment_describes|length > 0 }
+{\scriptsize \textbf{Описание сегментов:}\par}
+\vspace{0.1em}
+{\footnotesize \raggedright
+\begin{itemize}\setlength\itemsep{0.25em}
+%% for note in ab.rich_segment_describes
+\item \textbf{\VAR{note.header}.}
+%% for line in note.lines
+\VAR{line}\\
+%% endfor
+
+%% endfor
+\end{itemize}
+}
+
+\vspace{0.3em}
+\BLOCK{ endif }
+
+%# ── Развёрнутые описания (подробный анализ) — отдельный тоггл «detailed» ──
+\BLOCK{ if ab.parts.detailed and ab.descriptions_lines|length > 0 }
+{\scriptsize \textbf{Развёрнутые описания:}\par}
+\vspace{0.1em}
+{\footnotesize \raggedright \sloppy
+\begin{itemize}\setlength\itemsep{0.15em}
+%% for line in ab.descriptions_lines
+\item \VAR{line}
+%% endfor
+\end{itemize}
+}
+
+\vspace{0.3em}
+\BLOCK{ endif }
+
+%# ── Changepoints ──
+\BLOCK{ if ab.parts.cp_descriptions }
+\BLOCK{ if ab.cp_descriptions_lines|length > 0 }
+{\scriptsize \textbf{События переломов:}\par}
+\vspace{0.1em}
+{\footnotesize \raggedright \sloppy
+\begin{itemize}\setlength\itemsep{0.15em}
+%% for line in ab.cp_descriptions_lines
+\item \VAR{line}
+%% endfor
+\end{itemize}
+}
+
+\vspace{0.3em}
+\BLOCK{ else }
+\BLOCK{ if ab.cp_rows|length > 0 }
+{\scriptsize \textbf{Точки переломов} --- моменты смены характера кривой дебита.
+Тип: $\wedge$ вершина (пик: рост$\to$спад), $\vee$ впадина (дно: спад$\to$рост),
+$\nearrow$ рост, $\searrow$ спад.\par}
+{\scriptsize\itshape Метка «только Q общ» --- перелом виден лишь в паспортном (общем) дебите (возможный артефакт отчётных данных); «только Q раб» --- фактический сдвиг режима, не отражённый в паспорте; «подтв. обоими» --- надёжный.\par}
+\vspace{0.15em}
+{\scriptsize
+\begin{tabularx}{\textwidth}{|l|c|c|r|r|X|}
+\hline
+\rowcolor[HTML]{f3f4f6}
+\textbf{Дата / время} & \textbf{CP} & \textbf{Тип} & \textbf{$\Delta$Q} & \textbf{$\Delta\Delta P$} & \textbf{Метка} \\
+\hline
+%% for r in ab.cp_rows
+\VAR{r.date} & \VAR{r.tag} & \VAR{r.arrow}~\VAR{r.type} & \VAR{r.q} & \VAR{r.dp} & \VAR{r.source} \\
+\hline
+%% endfor
+\end{tabularx}
+}
+
+\vspace{0.3em}
+\BLOCK{ elif ab.cp_bullets|length > 0 }
+{\scriptsize \textbf{Точки переломов}\par}
+{\footnotesize
+\begin{itemize}\setlength\itemsep{0.05em}
+%% for bullet in ab.cp_bullets
+\item \VAR{bullet}
+%% endfor
+\end{itemize}
+}
+
+\vspace{0.3em}
+\BLOCK{ endif }
+\BLOCK{ endif }
+\BLOCK{ endif }
+
+%# ── Suffix note ──
+\BLOCK{ if ab.parts.suffix_note and ab.suffix_note_tex }
+\vspace{0.2em}
+{\footnotesize {\itshape \VAR{ab.suffix_note_tex}\par}}
+\BLOCK{ endif }
+
+\BLOCK{ else }
+{\footnotesize \textit{Снимок данных пуст / анализ не выполнен.}}
+\BLOCK{ endif }
+\BLOCK{ endif }
+
+%# ─── Сопоставление LoRa / УзКорГаз (sensor_customer_comparison) ───
+\BLOCK{ if ab.kind == 'sensor_customer_comparison' }
+\subsubsection*{\VAR{attached_sec}.\VAR{loop.index}. \VAR{ab.title}}
+\BLOCK{ if ab.has_data }
+%# ── PARITY: тот же набор контента, что §3.4 и HTML — графики (Q, ΔP, отклонение)
+%#    + полный latex_content (сводная таблица + посуточная таблица + анализ
+%#    согласия + заключение). Структурные поля больше не дублируем. ──
+\BLOCK{ set k_scc_q   = 'scc-' ~ ab.block_id ~ '-chart-q' }
+\BLOCK{ set k_scc_dp  = 'scc-' ~ ab.block_id ~ '-chart-dp' }
+\BLOCK{ set k_scc_dev = 'scc-' ~ ab.block_id ~ '-chart-dev' }
+\BLOCK{ if plotly_charts.get(k_scc_q) or plotly_charts.get(k_scc_dp) }
+\vspace{0.3em}
+\begin{figure}[H]
+\centering
+\BLOCK{ if plotly_charts.get(k_scc_q) }\includegraphics[width=0.49\textwidth]{\VAR{plotly_charts[k_scc_q]}}\hfill\BLOCK{ endif }
+\BLOCK{ if plotly_charts.get(k_scc_dp) }\includegraphics[width=0.49\textwidth]{\VAR{plotly_charts[k_scc_dp]}}\BLOCK{ endif }
+\caption*{{\footnotesize \textbf{Рис.~\VAR{attached_sec}.\VAR{loop.index}.1. Сопоставление дебита $Q$ (слева) и перепада $\Delta P$ (справа): LoRa vs УзКорГаз (пунктир --- тренды).}
+\textit{Как читать:} ось~$X$ — дата; сплошные синие линии — данные датчика LoRa,
+пунктирные оранжевые — суточные сводки заказчика (УзКорГаз). Расхождение линий =
+разница между мониторингом в реальном времени и отчётными данными заказчика.}}
+\end{figure}
+\BLOCK{ endif }
+\BLOCK{ if plotly_charts.get(k_scc_dev) }
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\VAR{plotly_charts[k_scc_dev]}}
+\caption*{{\footnotesize Рис.~\VAR{attached_sec}.\VAR{loop.index}.2. Относительное отклонение $\Delta$\% = (LoRa $-$ УзКорГаз)/LoRa по дням, нормировка на данные датчика. Зоны допуска (пороги настраиваются): зелёная --- в допуске, жёлтая --- повышенное, красная --- значительное расхождение; конкретные пороги указаны в тексте ниже.}}
+\end{figure}
+\BLOCK{ endif }
+\VAR{ab.latex_content}
+\BLOCK{ else }
+{\footnotesize \textit{Снимок данных пуст / анализ не выполнен.}}
+\BLOCK{ endif }
+\BLOCK{ endif }
+
+%# ─── Сравнение участков (segment_comparison с chapter='adaptation') ───
+\BLOCK{ if ab.kind == 'segment_comparison' }
+\BLOCK{ if ab.latex_content }
+{\footnotesize\itshape Цель раздела --- наложить выбранные участки работы скважины на
+один график и сопоставить их по ключевым показателям и трендам, чтобы оценить
+изменение режима между участками.\par}
+\vspace{0.2em}
+\VAR{ab.latex_content}
+\BLOCK{ else }
+\subsubsection*{\VAR{attached_sec}.\VAR{loop.index}. \VAR{ab.title} {\small\textmd{(сравнение участков)}}}
+{\footnotesize \textit{Снимок данных пуст / анализ не выполнен.}}
+\BLOCK{ endif }
+\BLOCK{ endif }
+
+%# ─── Спектр распределения давления (pressure_spectrum, chapter='adaptation') ───
+\BLOCK{ if ab.kind == 'pressure_spectrum' }
+\subsubsection*{\VAR{attached_sec}.\VAR{loop.index}. \VAR{ab.title}}
+{\footnotesize Цель раздела --- оценить \textbf{стабильность работы скважины} по форме
+распределения устьевого давления $P_\text{уст}$ и перепада $\Delta P$, а не по их средним
+значениям. Узкий, концентрированный спектр свидетельствует об устойчивом режиме; широкое
+или многомодальное распределение --- о нестабильности (колебания режима, накопление жидкости
+в стволе, нерегулярные продувки). Ниже приведены спектры за рассматриваемый период; при
+сопоставлении этапов --- их наложение для оценки изменения стабильности после воздействия.\par}
+\vspace{0.4em}
+\BLOCK{ set k_pt = 'ps-' ~ ab.block_id ~ '-chart-ptube' }
+\BLOCK{ set k_pd = 'ps-' ~ ab.block_id ~ '-chart-dp' }
+\BLOCK{ if plotly_charts.get(k_pt) or plotly_charts.get(k_pd) }
+\begin{figure}[H]
+\centering
+\BLOCK{ if plotly_charts.get(k_pt) }\includegraphics[width=0.49\textwidth]{\VAR{plotly_charts[k_pt]}}\BLOCK{ endif }
+\BLOCK{ if plotly_charts.get(k_pd) }\includegraphics[width=0.49\textwidth]{\VAR{plotly_charts[k_pd]}}\BLOCK{ endif }
+\caption*{{\footnotesize Рис.~\VAR{attached_sec}.\VAR{loop.index}. Спектр распределения $P_\text{уст}$ и $\Delta P$ (пунктир --- медиана).}}
+\end{figure}
+\BLOCK{ endif }
+%# Наложение спектров (сравнение этапов) — отдельные графики ниже (norm. % времени).
+\BLOCK{ set k_pt_cmp = 'ps-' ~ ab.block_id ~ '-chart-ptube-cmp' }
+\BLOCK{ set k_pd_cmp = 'ps-' ~ ab.block_id ~ '-chart-dp-cmp' }
+\BLOCK{ if plotly_charts.get(k_pt_cmp) or plotly_charts.get(k_pd_cmp) }
+\begin{figure}[H]
+\centering
+\BLOCK{ if plotly_charts.get(k_pt_cmp) }\includegraphics[width=0.49\textwidth]{\VAR{plotly_charts[k_pt_cmp]}}\BLOCK{ endif }
+\BLOCK{ if plotly_charts.get(k_pd_cmp) }\includegraphics[width=0.49\textwidth]{\VAR{plotly_charts[k_pd_cmp]}}\BLOCK{ endif }
+\caption*{{\footnotesize Рис.~\VAR{attached_sec}.\VAR{loop.index}a. Наложение спектров (сравнение этапов): ось~$Y$ --- \% времени (формы периодов разной длины сопоставимы), пунктир --- медианы.}}
+\end{figure}
+\BLOCK{ endif }
+\BLOCK{ if ab.latex_content }\VAR{ab.latex_content}\BLOCK{ endif }
+\BLOCK{ endif }
+
+%# ─── param_correlation (chapter='adaptation'): scatter + регрессия ───
+\BLOCK{ if ab.kind == 'param_correlation' }
+\subsubsection*{\VAR{attached_sec}.\VAR{loop.index}. \VAR{ab.title}}
+\BLOCK{ set k_pc = 'pc-' ~ ab.block_id ~ '-chart' }
+\BLOCK{ if plotly_charts.get(k_pc) }
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\textwidth]{\VAR{plotly_charts[k_pc]}}
+\caption*{{\footnotesize Рис.~\VAR{attached_sec}.\VAR{loop.index}. Зависимость параметров (точки + линия регрессии).}}
+\end{figure}
+\BLOCK{ endif }
+\BLOCK{ if ab.latex_content }\VAR{ab.latex_content}\BLOCK{ endif }
+\BLOCK{ endif }
+
+\vspace{0.6em}
+%% endfor
+
+\BLOCK{ endif }

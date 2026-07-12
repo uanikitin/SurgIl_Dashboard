@@ -218,9 +218,11 @@ body.ra-embedded .ra-embedded-well-label { display:inline-block; }
     <!-- Best reagent + summary cards -->
     <div class="ra-cards" id="ra-cards" style="display:none;">
         <div class="ra-card ra-best" id="ra-best-card">
-            <h3>Лучший реагент</h3>
+            <h3>ТОП-2 реагента</h3>
             <div class="value" id="ra-best-name">-</div>
             <div class="sub" id="ra-best-detail">-</div>
+            <div class="value" id="ra-second-name" style="display:none; margin-top:8px;">-</div>
+            <div class="sub" id="ra-second-detail" style="display:none;">-</div>
         </div>
         <div class="ra-card">
             <h3>Всего вбросов</h3>
@@ -246,6 +248,8 @@ body.ra-embedded .ra-embedded-well-label { display:inline-block; }
                     <th>Q/шт (мед.)</th>
                     <th>&Delta;P прирост</th>
                     <th>Длит. эффекта</th>
+                    <th title="ΔP × Длительность — главная метрика эффективности">ΔP×T (атм·ч)</th>
+                    <th title="% времени ΔP ≥ baseline (2ч до вброса) — подъём и удержание">&gt;Bl</th>
                     <th>Score</th>
                     <th>Уровень</th>
                     <th>Флаги</th>
@@ -263,6 +267,9 @@ body.ra-embedded .ra-embedded-well-label { display:inline-block; }
             наведение — метрики, клик — детали ИРВ
           </span>
         </h3>
+        <div style="font-size:11px; color:#9ca3af; margin:-6px 0 8px 0;">
+          Без confidence-штрафа (штраф применяется только к агрегированному Score реагента в таблице выше)
+        </div>
         <div class="ra-chart-wrap">
           <canvas id="ra-chart-m2"></canvas>
         </div>
@@ -372,30 +379,27 @@ body.ra-embedded .ra-embedded-well-label { display:inline-block; }
             после применения масок и удаления false-zero (LoRa). Эта же сглаженная
             кривая показана фиолетовым пунктиром на графике «Давление» (правая ось).</p>
 
-            <p style="margin:6px 0;"><b>Метрики (7 штук):</b></p>
-            <table style="width:100%; border-collapse:collapse; font-size:11px;">
-              <thead>
-                <tr style="background:#e2e8f0;">
-                  <th style="padding:4px 6px; text-align:left;">Код</th>
-                  <th style="padding:4px 6px; text-align:left;">Что</th>
-                  <th style="padding:4px 6px; text-align:center;">Хорошо когда</th>
-                  <th style="padding:4px 6px; text-align:center;">Норм. диапазон</th>
-                  <th style="padding:4px 6px; text-align:center;">Вес</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr><td><b>T_resp</b></td><td>от вброса до начала первого <i>rise</i></td><td style="text-align:center;">↓ малое</td><td style="text-align:center;">0–2 ч</td><td style="text-align:center;">0.10</td></tr>
-                <tr><td><b>ΔP_peak</b></td><td>пик сглаж. ΔP минус baseline</td><td style="text-align:center;">↑ большой</td><td style="text-align:center;">0–3 кгс/см²</td><td style="text-align:center;">0.25</td></tr>
-                <tr><td><b>V_rise</b></td><td>slope первого <i>rise</i></td><td style="text-align:center;">↑ большой</td><td style="text-align:center;">0–1 кгс/см²/ч</td><td style="text-align:center;">0.10</td></tr>
-                <tr><td><b>T_plateau</b></td><td>сумма длит. всех <i>plateau</i></td><td style="text-align:center;">↑ большая</td><td style="text-align:center;">0–6 ч</td><td style="text-align:center;">0.20</td></tr>
-                <tr><td><b>V_decay</b></td><td>взвеш. среднее |slope| <i>decay</i></td><td style="text-align:center;">↓ малая</td><td style="text-align:center;">0–1 кгс/см²/ч</td><td style="text-align:center;">0.15</td></tr>
-                <tr><td><b>T_decay</b></td><td>сумма длит. всех <i>decay</i></td><td style="text-align:center;">↑ большая</td><td style="text-align:center;">0–12 ч</td><td style="text-align:center;">0.15</td></tr>
-                <tr><td><b>M5</b></td><td>коэф. использования времени</td><td style="text-align:center;">↑ большой</td><td style="text-align:center;">0–100 %</td><td style="text-align:center;">0.05</td></tr>
-              </tbody>
-            </table>
+            <p style="margin:6px 0;"><b>Главная метрика: dp_area</b></p>
+            <div style="background:#fef3c7; padding:8px 12px; border-radius:6px; border-left:3px solid #f59e0b; margin:6px 0;">
+              <b>dp_area</b> = ΔP_прирост × T_эффекта (атм·ч) — «площадь под кривой» перепада выше фона.<br>
+              Эта метрика учитывает И величину прироста ΔP, И длительность эффекта.
+            </div>
 
-            <p style="margin:8px 0 4px;"><b>Score (0–100)</b> = взвешенная сумма
-            нормализованных метрик (T_resp и V_decay инвертируются: меньшее значение даёт +).</p>
+            <p style="margin:8px 0 4px;"><b>Почему dp_area — главная метрика?</b></p>
+            <ul style="margin:4px 0; padding-left:18px; font-size:11px;">
+              <li>Реагент с ΔP = 0.2 кгс/см², эффект 3 ч → dp_area = <b>0.6</b> атм·ч</li>
+              <li>Реагент с ΔP = 0.4 кгс/см², эффект 0.5 ч → dp_area = <b>0.2</b> атм·ч (хуже!)</li>
+            </ul>
+            <p style="margin:4px 0; font-size:11px;">Больше dp_area = больше накопленного полезного эффекта.</p>
+
+            <p style="margin:10px 0 4px;"><b>Score (0–100)</b> = (<span style="background:#dbeafe; padding:1px 6px; border-radius:3px;">0.5 × dp_area</span> + <span style="background:#d1fae5; padding:1px 6px; border-radius:3px;">0.3 × above_bl</span> + <span style="background:#e0e7ff; padding:1px 6px; border-radius:3px;">0.2 × Q/шт</span>) × <span style="background:#fef3c7; padding:1px 6px; border-radius:3px;">confidence</span></p>
+
+            <p style="margin:6px 0; font-size:10px; color:#6b7280;">
+              <b>dp_area (50%)</b> — ΔP × длительность (атм·ч) — площадь эффекта.<br>
+              <b>above_bl (30%)</b> — % времени ΔP ≥ baseline (2ч до вброса) — подъём и удержание.<br>
+              <b>Q/шт (20%)</b> — прирост дебита на единицу реагента — удельная эффективность.<br>
+              <b>confidence</b> — min(1, валидных_ИРВ / 5) — штраф за малую выборку.
+            </p>
             <p style="margin:4px 0;"><b>Категории:</b>
               <span style="background:#dcfce7; color:#166534; padding:1px 6px; border-radius:3px;">≥70 хороший</span>,
               <span style="background:#fef9c3; color:#854d0e; padding:1px 6px; border-radius:3px;">45–70 средний</span>,
@@ -409,6 +413,10 @@ body.ra-embedded .ra-embedded-well-label { display:inline-block; }
               <li>Спад (decay) — затухание эффекта. <b>Медленный</b> спад — лучше резкого
                   (длительность спада ↑ вес положительный, но скорость спада ↓ инвертируется).</li>
               <li>Время реагирования T_resp — задержка отклика; быстрее = лучше.</li>
+              <li><b>above_bl</b> — показывает реакцию на вброс: если ΔP поднялось и держится выше
+                  исходного уровня (local baseline) — реагент работает.</li>
+              <li><b>above_gl</b> — показывает накопленный эффект: даже если реакция на конкретный
+                  вброс слабая, ΔP может быть высоким благодаря предыдущим вбросам (global baseline).</li>
               <li>Если активен только <i>plateau</i> без выраженного <i>rise</i> и <i>decay</i> —
                   реагент <b>не контактирует с водой</b>, рассмотреть другой состав.</li>
             </ul>

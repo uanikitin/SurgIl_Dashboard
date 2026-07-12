@@ -150,8 +150,14 @@
   <section style="margin:16px 0;">
     <h3 style="margin:0 0 10px;">Акты и счета-фактуры</h3>
     {% if docs %}
+    <div style="margin-bottom:8px;">
+      <button type="button" onclick="faBulkDelete()"
+              style="padding:5px 12px;background:#dc2626;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:13px;">
+        🗑 Удалить выбранные</button>
+    </div>
     <table style="width:100%;border-collapse:collapse;font-size:13px;">
       <thead><tr style="background:#f3f4f6;text-align:left;">
+        <th style="padding:8px;"><input type="checkbox" onclick="faToggleAll(this)" title="Выбрать все"></th>
         <th style="padding:8px;">Тип</th><th>Номер</th><th>Период</th><th>Создан</th><th>Сумма с НДС</th><th>Статус</th><th>Действия</th>
       </tr></thead>
       <tbody>
@@ -161,6 +167,8 @@
         <tr class="fa-actrow" data-id="{{ d.id }}" data-num="{{ d.doc_number }}" data-type="{{ 'invoice' if is_inv else 'act' }}"
             onclick="faPreview({{ d.id }}, '{{ d.doc_number }}', '{{ 'invoice' if is_inv else 'act' }}')"
             style="border-top:1px solid #e5e7eb;">
+          <td style="padding:8px;" onclick="event.stopPropagation();">
+            <input type="checkbox" class="fa-bulk-cb" value="{{ d.id }}"></td>
           <td style="padding:8px;">{{ '📄 СФ' if is_inv else '📋 Акт' }}</td>
           <td>{{ d.doc_number }}{% if is_inv and m.get('act_ref') %}<br><span style="color:#9ca3af;font-size:11px;">из {{ m.act_ref }}</span>{% endif %}</td>
           <td>{{ '%02d'|format(d.period_month) }}.{{ d.period_year }}</td>
@@ -366,6 +374,22 @@
           .catch(function(){});
       }
       frame.src = '/documents/financial-acts/'+id+'/download.pdf';
+    };
+    window.faToggleAll = function(src){
+      document.querySelectorAll('.fa-bulk-cb').forEach(function(cb){ cb.checked = src.checked; });
+    };
+    window.faBulkDelete = function(){
+      var ids = Array.prototype.slice.call(document.querySelectorAll('.fa-bulk-cb:checked'))
+        .map(function(cb){ return cb.value; });
+      if(!ids.length){ alert('Не выбрано ни одного документа'); return; }
+      if(!confirm('Удалить выбранные документы ('+ids.length+')?')) return;
+      var f = document.createElement('form');
+      f.method = 'post'; f.action = '/documents/financial-acts/bulk-delete';
+      ids.forEach(function(v){
+        var i = document.createElement('input');
+        i.type = 'hidden'; i.name = 'ids'; i.value = v; f.appendChild(i);
+      });
+      document.body.appendChild(f); f.submit();
     };
     var first = document.querySelector('.fa-actrow');
     if(first){ faPreview(first.dataset.id, first.dataset.num, first.dataset.type); }

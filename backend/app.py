@@ -102,10 +102,14 @@ app.add_middleware(
 from backend.routers.documents_pages import router as documents_pages_router
 from backend.routers.pressure import router as pressure_router
 
-# ВАЖНО: financial_acts регистрируем ДО documents_pages, иначе /documents/{doc_id}
-# (path-param) перехватывает /documents/financial-acts и падает на int-парсинге.
+# ВАЖНО: financial_acts и work_plan регистрируем ДО documents_pages, иначе
+# /documents/{doc_id} (path-param) перехватывает /documents/financial-acts|work-plans
+# и падает на int-парсинге.
 from backend.routers import financial_acts as financial_acts_module
 app.include_router(financial_acts_module.router)
+
+from backend.routers import work_plan as work_plan_module
+app.include_router(work_plan_module.router)
 
 app.include_router(documents_pages_router)
 app.include_router(pressure_router)

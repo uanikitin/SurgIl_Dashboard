@@ -325,7 +325,12 @@ def financial_act_pdf(doc_id: int, request: Request, db: Session = Depends(get_d
     if not doc:
         raise HTTPException(404, "Акт не найден")
     try:
-        rel = DocumentGenerator().generate_pdf_from_docx(doc)
+        # Счёт-фактура → PDF через xelatex/longtable (решает разрыв таблицы и
+        # вертикальные линии). Акт → прежний путь docx→LibreOffice.
+        if doc.doc_type and doc.doc_type.code == "financial_invoice":
+            rel = DocumentGenerator().generate_invoice_pdf(doc)
+        else:
+            rel = DocumentGenerator().generate_pdf_from_docx(doc)
         db.commit()
     except Exception as e:
         import traceback
@@ -344,13 +349,36 @@ def financial_act_pdf(doc_id: int, request: Request, db: Session = Depends(get_d
                         headers={"Content-Disposition": f"inline; filename*=UTF-8''{quote(fn)}"})
 
 
+def _delete_documents(db: Session, ids: list[int]) -> int:
+    """Удаляет документы + их дочерние СФ (parent_id) + строки.
+    Каскад по parent_id вручную — FK fk_documents_parent_id без ON DELETE CASCADE."""
+    ids = [int(i) for i in ids]
+    if not ids:
+        return 0
+    child_ids = [c[0] for c in db.query(Document.id)
+                 .filter(Document.parent_id.in_(ids)).all()]
+    drop = list(dict.fromkeys(ids + child_ids))
+    db.query(DocumentItem).filter(DocumentItem.document_id.in_(drop)).delete(synchronize_session=False)
+    return db.query(Document).filter(Document.id.in_(drop)).delete(synchronize_session=False)
+
+
 @router.post("/documents/financial-acts/{doc_id}/delete")
 def financial_act_delete(doc_id: int, request: Request, db: Session = Depends(get_db)):
     _require_admin(request)
-    db.query(DocumentItem).filter(DocumentItem.document_id == doc_id).delete()
-    db.query(Document).filter(Document.id == doc_id).delete()
+    _delete_documents(db, [doc_id])
     db.commit()
-    return _redirect("Акт удалён")
+    return _redirect("Документ удалён")
+
+
+@router.post("/documents/financial-acts/bulk-delete")
+def financial_acts_bulk_delete(request: Request, ids: list[int] = Form([]),
+                               db: Session = Depends(get_db)):
+    _require_admin(request)
+    if not ids:
+        return _redirect("Не выбрано ни одного документа", "error")
+    n = _delete_documents(db, ids)
+    db.commit()
+    return _redirect(f"Удалено документов: {n}")
 
 
 # ─────────────────── Прайс контракта ───────────────────

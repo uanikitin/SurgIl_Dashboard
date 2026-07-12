@@ -248,16 +248,6 @@ def main():
             trPr.remove(old)
         trPr.append(OxmlElement("w:tblHeader"))
 
-    # запрет разрыва строк (чтобы merged-ячейки «Наименование» не «протекали»
-    # вертикальными линиями при разрыве таблицы между страницами)
-    for row in t1.rows:
-        tr = row._tr
-        trPr = tr.find(Wns + "trPr")
-        if trPr is None:
-            trPr = OxmlElement("w:trPr"); tr.insert(0, trPr)
-        if trPr.find(Wns + "cantSplit") is None:
-            trPr.append(OxmlElement("w:cantSplit"))
-
     OUT.parent.mkdir(parents=True, exist_ok=True)
     d.save(str(OUT))
     print("Saved template:", OUT)

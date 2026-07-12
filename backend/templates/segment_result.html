@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <title>Сегментный анализ — Скв {{ well_number }}</title>
   <script src="https://cdn.plot.ly/plotly-2.32.0.min.js"></script>
-  <script src="/static/js/segment_blocks_widget.js"></script>
+  <script src="/static/js/segment_blocks_widget.js?v={{ time() }}"></script>
   <style>
     body { font-family: -apple-system, sans-serif; margin: 0; padding: 20px; background: #f5f5f5; }
     .container { max-width: 1400px; margin: 0 auto; }
@@ -921,8 +921,12 @@
     let selectedForCompare = new Set();  // Set of segment nums
     let compareShowTrends = {};  // {segNum: true/false}
 
-    // ═══ Получение параметра chapter из URL ═══
-    const urlChapter = (new URLSearchParams(window.location.search)).get('chapter');
+    // ═══ Получение параметров chapter / period_report_id из URL ═══
+    const _urlParams = new URLSearchParams(window.location.search);
+    const urlChapter = _urlParams.get('chapter');
+    // Привязка к отчёту периода (передаётся из виджета Шага 8 при открытии полного анализа).
+    const urlPeriodReportId = _urlParams.get('period_report_id')
+      ? parseInt(_urlParams.get('period_report_id'), 10) : null;
 
     // ═══ Виджет управления блоками (вынесен в отдельный модуль) ═══
     const blocksWidget = new SegmentBlocksWidget({
@@ -933,6 +937,7 @@
       gridSelector: '#saved-blocks-grid',
       kinds: ['segment_analysis', 'segment_comparison'],
       chapterFilter: urlChapter,  // если chapter=observation, блоки сохраняются в главу "Наблюдение"
+      periodReportId: urlPeriodReportId,  // изоляция отчёта периода (chapter='period')
       onBlockSaved: (block) => console.log('Block saved:', block),
       onBlockDeleted: (blockId) => console.log('Block deleted:', blockId)
     });

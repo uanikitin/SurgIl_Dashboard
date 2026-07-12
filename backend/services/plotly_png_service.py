@@ -58,6 +58,9 @@ PERIOD_KINDS = [
     # «Оценка эффективности» периода — переиспользуем kind adaptation_effectiveness
     # (те же функции/настройки/стили, что в Адаптации), но chapter='period'.
     "adaptation_effectiveness",
+    # ИРВ реагентов периода — переиспользуем kind reagent_irv_summary (те же
+    # Plotly-графики: круговая вбросов + Score по времени), но chapter='period'.
+    "reagent_irv_summary",
     "segment_analysis",
     "segment_comparison",
     "sensor_customer_comparison",

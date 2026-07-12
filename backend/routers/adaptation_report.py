@@ -297,6 +297,8 @@ def get_stage_data(
                 "name": well.name,
                 "horizon": str(row[1]) if row and row[1] else None,
                 "choke_mm": float(row[0]) if row and row[0] else None,
+                "lat": float(well.lat) if well.lat else None,
+                "lon": float(well.lon) if well.lon else None,
             }
 
     if data.get("ok"):
@@ -1415,8 +1417,33 @@ def _finalize_pdf_response(
     }
 
     now_kungrad = _dt.utcnow() + KUNGRAD_OFFSET
+
+    # ── Титул главы «Периоды»: УТВЕРЖДАЮ + печать/подпись + заголовок «ОПТИМИЗАЦИЯ» ──
+    # Только для превью главы period (only_chapter='period'); адаптацию/полный отчёт не трогаем.
+    from backend.settings import settings as _settings
+    is_period_report = (only_chapter == "period")
+    cover = None
+    if is_period_report:
+        _img = Path(__file__).resolve().parent.parent / "static" / "img"
+        _p0 = periods_list[0] if periods_list else {}
+        _field = _settings.REPORT_FIELD_NAME
+        _pend = _p0.get("period_end") or ""
+        cover = {
+            "field": _tex_escape(_field),
+            "field_upper": _tex_escape(_field.upper()),
+            "signatory_name": _tex_escape(_settings.REPORT_SIGNATORY_NAME),
+            "signatory_title": _tex_escape(_settings.REPORT_SIGNATORY_TITLE),
+            "period_start": _p0.get("period_start") or "",
+            "period_end": _pend,
+            "year": _pend[-4:] if len(_pend) >= 4 else now_kungrad.strftime("%Y"),
+            "seal_path": str(_img / "unitool_seal.png"),
+            "sign_path": str(_img / "verba_signature.png"),
+        }
+
     context = {
         "doc_number": f"PREVIEW-{well_id}",
+        "is_period_report": is_period_report,
+        "cover": cover,
         "generated_at": now_kungrad.strftime("%d.%m.%Y %H:%M"),
         "well": well_ctx,
         "work_start_date": None,

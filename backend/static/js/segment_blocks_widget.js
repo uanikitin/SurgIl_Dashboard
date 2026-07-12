@@ -49,6 +49,8 @@ class SegmentBlocksWidget {
     this.panelSelector = config.panelSelector || '#saved-blocks-panel';
     this.gridSelector = config.gridSelector || '#saved-blocks-grid';
     this.chapterFilter = config.chapterFilter || null;
+    // Привязка блока к отчёту периода (иначе prIsCurrentReportBlock отфильтрует).
+    this.periodReportId = config.periodReportId || null;
     this.kinds = config.kinds || ['segment_analysis', 'segment_comparison'];
     this.onBlockSaved = config.onBlockSaved || (() => {});
     this.onBlockDeleted = config.onBlockDeleted || (() => {});
@@ -94,6 +96,9 @@ class SegmentBlocksWidget {
 
       if (this.chapterFilter) {
         body.params.chapter = this.chapterFilter;
+      }
+      if (this.periodReportId) {
+        body.params.period_report_id = this.periodReportId;
       }
 
       const resp = await fetch(this.apiBase, {
@@ -153,6 +158,9 @@ class SegmentBlocksWidget {
 
       if (this.chapterFilter) {
         body.params.chapter = this.chapterFilter;
+      }
+      if (this.periodReportId) {
+        body.params.period_report_id = this.periodReportId;
       }
 
       const resp = await fetch(this.apiBase, {

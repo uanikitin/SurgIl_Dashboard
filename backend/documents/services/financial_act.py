@@ -397,17 +397,24 @@ def build_financial_act(db: Session, year: int, month: int,
 
     p_start, p_end = _period(year, month)
 
-    # rebuild: удалить ВСЕ прежние акты за этот период (draft/иные) — освобождаем номер,
-    # чтобы вставка не конфликтовала по unique(doc_number). Номер акта (act_no) сохраняем.
+    # rebuild: акт за период уникален по doc_number. Существующий акт ПЕРЕСОБИРАЕМ
+    # НА МЕСТЕ (сохраняем id) — иначе id «плывёт» при каждой пересборке и ломаются
+    # превью/ссылки («Акт не найден») и привязка СФ (parent_id). Номер акта (act_no) сохраняем.
     existing = (db.query(Document)
                 .filter(Document.doc_type_id == dt.id,
                         Document.period_year == year, Document.period_month == month)
                 .all())
     old_act_no = next((e.meta.get("act_no") for e in existing if e.meta and e.meta.get("act_no")), None)
-    if existing:
-        ids = [e.id for e in existing]
-        db.query(DocumentItem).filter(DocumentItem.document_id.in_(ids)).delete(synchronize_session=False)
-        db.query(Document).filter(Document.id.in_(ids)).delete(synchronize_session=False)
+    keep = existing[0] if existing else None
+    extras = existing[1:] if existing else []
+    if extras:
+        # аномалия (>1 акта за период) — лишние удаляем вместе с их дочерними СФ
+        ids = [e.id for e in extras]
+        child_ids = [c[0] for c in db.query(Document.id)
+                     .filter(Document.parent_id.in_(ids)).all()]
+        drop_ids = list(dict.fromkeys(ids + child_ids))
+        db.query(DocumentItem).filter(DocumentItem.document_id.in_(drop_ids)).delete(synchronize_session=False)
+        db.query(Document).filter(Document.id.in_(drop_ids)).delete(synchronize_session=False)
         db.flush()
 
     # сквозной номер акта: при пересборке периода — прежний; иначе следующий глобальный
@@ -430,38 +437,51 @@ def build_financial_act(db: Session, year: int, month: int,
     stop_wells = [w for w in wells if w in excl]
     continue_wells = [w for w in wells if w not in excl]
 
-    doc = Document(
-        doc_type_id=dt.id,
-        doc_number=f"FA-{year}-{month:02d}",  # уникален по периоду; act_no (№) — в meta
-        well_id=None,
-        period_start=p_start, period_end=p_end,
-        period_month=month, period_year=year,
-        status="draft",
-        created_by_name=created_by_name,
-        meta={
-            "act_no": seq,
-            "contract_ref": CONTRACT_REF,
-            "total_amount": str(_money(total)),
-            "total_vat": str(_money(total_vat)),
-            "total_with_vat": str(_money(total_with_vat)),
-            "total_with_vat_words_ru": amount_in_words_ru(total_with_vat),
-            "total_with_vat_words_en": amount_in_words_en(total_with_vat),
-            "total_vat_words_ru": amount_in_words_ru(total_vat),
-            "total_vat_words_en": amount_in_words_en(total_vat),
-            "wells": wells,
-            "continue_wells": continue_wells,
-            "stop_wells": stop_wells,
-            "continue_clause": continue_clause,
-            "stop_clause": stop_clause,
-            "well_catalog": well_catalog,     # для панели «Скважины и этапы»
-            "well_decisions": well_decisions or {},
-            "warnings": warnings,
-            "header_sigs": header_sigs if header_sigs is not None else _DEFAULT_SIGS,
-            "sign_sigs": sign_sigs if sign_sigs is not None else _DEFAULT_SIGS,
-        },
-    )
-    db.add(doc)
-    db.flush()
+    meta_val = {
+        "act_no": seq,
+        "contract_ref": CONTRACT_REF,
+        "total_amount": str(_money(total)),
+        "total_vat": str(_money(total_vat)),
+        "total_with_vat": str(_money(total_with_vat)),
+        "total_with_vat_words_ru": amount_in_words_ru(total_with_vat),
+        "total_with_vat_words_en": amount_in_words_en(total_with_vat),
+        "total_vat_words_ru": amount_in_words_ru(total_vat),
+        "total_vat_words_en": amount_in_words_en(total_vat),
+        "wells": wells,
+        "continue_wells": continue_wells,
+        "stop_wells": stop_wells,
+        "continue_clause": continue_clause,
+        "stop_clause": stop_clause,
+        "well_catalog": well_catalog,     # для панели «Скважины и этапы»
+        "well_decisions": well_decisions or {},
+        "warnings": warnings,
+        "header_sigs": header_sigs if header_sigs is not None else _DEFAULT_SIGS,
+        "sign_sigs": sign_sigs if sign_sigs is not None else _DEFAULT_SIGS,
+    }
+
+    if keep is not None:
+        # пересборка на месте — id сохраняется, СФ остаётся привязанной
+        keep.status = "draft"
+        keep.created_by_name = created_by_name
+        keep.period_start, keep.period_end = p_start, p_end
+        keep.period_month, keep.period_year = month, year
+        keep.meta = meta_val
+        db.query(DocumentItem).filter(DocumentItem.document_id == keep.id).delete(synchronize_session=False)
+        db.flush()
+        doc = keep
+    else:
+        doc = Document(
+            doc_type_id=dt.id,
+            doc_number=f"FA-{year}-{month:02d}",  # уникален по периоду; act_no (№) — в meta
+            well_id=None,
+            period_start=p_start, period_end=p_end,
+            period_month=month, period_year=year,
+            status="draft",
+            created_by_name=created_by_name,
+            meta=meta_val,
+        )
+        db.add(doc)
+        db.flush()
 
     for i, r in enumerate(rows, start=1):
         db.add(DocumentItem(

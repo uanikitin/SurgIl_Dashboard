@@ -90,6 +90,23 @@
     console.log('[ObsSegWidget] init() completed');
   };
 
+  // Сброс результата текущего расчёта (при переключении периода/скважины) —
+  // чтобы значения предыдущего периода не оставались в окне и не были сохранены.
+  ObservationSegmentWidget.prototype.reset = function() {
+    this.lastResult = null;
+    if (this.chartInstance) { this.chartInstance.destroy(); this.chartInstance = null; }
+    const chartEl = document.querySelector(this.selectors.chartContainer);
+    if (chartEl) chartEl.innerHTML = '';
+    const tableEl = document.querySelector(this.selectors.segmentsTable);
+    if (tableEl) tableEl.innerHTML = '';
+    const resultEl = document.querySelector(this.selectors.resultContainer);
+    if (resultEl) resultEl.style.display = 'none';
+    const saveBlockEl = document.querySelector(this.selectors.saveBlock);
+    if (saveBlockEl) saveBlockEl.style.display = 'none';
+    const statusEl = document.querySelector(this.selectors.status);
+    if (statusEl) statusEl.textContent = '';
+  };
+
   ObservationSegmentWidget.prototype._bindEvents = function() {
     const self = this;
     const calcBtn = document.querySelector(this.selectors.calcBtn);
@@ -136,7 +153,10 @@
 
     // Формируем URL для страницы полного анализа с указанием главы (observation или adaptation)
     const sensitivity = this.getSensitivity();
-    const url = `/segment-analysis?well_id=${wellId}&date_from=${periodFrom}&date_to=${periodTo}&series=flow_rate&sensitivity=${sensitivity}&chapter=${this.chapter}`;
+    // period_report_id — чтобы блок, сохранённый из полного анализа, был привязан
+    // к текущему отчёту периода (иначе prIsCurrentReportBlock его отфильтрует).
+    const _prid = (typeof this.getPeriodReportId === 'function') ? this.getPeriodReportId() : null;
+    const url = `/segment-analysis?well_id=${wellId}&date_from=${periodFrom}&date_to=${periodTo}&series=flow_rate&sensitivity=${sensitivity}&chapter=${this.chapter}${_prid ? '&period_report_id=' + _prid : ''}`;
 
     // Открываем в новом окне
     const popup = window.open(url, '_blank', 'width=1400,height=900,scrollbars=yes,resizable=yes');
@@ -499,10 +519,20 @@
         }
       }
 
-      // Количество дней
-      const days = seg.days !== undefined ? seg.days :
-                   (seg.n_points !== undefined ? seg.n_points :
-                   (seg.end_idx !== undefined && seg.start_idx !== undefined ? seg.end_idx - seg.start_idx + 1 : '—'));
+      // Количество КАЛЕНДАРНЫХ дней (из дат), а не число точек — WYSIWYG с
+      // сохранённым снапшотом (_buildSnapshot) и PDF.
+      const _cdParse = (s) => {
+        if (!s) return null;
+        let m = String(s).match(/(\d{4})-(\d{2})-(\d{2})/);
+        if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+        m = String(s).match(/(\d{2})\.(\d{2})\.(\d{4})/);
+        if (m) return new Date(+m[3], +m[2] - 1, +m[1]);
+        return null;
+      };
+      const _d1 = _cdParse(startDate || seg.start), _d2 = _cdParse(endDate || seg.end);
+      const days = (_d1 && _d2) ? Math.max(1, Math.round((_d2 - _d1) / 86400000) + 1)
+                 : (seg.n_points !== undefined ? seg.n_points
+                 : (seg.end_idx !== undefined && seg.start_idx !== undefined ? seg.end_idx - seg.start_idx + 1 : '—'));
 
       // Среднее значение Q — API возвращает mean_q, иногда mean
       const meanVal = seg.mean_q !== undefined ? seg.mean_q :
@@ -682,6 +712,35 @@
       return m ? `${m[3]}.${m[2]}.${m[1]}` : String(iso);
     };
 
+    // ─── Fallback давлений из chart_data (та же логика, что в _renderSegmentsTable) ───
+    // В снапшот P/ΔP должны попасть ИЗ ГРАФИКА, если segment-demo их не вернул — иначе
+    // сохранённый блок уходит в PDF/HTML с пустыми P (превью показывало, снапшот — нет).
+    const _cd = data.chart_data || {};
+    const _sec = _cd.secondary || {};
+    const _pTubeArr = _cd.p_wellhead || (_sec.p_tube_mean && _sec.p_tube_mean.values) || [];
+    const _pLineArr = _cd.p_flowline || (_sec.p_line_mean && _sec.p_line_mean.values) || [];
+    const _dpArr    = _cd.dp || (_sec.dp_mean && _sec.dp_mean.values) || [];
+    const _meanInRange = (arr, start, end) => {
+      if (!arr || !arr.length) return null;
+      const slice = arr.slice(start, end).filter(v => v != null && isFinite(v));
+      if (!slice.length) return null;
+      return slice.reduce((a, b) => a + b, 0) / slice.length;
+    };
+    // Календарные дни сегмента из start/end (не число точек end_idx-start_idx).
+    const _calDays = (a, b) => {
+      const parse = (s) => {
+        if (!s) return null;
+        let m = String(s).match(/(\d{4})-(\d{2})-(\d{2})/);
+        if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+        m = String(s).match(/(\d{2})\.(\d{2})\.(\d{4})/);
+        if (m) return new Date(+m[3], +m[2] - 1, +m[1]);
+        return null;
+      };
+      const d1 = parse(a), d2 = parse(b);
+      if (!d1 || !d2) return null;
+      return Math.max(1, Math.round((d2 - d1) / 86400000) + 1);
+    };
+
     // Маппинг полей API → оба рендерера
     // Поддерживаем ОБА формата API:
     //   segment-demo: {mean_value, segment_type, slope, start_idx, end_idx}
@@ -711,11 +770,16 @@
       // Тип: segment-demo = segment_type, customer-daily = type
       const typeVal = seg.segment_type || seg.type || 'unknown';
 
-      // Давления из secondary_means (API segment-demo возвращает там)
+      // Давления: seg → secondary_means → chart_data (тот же приоритет, что в превью).
       const sm = seg.secondary_means || {};
-      const pFlowline = seg.mean_p_flowline !== undefined ? seg.mean_p_flowline : sm.p_line_mean;
-      const pWellhead = seg.mean_p_wellhead !== undefined ? seg.mean_p_wellhead : sm.p_tube_mean;
-      const dpMean = seg.mean_dp !== undefined ? seg.mean_dp : sm.dp_mean;
+      const _pick = (direct, smVal, arr) => {
+        if (direct !== undefined && direct !== null) return direct;
+        if (smVal !== undefined && smVal !== null) return smVal;
+        return _meanInRange(arr, seg.start_idx, seg.end_idx);
+      };
+      const pFlowline = _pick(seg.mean_p_flowline, sm.p_line_mean, _pLineArr);
+      const pWellhead = _pick(seg.mean_p_wellhead, sm.p_tube_mean, _pTubeArr);
+      const dpMean = _pick(seg.mean_dp, sm.dp_mean, _dpArr);
       // working_pct из downtime_min
       let workingPct = seg.working_pct;
       if (workingPct === undefined && sm.downtime_min !== undefined) {
@@ -732,7 +796,9 @@
         // DD.MM.YYYY формат (chapter_render.js)
         start: seg.start || isoToDMY(startDateIso),
         end: seg.end || isoToDMY(endDateIso),
-        days: seg.days || (seg.end_idx && seg.start_idx ? seg.end_idx - seg.start_idx : null),
+        // Календарные дни (из дат), а не число точек end_idx-start_idx.
+        days: _calDays(startDateIso || seg.start, endDateIso || seg.end)
+              || (seg.end_idx && seg.start_idx ? seg.end_idx - seg.start_idx : null),
         // Тип режима — оба формата
         type: typeVal,
         segment_type: typeVal,

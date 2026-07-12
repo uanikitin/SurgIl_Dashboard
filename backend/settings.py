@@ -16,6 +16,11 @@ class Settings(BaseSettings):
     DATABASE_URL: str
     APP_TITLE: str = "СУРГИЛ · Оптимизация работы газовых скважин"
 
+    # 📄 Титул отчёта «Периоды» (месторождение + подписант «УТВЕРЖДАЮ»)
+    REPORT_FIELD_NAME: str = "Сургил"
+    REPORT_SIGNATORY_NAME: str = "Верба А.Ю."
+    REPORT_SIGNATORY_TITLE: str = "Главный инженер"
+
 # 🔐 Секретный ключ для сессий
     SECRET_KEY: str = "change_me_in_env"
 

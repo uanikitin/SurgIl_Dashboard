@@ -424,43 +424,8 @@
       return;
     }
 
-    // ─── Fallback: вычисляем давления из chart_data если не заданы в сегментах ───
-    // Snapshot (после _normalizeChartData) хранит плоские массивы: p_wellhead, p_flowline, dp
-    // API segment-demo возвращает: secondary.p_tube_mean.values, secondary.p_line_mean.values
-    const chartData = data.chart_data || {};
-    const secondary = chartData.secondary || {};
-    // Приоритет: плоские массивы из snapshot > вложенные объекты из API
-    const pTubeArr = chartData.p_wellhead ||
-                     (secondary.p_tube_mean && secondary.p_tube_mean.values) || [];
-    const pLineArr = chartData.p_flowline ||
-                     (secondary.p_line_mean && secondary.p_line_mean.values) || [];
-    const dpArr = chartData.dp ||
-                  (secondary.dp_mean && secondary.dp_mean.values) || [];
-
-    // Вспомогательная функция для среднего по диапазону
-    const meanInRange = (arr, start, end) => {
-      if (!arr || arr.length === 0) return null;
-      const slice = arr.slice(start, end).filter(v => v != null && isFinite(v));
-      if (slice.length === 0) return null;
-      return slice.reduce((a, b) => a + b, 0) / slice.length;
-    };
-
-    // Обогащаем сегменты данными давления из chart_data
-    segments.forEach(seg => {
-      if ((seg.mean_p_flowline === undefined || seg.mean_p_flowline === null) && pLineArr.length > 0) {
-        const val = meanInRange(pLineArr, seg.start_idx, seg.end_idx);
-        if (val !== null) seg.mean_p_flowline = val;
-      }
-      if ((seg.mean_p_wellhead === undefined || seg.mean_p_wellhead === null) && pTubeArr.length > 0) {
-        const val = meanInRange(pTubeArr, seg.start_idx, seg.end_idx);
-        if (val !== null) seg.mean_p_wellhead = val;
-      }
-      if ((seg.mean_dp === undefined || seg.mean_dp === null) && dpArr.length > 0) {
-        const val = meanInRange(dpArr, seg.start_idx, seg.end_idx);
-        if (val !== null) seg.mean_dp = val;
-      }
-    });
-    // ───────────────────────────────────────────────────────────────────────────────
+    // Давления/Раб% сегмента приходят из источника (/api/segment-demo/*) в top-level —
+    // никаких досчётов из chart_data: таблица читает seg.mean_p_* как есть.
 
     // Формат из /api/segment-demo/analyze:
     // {num, start_idx, end_idx, start_date, end_date, segment_type, mean, std, slope, intercept, r_squared, drift_pct, ...}
@@ -485,21 +450,6 @@
     `;
 
     segments.forEach((seg, idx) => {
-      // Fallback: извлекаем давления из secondary_means если нет на верхнем уровне
-      const sm = seg.secondary_means || {};
-      if (seg.mean_p_flowline === undefined && sm.p_line_mean !== undefined) {
-        seg.mean_p_flowline = sm.p_line_mean;
-      }
-      if (seg.mean_p_wellhead === undefined && sm.p_tube_mean !== undefined) {
-        seg.mean_p_wellhead = sm.p_tube_mean;
-      }
-      if (seg.mean_dp === undefined && sm.dp_mean !== undefined) {
-        seg.mean_dp = sm.dp_mean;
-      }
-      if (seg.working_pct === undefined && sm.downtime_min !== undefined) {
-        seg.working_pct = Math.max(0, (1440 - sm.downtime_min) / 1440 * 100);
-      }
-
       const segType = seg.segment_type || seg.type || 'unknown';
       const color = typeColors[segType] || '#9ca3af';
       const label = typeLabels[segType] || segType;
@@ -712,20 +662,6 @@
       return m ? `${m[3]}.${m[2]}.${m[1]}` : String(iso);
     };
 
-    // ─── Fallback давлений из chart_data (та же логика, что в _renderSegmentsTable) ───
-    // В снапшот P/ΔP должны попасть ИЗ ГРАФИКА, если segment-demo их не вернул — иначе
-    // сохранённый блок уходит в PDF/HTML с пустыми P (превью показывало, снапшот — нет).
-    const _cd = data.chart_data || {};
-    const _sec = _cd.secondary || {};
-    const _pTubeArr = _cd.p_wellhead || (_sec.p_tube_mean && _sec.p_tube_mean.values) || [];
-    const _pLineArr = _cd.p_flowline || (_sec.p_line_mean && _sec.p_line_mean.values) || [];
-    const _dpArr    = _cd.dp || (_sec.dp_mean && _sec.dp_mean.values) || [];
-    const _meanInRange = (arr, start, end) => {
-      if (!arr || !arr.length) return null;
-      const slice = arr.slice(start, end).filter(v => v != null && isFinite(v));
-      if (!slice.length) return null;
-      return slice.reduce((a, b) => a + b, 0) / slice.length;
-    };
     // Календарные дни сегмента из start/end (не число точек end_idx-start_idx).
     const _calDays = (a, b) => {
       const parse = (s) => {
@@ -770,21 +706,13 @@
       // Тип: segment-demo = segment_type, customer-daily = type
       const typeVal = seg.segment_type || seg.type || 'unknown';
 
-      // Давления: seg → secondary_means → chart_data (тот же приоритет, что в превью).
-      const sm = seg.secondary_means || {};
-      const _pick = (direct, smVal, arr) => {
-        if (direct !== undefined && direct !== null) return direct;
-        if (smVal !== undefined && smVal !== null) return smVal;
-        return _meanInRange(arr, seg.start_idx, seg.end_idx);
-      };
-      const pFlowline = _pick(seg.mean_p_flowline, sm.p_line_mean, _pLineArr);
-      const pWellhead = _pick(seg.mean_p_wellhead, sm.p_tube_mean, _pTubeArr);
-      const dpMean = _pick(seg.mean_dp, sm.dp_mean, _dpArr);
-      // working_pct из downtime_min
-      let workingPct = seg.working_pct;
-      if (workingPct === undefined && sm.downtime_min !== undefined) {
-        workingPct = Math.max(0, (1440 - sm.downtime_min) / 1440 * 100);
-      }
+      // Давления/Раб% — из сегмента как есть. Источник (/api/segment-demo/analyze и
+      // операции правки) уже посчитал их и положил в top-level (_enrich_segment_dict).
+      // Никаких досчётов: снапшот = данные анализа, дальше только подстановка.
+      const pFlowline = seg.mean_p_flowline;
+      const pWellhead = seg.mean_p_wellhead;
+      const dpMean = seg.mean_dp;
+      const workingPct = seg.working_pct;
 
       return {
         num: seg.num || (idx + 1),
@@ -875,6 +803,8 @@
       anomaly_clusters: data.anomaly_clusters || data.shutdown_clusters || [],
       // Dual summary для отладки
       dual_summary: data.dual_summary || null,
+      // Extended metrics (segment_v2) — Stability Score, Recovery Index, transition matrix и др.
+      extended_metrics: data.extended_metrics || null,
       // Цвета и лейблы
       type_colors: data.type_colors,
       type_labels: data.type_labels,
@@ -1063,63 +993,11 @@
       };
     }
 
-    // Преобразуем snapshot в формат, совместимый с API-ответом
-    let segments = snapshot.segments_extended || snapshot.segments || [];
-
-    // ─── Fallback: вычисляем давления из chart_data ───
-    // Snapshot (после _normalizeChartData) хранит плоские массивы: p_wellhead, p_flowline, dp
-    // API segment-demo возвращает: secondary.p_tube_mean.values, secondary.p_line_mean.values
-    const secondary = (chartData && chartData.secondary) || {};
-    // Приоритет: плоские массивы из snapshot > вложенные объекты из API
-    const pTubeArr = (chartData && chartData.p_wellhead) ||
-                     (secondary.p_tube_mean && secondary.p_tube_mean.values) || [];
-    const pLineArr = (chartData && chartData.p_flowline) ||
-                     (secondary.p_line_mean && secondary.p_line_mean.values) || [];
-    const dpArr = (chartData && chartData.dp) ||
-                  (secondary.dp_mean && secondary.dp_mean.values) || [];
-    const downtimeArr = (chartData && chartData.shutdown_min) ||
-                        (secondary.downtime_min && secondary.downtime_min.values) || [];
-
-    // Функция для вычисления среднего по диапазону индексов
-    const calcMean = (arr, start, end) => {
-      if (!arr || arr.length === 0) return undefined;
-      const slice = arr.slice(start, end + 1).filter(v => v !== null && !isNaN(v));
-      if (slice.length === 0) return undefined;
-      return slice.reduce((a, b) => a + b, 0) / slice.length;
-    };
-
-    // Миграция: обогащаем сегменты полями давления из secondary_means или chart_data.secondary
-    let needsResave = false;
-    segments = segments.map((seg, idx) => {
-      // Если поля давления отсутствуют, пробуем несколько источников
-      if (seg.mean_p_flowline === undefined) {
-        // Источник 1: secondary_means в самом сегменте
-        if (seg.secondary_means) {
-          const sm = seg.secondary_means;
-          seg.mean_p_flowline = sm.p_line_mean;
-          seg.mean_p_wellhead = sm.p_tube_mean;
-          seg.mean_dp = sm.dp_mean;
-          if (sm.downtime_min !== undefined && seg.working_pct === undefined) {
-            seg.working_pct = Math.max(0, (1440 - sm.downtime_min) / 1440 * 100);
-          }
-          needsResave = true;
-        }
-        // Источник 2: вычисляем из chart_data.secondary по индексам сегмента
-        else if (pLineArr.length > 0 || pTubeArr.length > 0) {
-          const start = seg.start_idx !== undefined ? seg.start_idx : 0;
-          const end = seg.end_idx !== undefined ? seg.end_idx : (pLineArr.length - 1);
-          seg.mean_p_flowline = calcMean(pLineArr, start, end);
-          seg.mean_p_wellhead = calcMean(pTubeArr, start, end);
-          seg.mean_dp = calcMean(dpArr, start, end);
-          if (downtimeArr.length > 0 && seg.working_pct === undefined) {
-            const avgDowntime = calcMean(downtimeArr, start, end) || 0;
-            seg.working_pct = Math.max(0, (1440 - avgDowntime) / 1440 * 100);
-          }
-          needsResave = true;
-        }
-      }
-      return seg;
-    });
+    // Преобразуем snapshot в формат, совместимый с API-ответом. Сегменты читаем
+    // как есть: источник (/api/segment-demo/*) уже положил давления/Раб% в top-level.
+    // Никаких миграционных досчётов — старый неполный блок честно покажет «—»
+    // (его нужно пересчитать/пересоздать), а не подставлять вычисленное на лету.
+    const segments = snapshot.segments_extended || snapshot.segments || [];
 
     const data = {
       ok: true,
@@ -1136,10 +1014,8 @@
     this._renderResult(data);
 
     // Показываем индикатор, что это сохранённый блок
-    if (needsResave) {
-      this._setStatus(`📦 Загружен блок: ${block.title} ⚠️ Пересохраните для обновления данных давления`, false);
-    } else if (segments.length > 0 && segments[0].mean_p_flowline === undefined) {
-      // Старый блок без данных давления — рекомендуем пересчитать
+    if (segments.length > 0 && segments[0].mean_p_flowline == null) {
+      // Старый неполный блок (без давлений) — пересчитать/пересоздать.
       this._setStatus(`📦 Загружен блок: ${block.title} ⚠️ Нажмите "Рассчитать" для получения данных давления`, false);
     } else {
       this._setStatus(`📦 Загружен блок: ${block.title}`, false);

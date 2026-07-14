@@ -1041,12 +1041,27 @@ def compute_segment_block(
                 }
         # else: ПАВ НЕ вычисляется (требование PLAN A)
 
+        # ── Extended Metrics (NEW) ────────────────────────────────
+        extended_metrics: dict | None = None
+        try:
+            extended_metrics = sam.compute_extended_metrics(
+                segments=segments_extended,
+                df=df,
+                events=None,  # TODO: загрузить из БД если нужны natural_segments
+                well=str(well),
+                d_from=d_from,
+                d_to=d_to,
+            )
+        except Exception:
+            log.exception("compute_extended_metrics failed for well=%s", well)
+            extended_metrics = None
+
     meta = settings.get_metadata()
     days_count = int((d_to - d_from).days) + 1 if (d_from and d_to) else n_points
 
     return {
         "ok": True,
-        "_v": "segment_v1",
+        "_v": "segment_v2",  # версия увеличена
         "kind_context": "customer_data",
         "well_number": str(well),
         "date_from": d_from.isoformat(),
@@ -1069,6 +1084,9 @@ def compute_segment_block(
         # ── Optional PAV layer ───────────────────────────────────
         "include_pav_recommendation": bool(include_pav),
         "pav": pav,
+
+        # ── Extended Metrics (NEW) ───────────────────────────────
+        "extended_metrics": extended_metrics,
 
         # ── Сервисное ────────────────────────────────────────────
         "thresholds_used": {

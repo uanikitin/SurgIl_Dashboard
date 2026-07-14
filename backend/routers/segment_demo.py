@@ -43,6 +43,29 @@ router = APIRouter(prefix="/api/segment-demo", tags=["segment-demo"])
 pages_router = APIRouter(tags=["segment-demo-pages"])
 
 templates = Jinja2Templates(directory="backend/templates")
+
+# Вторичные ряды сегмента (давления/простой) — для расчёта secondary_means.
+_SECONDARY_COLS = ["p_tube_mean", "p_line_mean", "dp_mean", "downtime_min"]
+
+
+def _enrich_segment_dict(d: dict, primary_series: str = "flow_rate") -> dict:
+    """ЕДИНАЯ точка обогащения сегмента: маппит secondary_means → top-level поля
+    (mean_p_wellhead/mean_p_flowline/mean_dp/working_pct/mean_shutdown).
+
+    Каждый эндпоинт, порождающий сегменты (/analyze, page-render, manual-cp,
+    recalc-segment), обязан прогонять сегмент через этот хелпер — чтобы сегмент
+    ВСЕГДА был полным в источнике, а снапшот/рендер только подставляли (без досчётов).
+    """
+    sm = d.get("secondary_means") or {}
+    d["mean_p_flowline"] = sm.get("p_line_mean")
+    d["mean_p_wellhead"] = sm.get("p_tube_mean")
+    # Если primary=dp — mean_dp = основное значение сегмента; иначе из secondary.
+    d["mean_dp"] = d.get("mean_value") if primary_series == "dp" else sm.get("dp_mean")
+    downtime = sm.get("downtime_min")
+    if downtime is not None:
+        d["mean_shutdown"] = downtime
+        d["working_pct"] = max(0, (1440 - downtime) / 1440 * 100)
+    return d
 templates.env.globals["time"] = lambda: int(time_module.time())
 
 
@@ -97,6 +120,9 @@ class AnalyzeResponse(BaseModel):
 
     # Использованная конфигурация
     config_used: dict
+
+    # Extended metrics (segment_v2)
+    extended_metrics: Optional[dict] = None
 
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -213,26 +239,8 @@ def segment_analysis_page(
         if not result.ok:
             return HTMLResponse("<h1>Ошибка анализа</h1>", status_code=500)
 
-        # Обогащаем сегменты полями давления и working_pct из secondary_means
-        def enrich_segment_page(s):
-            d = s.to_dict()
-            sm = d.get("secondary_means") or {}
-            # Маппинг: p_line_mean → mean_p_flowline, p_tube_mean → mean_p_wellhead
-            d["mean_p_flowline"] = sm.get("p_line_mean")
-            d["mean_p_wellhead"] = sm.get("p_tube_mean")
-            # Если primary_series=dp, mean_dp берём из mean_value (primary column)
-            if series == "dp":
-                d["mean_dp"] = d.get("mean_value")
-            else:
-                d["mean_dp"] = sm.get("dp_mean")
-            # working_pct = (1440 - downtime_min) / 1440 * 100
-            downtime = sm.get("downtime_min")
-            if downtime is not None:
-                d["mean_shutdown"] = downtime
-                d["working_pct"] = max(0, (1440 - downtime) / 1440 * 100)
-            return d
-
-        segments_enriched = [enrich_segment_page(s) for s in result.segments]
+        # Обогащаем сегменты (secondary_means → top-level) единым хелпером.
+        segments_enriched = [_enrich_segment_dict(s.to_dict(), series) for s in result.segments]
 
         # Описания
         unit_map = {"flow_rate": "тыс.м³/сут", "p_tube": "кгс/см²", "p_line": "кгс/см²", "dp": "кгс/см²"}
@@ -497,24 +505,38 @@ def api_analyze(
             for seg in result.segments
         ]
 
-        # Обогащаем сегменты полями давления и working_pct из secondary_means
-        def enrich_segment(s):
-            d = s.to_dict()
-            sm = d.get("secondary_means") or {}
-            # Маппинг: p_line_mean → mean_p_flowline, p_tube_mean → mean_p_wellhead
-            d["mean_p_flowline"] = sm.get("p_line_mean")
-            d["mean_p_wellhead"] = sm.get("p_tube_mean")
-            # Если primary_series=dp, mean_dp берём из mean_value (primary column)
-            if req.primary_series == "dp":
-                d["mean_dp"] = d.get("mean_value")
-            else:
-                d["mean_dp"] = sm.get("dp_mean")
-            # working_pct = (1440 - downtime_min) / 1440 * 100
-            downtime = sm.get("downtime_min")
-            if downtime is not None:
-                d["mean_shutdown"] = downtime
-                d["working_pct"] = max(0, (1440 - downtime) / 1440 * 100)
-            return d
+        # Обогащаем сегменты (secondary_means → top-level) единым хелпером.
+        segments_enriched = [_enrich_segment_dict(s.to_dict(), req.primary_series) for s in result.segments]
+
+        # Extended metrics (segment_v2) — маппинг полей segment_demo → segment_analysis
+        extended_metrics = None
+        try:
+            from backend.services.segment_analysis_module import compute_extended_metrics
+            # Маппинг: segment_demo использует slope/mean_value/segment_type,
+            # segment_analysis ожидает slope_total/mean_q_total/type
+            mapped_segments = []
+            for seg in segments_enriched:
+                mapped_segments.append({
+                    "slope_total": seg.get("slope"),
+                    "mean_q_total": seg.get("mean_value"),
+                    "type": seg.get("segment_type", "unknown"),
+                    "days": seg.get("end_idx", 0) - seg.get("start_idx", 0),
+                    "mean_dp": seg.get("mean_dp"),
+                    "mean_p_wellhead": seg.get("mean_p_wellhead"),
+                    "mean_p_flowline": seg.get("mean_p_flowline"),
+                    "working_pct": seg.get("working_pct"),
+                    "mean_shutdown": seg.get("mean_shutdown"),
+                })
+            extended_metrics = compute_extended_metrics(
+                segments=mapped_segments,
+                df=df_daily,
+                well=well_number,
+                d_from=d_from.date() if hasattr(d_from, 'date') else d_from,
+                d_to=d_to.date() if hasattr(d_to, 'date') else d_to,
+            )
+        except Exception as ext_err:
+            log.warning("compute_extended_metrics failed: %s", ext_err)
+            extended_metrics = None
 
         return AnalyzeResponse(
             ok=True,
@@ -525,13 +547,14 @@ def api_analyze(
             n_points=result.n_points,
             primary_series=req.primary_series,
             changepoints=result.changepoints,
-            segments=[enrich_segment(s) for s in result.segments],
+            segments=segments_enriched,
             anomaly_clusters=[c.to_dict() for c in result.anomaly_clusters],
             chart_data=chart_data,
             type_labels=SEGMENT_TYPE_LABELS,
             type_colors=SEGMENT_TYPE_COLORS,
             descriptions=descriptions,
             config_used=result.config_used,
+            extended_metrics=extended_metrics,
         )
 
     except HTTPException:
@@ -723,13 +746,22 @@ def api_manual_changepoint(req: ManualCPRequest):
 
         from backend.services.timeseries_analyzer import compute_segments, AnalyzerConfig
 
+        # Вторичные ряды (давления/простой) → secondary_means сегмента. Без них
+        # пересобранные сегменты уходили без давлений (баг «таблица пустая после правки»).
+        secondary_series = {
+            col: df_hourly[col].values.astype(float)
+            for col in _SECONDARY_COLS
+            if col in df_hourly.columns and col != primary_col
+        }
+
         config = AnalyzerConfig(sensitivity=req.sensitivity).apply_sensitivity()
-        segments = compute_segments(series, new_cps, config, dates=dates)
+        segments = compute_segments(series, new_cps, config, dates=dates,
+                                    secondary_series=secondary_series)
 
         return {
             "ok": True,
             "changepoints": new_cps,
-            "segments": [s.to_dict() for s in segments],
+            "segments": [_enrich_segment_dict(s.to_dict(), req.series) for s in segments],
             "dates": dates,
             "values": [float(v) if np.isfinite(v) else None for v in series],
         }
@@ -788,9 +820,20 @@ def api_recalc_segment(req: RecalcSegmentRequest):
             exclude_ranges=exclude_tuples if exclude_tuples else None
         )
 
+        # secondary_means (давления/простой) по диапазону сегмента — как compute_segments,
+        # чтобы пересчитанный сегмент был полным (иначе давления терялись после пересчёта).
+        sec_means = {}
+        for col in _SECONDARY_COLS:
+            if col in df_hourly.columns and col != primary_col:
+                arr = df_hourly[col].values.astype(float)[req.start_idx:req.end_idx]
+                valid_sec = arr[np.isfinite(arr)]
+                if len(valid_sec) > 0:
+                    sec_means[col] = float(np.mean(valid_sec))
+        updated.secondary_means = sec_means
+
         return {
             "ok": True,
-            "segment": updated.to_dict(),
+            "segment": _enrich_segment_dict(updated.to_dict(), req.series),
         }
 
     except Exception as e:

@@ -3122,6 +3122,8 @@ def _compute_top_segments(segments: list[dict], top_n: int = 3) -> list[dict]:
             "start": seg.get("start_date") or seg.get("start", ""),
             "end": seg.get("end_date") or seg.get("end", ""),
             "days": days,
+            "type": seg.get("type", "unknown"),
+            "mean_q_total": round(q, 1) if q is not None else None,
         })
 
     # Сортируем по score убывание

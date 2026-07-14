@@ -514,13 +514,18 @@ def api_analyze(
             from backend.services.segment_analysis_module import compute_extended_metrics
             # Маппинг: segment_demo использует slope/mean_value/segment_type,
             # segment_analysis ожидает slope_total/mean_q_total/type
+            dates_list = result.dates or []
             mapped_segments = []
             for seg in segments_enriched:
+                start_idx = seg.get("start_idx", 0)
+                end_idx = seg.get("end_idx", 0)
                 mapped_segments.append({
                     "slope_total": seg.get("slope"),
                     "mean_q_total": seg.get("mean_value"),
                     "type": seg.get("segment_type", "unknown"),
-                    "days": seg.get("end_idx", 0) - seg.get("start_idx", 0),
+                    "days": end_idx - start_idx,
+                    "start_date": dates_list[start_idx] if start_idx < len(dates_list) else None,
+                    "end_date": dates_list[end_idx - 1] if 0 < end_idx <= len(dates_list) else None,
                     "mean_dp": seg.get("mean_dp"),
                     "mean_p_wellhead": seg.get("mean_p_wellhead"),
                     "mean_p_flowline": seg.get("mean_p_flowline"),

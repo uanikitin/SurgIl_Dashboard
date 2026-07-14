@@ -3117,14 +3117,21 @@
     lastState: null,
     fullData: null,
     defaultSource: 'our_pressure',
-    attachedKind: 'period_comparison',  // → глава «Периоды» в PDF
+    attachedKind: 'segment_comparison',  // → глава «Периоды» (shared kind, изоляция через chapter='period')
     stageLabel: 'период',
+    chapter: 'period',  // для изоляции блоков по главе
     tlState:       () => null,  // timeline не используется в Step 8
     getWellId:     () => state.well?.id,
     getWellNumber: () => state.well?.number,
+    getPeriodReportId: () => window._prCurrentReport?.id || null,  // изоляция отчёта (через window для гарантии)
     _stepsHint:    () => state.steps?.[8] || null,
     _metadataHint: () => state.metadata || null,
     _cmpStages:    [],
+    // Callback после сохранения — обновить панель прикреплённых блоков
+    onSaved:       () => {
+      if (window._periodChapterPanel?.refresh) window._periodChapterPanel.refresh();
+      _prLoadAttachedBlocks();
+    },
   };
   // Legacy alias — некоторые места в коде wizard'а используют это имя.
   let wz3cmpSegments = wz3cmpCtx.segments;
@@ -10760,44 +10767,6 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     return many;
   }
 
-  // Генерация сводки сегментного анализа (для §4.9)
-  function _buildSegmentSummary(segData) {
-    const segs = segData.segments_extended || [];
-    const n = segs.length;
-    if (!n) return '';
-
-    // Считаем типы сегментов
-    const typeCounts = {};
-    const typeNames = {
-      initial: 'Начальный', stable: 'Стабильный', rise: 'Рост', decline: 'Снижение',
-      sharp_rise: 'Резкий рост', sharp_decline: 'Резкое снижение',
-      volatile: 'Волатильный', unknown: 'Неопределён',
-    };
-    segs.forEach(s => {
-      const t = s.type || 'unknown';
-      typeCounts[t] = (typeCounts[t] || 0) + 1;
-    });
-    const typeStr = Object.entries(typeCounts)
-      .map(([k, v]) => `${typeNames[k] || k} — ${v}`)
-      .join(', ');
-
-    // Расчёт общей динамики
-    let dynamicsStr = '';
-    if (segs.length >= 2) {
-      const first = segs[0];
-      const last = segs[segs.length - 1];
-      const firstQ = first.mean_q_total || first.mean_q_working;
-      const lastQ = last.mean_q_total || last.mean_q_working;
-      if (firstQ && lastQ && firstQ > 0) {
-        const changePct = ((lastQ - firstQ) / firstQ * 100).toFixed(1);
-        const dir = lastQ > firstQ ? 'выросло' : 'снизилось';
-        dynamicsStr = `Общая динамика за период: среднее значение ${dir} на ${Math.abs(changePct)}% (с ${firstQ.toFixed(2)} до ${lastQ.toFixed(2)}).`;
-      }
-    }
-
-    return `За анализируемый период выделено ${n} ${_w5Plural(n, 'сегмент', 'сегмента', 'сегментов')}: ${typeStr}. ${dynamicsStr}`.trim();
-  }
-
   // ─── R★ кандидаты (top-3 кликабельные карточки) ───
   function wz5RenderRStar(r) {
     const box = $('wz5-rstar-block');
@@ -11031,41 +11000,21 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       };
 
       // ═══ Сегментный анализ (§4.9 по спецификации) ═══
-      // Вычисляем отдельно через /api/customer-daily/segment-analysis/preview
+      // Берём данные из виджета — он уже содержит обогащённые сегменты с давлениями.
+      // Виджет использует /api/segment-demo/analyze → _buildSnapshot() обогащает данные.
+      // НЕ вызываем /api/customer-daily/segment-analysis/preview — он возвращает неполные данные.
       const statusSeg = $('wz5-attach-status');
       if (statusSeg) statusSeg.textContent = '⏳ Сегментный анализ...';
       try {
-        const segResp = await fetch('/api/customer-daily/segment-analysis/preview', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({
-            well: state.well.number,
-            period_from: (d.from || '').slice(0, 10),
-            period_to: (d.to || '').slice(0, 10),
-            include_pav: false,
-          }),
-        });
-        const segData = await segResp.json();
-        if (segData.ok !== false && (segData.cp_marks || segData.segments_extended)) {
-          // Формируем данные в формате spec §4.9
-          // API возвращает cp_marks [{idx, date, tag, source}]
-          // changepoints — массив индексов точек перелома
-          const cpMarks = segData.cp_marks || [];
-          snapshot.segment_analysis = {
-            period: { from: segData.date_from, to: segData.date_to },
-            date_from: segData.date_from,
-            date_to: segData.date_to,
-            days_count: segData.days_count || segData.n_points,
-            n_points: segData.n_points,
-            changepoints: cpMarks.map(cp => cp.idx).filter(x => x != null),
-            cp_marks: cpMarks,
-            chart_data: segData.chart_data || {},
-            segments_extended: segData.segments_extended || [],
-            interpretation: {
-              summary: _buildSegmentSummary(segData),
-              descriptions: segData.descriptions || [],
-            },
-          };
+        const segWidget = window._adaptSegmentWidget;
+        if (segWidget && segWidget.lastResult) {
+          // _buildSnapshot() обогащает сегменты давлениями из chart_data/secondary_means
+          const segData = segWidget._buildSnapshot();
+          if (segData && segData.ok !== false && (segData.cp_marks || segData.segments_extended)) {
+            snapshot.segment_analysis = segData;
+          }
+        } else {
+          console.warn('segment_analysis: widget not ready or no lastResult');
         }
       } catch (segErr) {
         console.warn('segment_analysis fetch failed:', segErr);
@@ -12666,6 +12615,8 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
             </select>
           </div>
 
+          <div id="pr-stage-hint" style="display:none; font-size:0.78rem; color:#9a3412; background:#fff7ed; border:1px solid #fed7aa; border-radius:6px; padding:6px 8px; margin-bottom:0.6rem;"></div>
+
           <div style="text-align:center; color:#94a3b8; font-size:0.75rem; margin-bottom:0.5rem;">— или укажите даты вручную —</div>
 
           <div class="wz-row" style="margin-bottom:0.8rem;">
@@ -12957,16 +12908,25 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
 
     // Загрузить список отчётов
     _prLoadReports(wellId);
+    // Загрузить этапы (для обрезки начала месяца этапом Наблюдение/Адаптация)
+    _prLoadStages(wellId);
 
     // Инициализировать dropdown месяцев
     const monthSelect = $('pr-month-select');
     if (monthSelect) {
       monthSelect.innerHTML = '<option value="">— выберите месяц —</option>' + _prGetMonthOptions();
       monthSelect.addEventListener('change', () => {
-        if (!monthSelect.value) return;
+        const hint = $('pr-stage-hint');
+        if (!monthSelect.value) { if (hint) hint.style.display = 'none'; return; }
         const range = _prMonthToDateRange(monthSelect.value);
-        $('pr-date-from').value = range.from;
+        // Обрезка начала месяца этапом Наблюдение/Адаптация (даты остаются редактируемыми).
+        const trimmed = _prTrimMonthByStages(monthSelect.value, range);
+        $('pr-date-from').value = trimmed.from;
         $('pr-date-to').value = range.to;
+        if (hint) {
+          if (trimmed.note) { hint.textContent = 'ⓘ ' + trimmed.note; hint.style.display = ''; }
+          else hint.style.display = 'none';
+        }
         // Автозаполнить название
         const months = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
         const [y, m] = monthSelect.value.split('-').map(Number);
@@ -13036,7 +12996,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
         chapter: 'period',  // Блоки сохраняются в главу Периоды
         getWellId: () => state.well?.id || null,
         getWellNumber: () => state.well?.number || state.well?.well_number || null,
-        getPeriodReportId: () => _prCurrentReport?.id || null,  // изоляция отчёта
+        getPeriodReportId: () => window._prCurrentReport?.id || null,  // изоляция отчёта (через window для гарантии)
         getPeriodFrom: () => document.getElementById('pr-seg-from')?.value || null,
         getPeriodTo: () => document.getElementById('pr-seg-to')?.value || null,
         getSensitivity: () => parseInt(document.getElementById('pr-seg-sensitivity')?.value || '5', 10),
@@ -13411,7 +13371,8 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       const r = await fetch('/api/customer-daily/blocks?well_id=' + wellId + '&kinds=' + kindsParam);
       if (!r.ok) throw new Error('Failed to load blocks');
       const j = await r.json();
-      const blocks = (j.blocks || (Array.isArray(j) ? j : [])).filter(prIsCurrentReportBlock);
+      const allBlocks = j.blocks || (Array.isArray(j) ? j : []);
+      const blocks = allBlocks.filter(prIsCurrentReportBlock);
       if (cnt) cnt.textContent = blocks.length ? `(${blocks.length})` : '';
       if (!blocks.length) {
         list.innerHTML = '<div class="wz-placeholder" style="font-size:0.85rem;">Пока нет блоков</div>';
@@ -13428,6 +13389,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
         param_correlation:          '📉 Зависимость параметров',
       };
       let html = '';
+      const escHtml = (s) => (s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
       for (const b of blocks) {
         const period = (b.params && b.params.date_from)
           ? `${b.params.date_from} → ${b.params.date_to}` : '';
@@ -13435,11 +13397,22 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
           <span class="kind ${b.kind}">${labelByKind[b.kind] || b.kind}</span>
           <div class="meta" data-view-id="${b.id}" style="cursor:pointer;" title="Открыть блок">
             <div class="ttl">${b.title || 'Без названия'}</div>
-            <div class="sub">${period}${b.comment ? ' · ' + b.comment : ''}</div>
+            <div class="sub">${period}${b.comment ? ' · ' + escHtml(b.comment) : ''}</div>
           </div>
           <button class="wz5-tile-view" data-view-id="${b.id}" title="Открыть / просмотреть" style="color:#059669;">👁</button>
+          <button data-edit-comment="${b.id}" title="Редактировать комментарий" style="color:#6366f1;">✏️</button>
           <button data-block-id="${b.id}" title="Удалить">✕</button>
           ${_prRenderPartsToggles(b)}
+          <div class="pr-comment-edit" data-comment-box="${b.id}" style="display:none; grid-column:1/-1; margin-top:6px;">
+            <label style="font-size:0.78rem; color:#6b7280; display:block; margin-bottom:2px;">📝 Комментарий:</label>
+            <textarea data-comment-text="${b.id}" rows="2"
+              placeholder="Добавьте комментарий к блоку..."
+              style="width:100%; box-sizing:border-box; font-size:0.82rem; padding:6px; border:1px solid #d1d5db; border-radius:4px; resize:vertical;">${escHtml(b.comment || '')}</textarea>
+            <div style="margin-top:4px; display:flex; gap:6px;">
+              <button data-save-comment="${b.id}" style="font-size:0.78rem; padding:4px 10px; background:#059669; color:#fff; border:none; border-radius:4px; cursor:pointer;">💾 Сохранить</button>
+              <button data-cancel-comment="${b.id}" style="font-size:0.78rem; padding:4px 10px; background:#e5e7eb; color:#374151; border:none; border-radius:4px; cursor:pointer;">Отмена</button>
+            </div>
+          </div>
         </div>`;
       }
       list.innerHTML = html;
@@ -13449,6 +13422,43 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
           if (!confirm('Удалить блок?')) return;
           await fetch('/api/customer-daily/blocks/' + btn.dataset.blockId, { method: 'DELETE' });
           _prLoadAttachedBlocks();
+        });
+      });
+      // Редактирование комментария — показать/скрыть поле
+      list.querySelectorAll('button[data-edit-comment]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const bid = btn.dataset.editComment;
+          const box = list.querySelector(`[data-comment-box="${bid}"]`);
+          if (box) box.style.display = box.style.display === 'none' ? 'block' : 'none';
+        });
+      });
+      // Сохранить комментарий
+      list.querySelectorAll('button[data-save-comment]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const bid = btn.dataset.saveComment;
+          const textarea = list.querySelector(`textarea[data-comment-text="${bid}"]`);
+          const comment = textarea ? textarea.value.trim() : '';
+          try {
+            const r = await fetch('/api/customer-daily/blocks/' + bid, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ comment }),
+            });
+            if (r.ok) {
+              _prLoadAttachedBlocks();
+              if (window._periodChapterPanel?.refresh) window._periodChapterPanel.refresh();
+            } else {
+              alert('Ошибка сохранения комментария');
+            }
+          } catch (e) { alert('Ошибка: ' + e.message); }
+        });
+      });
+      // Отменить редактирование
+      list.querySelectorAll('button[data-cancel-comment]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const bid = btn.dataset.cancelComment;
+          const box = list.querySelector(`[data-comment-box="${bid}"]`);
+          if (box) box.style.display = 'none';
         });
       });
       // Просмотр блока из снапшота (тот же рендер, что HTML/PDF)
@@ -13529,8 +13539,63 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     document.getElementById(toId).value = range.to;
   }
 
+  // ─── Этапы для обрезки начала месяца ───
+  // Переиспользуем /api/adaptation-report/timeline (массив stages с label/dt_start/dt_end).
+  // Грузим ВСЕ этапы (не только спец-) — «Оптимизация»/штатная работа нужна как граница.
+  let _prStageIntervals = [];  // [{label, from:'YYYY-MM-DD', to:'YYYY-MM-DD'|null}] по возр. начала
+
+  async function _prLoadStages(wellId) {
+    _prStageIntervals = [];
+    if (!wellId) return;
+    try {
+      const r = await fetch('/api/adaptation-report/timeline?well_id=' + wellId);
+      const d = await r.json();
+      _prStageIntervals = (d.stages || [])
+        .filter(s => s.dt_start)
+        .map(s => ({
+          label: s.label || '',
+          from: s.dt_start.slice(0, 10),
+          to: s.dt_end ? s.dt_end.slice(0, 10) : null,
+        }))
+        .sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
+    } catch (e) { /* нет этапов — обрезка не применяется */ }
+  }
+
+  // Обрезка начала месяца: пройти этапы месяца от начала; пока идут ПОДРЯД спец-этапы
+  // (Наблюдение/Адаптация) — сдвигать границу. Начало периода = конец последнего
+  // ведущего спец-этапа + 1 день. Штатная работа (Оптимизация) или разрыв → стоп.
+  function _prTrimMonthByStages(monthVal, range) {
+    const monthStart = range.from, monthEnd = range.to;  // 'YYYY-MM-DD'
+    const isSpecial = (lbl) => /Наблюд|Адаптац/.test(lbl);
+    const inMonth = _prStageIntervals.filter(s =>
+      s.from <= monthEnd && (s.to === null || s.to >= monthStart));
+    let cutoff = null;  // конец ведущего блока спец-этапов
+    for (const s of inMonth) {
+      if (cutoff === null) {
+        // Первый этап месяца обязан быть спец-этапом (иначе месяц начат штатной работой).
+        if (!isSpecial(s.label)) break;
+        if (s.to === null || s.to >= monthEnd) break;  // тянется до конца месяца — не обрезаем
+        cutoff = s.to;
+      } else {
+        if (!isSpecial(s.label)) break;   // штатная работа — стоп
+        if (s.from > cutoff) break;       // разрыв (штатная работа между) — стоп
+        if (s.to === null || s.to >= monthEnd) break;
+        cutoff = s.to;
+      }
+    }
+    if (!cutoff) return { from: range.from, note: null };
+    // Начало = конец блока + 1 день (локальная дата, без toISOString → без TZ-сдвига).
+    const [ey, em, ed] = cutoff.split('-').map(Number);
+    const nd = new Date(ey, em - 1, ed + 1);
+    const from = `${nd.getFullYear()}-${String(nd.getMonth() + 1).padStart(2, '0')}-${String(nd.getDate()).padStart(2, '0')}`;
+    const de = cutoff.split('-').reverse().join('.');  // 'DD.MM.YYYY'
+    return { from, note: `Этапы Наблюдение/Адаптация до ${de} исключены — период начат со следующего дня.` };
+  }
+
   // ─── Period Reports state ───
+  // NOTE: экспорт в window для доступа из замыканий, определённых раньше в коде (pr8cmpCtx)
   let _prCurrentReport = null;
+  window._prCurrentReport = null;  // синхронизируется ниже
   let _prBlocks = [];
   let _prLastResult = null;  // Результат анализа для сохранения
 
@@ -13713,6 +13778,12 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     // Используем ТОТ ЖЕ блок «Оценка эффективности», что в Адаптации (функции,
     // настройки, стили). Старый конструктор источников скрываем.
     ['pr-cmp-sources', 'pr-cmp-build-btn', 'pr-cmp-save-btn'].forEach(id => { const e = $(id); if (e) e.style.display = 'none'; });
+    // Инвалидируем кэш предыдущих периодов при КАЖДОМ открытии плитки: список
+    // сохранённых отчётов мог измениться (создан/сохранён более ранний период)
+    // после первого рендера. `[]` в JS истинно → `if(!el._prevAll)` его не
+    // перезагрузит, и февраль «пропадал». Выбор галочек (_prevSel) сохраняем.
+    const _cp = $('pr-cmp-preview');
+    if (_cp) _cp._prevAll = null;
     _prRenderEffectivenessTile();
   }
 
@@ -13800,6 +13871,9 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     if (el._effStablePct == null) el._effStablePct = 10;
     if (el._effDqGood == null) el._effDqGood = 3;
     if (el._effDqMin == null) el._effDqMin = 1;
+    if (el._effVerdict == null) el._effVerdict = 'auto';   // экспертное заключение: авто|1 из 4
+    if (el._effExtNote == null) el._effExtNote = false;    // комментарий о внешних факторах
+    if (el._effDeclinePct == null) el._effDeclinePct = 20; // спад Q vs Адаптация → «снижена», %
     // Очищаем название периода от слова "Отчёт/Отчет"
     const rawTitle = (_prCurrentReport && _prCurrentReport.title) || 'Текущий период';
     const periodTitle = rawTitle.replace(/^Отч[её]т\s*/i, '').trim() || rawTitle;
@@ -13903,6 +13977,24 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
           <input type="number" id="pr-eff-dq-min" min="0" step="0.5" value="${el._effDqMin}" style="width:4rem;padding:2px 6px;border:1px solid #fde68a;border-radius:5px;">
           <span style="color:#92702a;font-size:0.75rem;">— ниже: «эффект незначительный»; между этим и «значит.» → «нецелесообразно»</span>
         </div>
+        <div style="margin-top:6px;font-size:0.82rem;color:#854d0e;">Порог «снижение vs Адаптация», %:
+          <input type="number" id="pr-eff-decline" min="0" max="100" step="1" value="${el._effDeclinePct}" style="width:4rem;padding:2px 6px;border:1px solid #fde68a;border-radius:5px;">
+          <span style="color:#92702a;font-size:0.75rem;">— если медиана Q периода ниже адаптации на ≥ порога → «эффективность снижена»</span>
+        </div>
+        <div style="margin-top:6px;font-size:0.82rem;color:#854d0e;">Экспертное заключение:
+          <select id="pr-eff-verdict" style="padding:2px 6px;border:1px solid #fde68a;border-radius:5px;">
+            <option value="auto"${el._effVerdict === 'auto' ? ' selected' : ''}>Авто (по порогам)</option>
+            <option value="effective"${el._effVerdict === 'effective' ? ' selected' : ''}>Работы эффективны</option>
+            <option value="reduced"${el._effVerdict === 'reduced' ? ' selected' : ''}>Эффективность снижена</option>
+            <option value="insufficient"${el._effVerdict === 'insufficient' ? ' selected' : ''}>Недостаточная эффективность</option>
+            <option value="nodata"${el._effVerdict === 'nodata' ? ' selected' : ''}>Недостаточно данных</option>
+          </select>
+          <span style="color:#92702a;font-size:0.75rem;">— предварительная рекомендация; можно переопределить вручную</span>
+        </div>
+        <div style="margin-top:6px;font-size:0.82rem;color:#854d0e;">
+          <label style="cursor:pointer;"><input type="checkbox" id="pr-eff-extnote"${el._effExtNote ? ' checked' : ''}> Комментарий о внешних факторах</label>
+          <span style="color:#92702a;font-size:0.75rem;">— добавить оговорку о влиянии внешних производственных факторов (простои ДКС, ремонт, отсутствие реагента и др.)</span>
+        </div>
       </div>
       <div id="pr-eff-preview"></div>
       <div style="margin-top:10px;">
@@ -13912,7 +14004,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     </div>`;
     const renderPrev = () => {
       const blk = { id: 'preff', kind: 'adaptation_effectiveness', in_report: true,
-        title: 'Оценка эффективности', params: { chapter: 'period', stable_pct: el._effStablePct, eff_dq_good: el._effDqGood, eff_dq_min: el._effDqMin, parts: Object.assign({}, parts) },
+        title: 'Оценка эффективности', params: { chapter: 'period', stable_pct: el._effStablePct, eff_dq_good: el._effDqGood, eff_dq_min: el._effDqMin, eff_decline_pct: el._effDeclinePct, eff_verdict: el._effVerdict, eff_external_note: el._effExtNote, parts: Object.assign({}, parts) },
         data_snapshot: snap };
       try { if (window.renderChapter) window.renderChapter([blk], { containerId: 'pr-eff-preview', chapterTitle: 'Превью' }); } catch (e) { /* no-op */ }
     };
@@ -13929,6 +14021,9 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     $('pr-eff-stable')?.addEventListener('change', (e) => { el._effStablePct = parseInt(e.target.value, 10) || 10; renderPrev(); });
     $('pr-eff-dq-good')?.addEventListener('change', (e) => { el._effDqGood = parseFloat(e.target.value); if (isNaN(el._effDqGood)) el._effDqGood = 3; renderPrev(); });
     $('pr-eff-dq-min')?.addEventListener('change', (e) => { el._effDqMin = parseFloat(e.target.value); if (isNaN(el._effDqMin)) el._effDqMin = 1; renderPrev(); });
+    $('pr-eff-decline')?.addEventListener('change', (e) => { el._effDeclinePct = parseFloat(e.target.value); if (isNaN(el._effDeclinePct)) el._effDeclinePct = 20; renderPrev(); });
+    $('pr-eff-verdict')?.addEventListener('change', (e) => { el._effVerdict = e.target.value || 'auto'; renderPrev(); });
+    $('pr-eff-extnote')?.addEventListener('change', (e) => { el._effExtNote = e.target.checked; renderPrev(); });
     el.querySelectorAll('[data-preff-part]').forEach(cb =>
       cb.addEventListener('change', () => { parts[cb.getAttribute('data-preff-part')] = cb.checked; renderPrev(); }));
     el.querySelectorAll('[data-prev-key]').forEach(cb =>
@@ -13945,7 +14040,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
           body: JSON.stringify({
             well_id: state.well.id, kind: 'adaptation_effectiveness',
             title: `Оценка эффективности — ${_prCurrentReport.title || ''}`,
-            params: { chapter: 'period', stable_pct: el._effStablePct, eff_dq_good: el._effDqGood, eff_dq_min: el._effDqMin, period_report_id: _prCurrentReport.id, date_from: _prCurrentReport.period_start, date_to: _prCurrentReport.period_end, parts: Object.assign({}, parts) },
+            params: { chapter: 'period', stable_pct: el._effStablePct, eff_dq_good: el._effDqGood, eff_dq_min: el._effDqMin, eff_decline_pct: el._effDeclinePct, eff_verdict: el._effVerdict, eff_external_note: el._effExtNote, period_report_id: _prCurrentReport.id, date_from: _prCurrentReport.period_start, date_to: _prCurrentReport.period_end, parts: Object.assign({}, parts) },
             data_snapshot: snap, in_report: true,
           }),
         });
@@ -15723,6 +15818,19 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       return;
     }
 
+    // Проверка соответствия дат в данных периоду отчёта
+    const adapt = _prLastResult.adaptation;
+    if (adapt && (
+      adapt.date_from !== _prCurrentReport.period_start ||
+      adapt.date_to !== _prCurrentReport.period_end
+    )) {
+      const proceed = confirm(`⚠️ Данные анализа за период ${adapt.date_from} — ${adapt.date_to},\n` +
+        `а отчёт за период ${_prCurrentReport.period_start} — ${_prCurrentReport.period_end}.\n\n` +
+        `Рекомендуется нажать «Проанализировать» для пересчёта.\n\n` +
+        `Сохранить всё равно?`);
+      if (!proceed) return;
+    }
+
     try {
       // Формируем блок для сохранения
       const block = {
@@ -15818,6 +15926,69 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
               in_report: true,
             }),
           });
+        }
+
+        // ─── Auto-save segment_analysis (если есть расчёт) ───
+        // Данные из виджета _prSegmentWidget.lastResult → _buildSnapshot() → блок.
+        // Без этого HTML показывает lastResult, а PDF читает из БД и видит старые данные.
+        const segWidget = window._prSegmentWidget;
+        if (segWidget && segWidget.lastResult) {
+          try {
+            const segSnap = segWidget._buildSnapshot();
+            if (segSnap) {
+              const segFrom = segWidget.getPeriodFrom() || _prCurrentReport.period_start;
+              const segTo = segWidget.getPeriodTo() || _prCurrentReport.period_end;
+              await fetch('/api/customer-daily/blocks', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  well_id: wellId,
+                  kind: 'segment_analysis',
+                  title: `Сегментный анализ ${segFrom} — ${segTo}`,
+                  params: {
+                    chapter: 'period',
+                    period_report_id: _prCurrentReport.id,
+                    period: { from: segFrom, to: segTo },
+                    source: 'period',
+                  },
+                  data_snapshot: segSnap,
+                  in_report: true,
+                }),
+              });
+              console.log('[Step8] Auto-saved segment_analysis block');
+            }
+          } catch (segErr) {
+            console.warn('[Step8] segment_analysis auto-save failed:', segErr);
+          }
+        }
+
+        // ─── Auto-save period_comparison (если есть построенное сравнение) ───
+        // Без этого пользователь должен вручную сохранять «Сравнение участков».
+        if (_prCmpSnapshot && _prCmpSnapshot.targets && _prCmpSnapshot.targets.length) {
+          try {
+            const labels = (_prCmpSnapshot.targets || []).map(t => t.label).join(', ');
+            await fetch('/api/customer-daily/blocks', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                well_id: wellId,
+                kind: 'period_comparison',
+                title: 'Сравнение метрик: ' + labels.slice(0, 80),
+                params: {
+                  chapter: 'period',
+                  period_report_id: _prCurrentReport.id,
+                  date_from: _prCurrentReport.period_start,
+                  date_to: _prCurrentReport.period_end,
+                  parts: {},
+                },
+                data_snapshot: _prCmpSnapshot,
+                in_report: true,
+              }),
+            });
+            console.log('[Step8] Auto-saved period_comparison block');
+          } catch (cmpErr) {
+            console.warn('[Step8] period_comparison auto-save failed:', cmpErr);
+          }
         }
       }
 
@@ -15917,7 +16088,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
 
       // Обновить список и открыть
       await _prLoadReports(wellId);
-      _prOpenReport(created.id);
+      await _prOpenReport(created.id);
     } catch (e) {
       console.warn('_prCreateReport', e);
       alert('Ошибка создания отчёта: ' + e.message);
@@ -15931,6 +16102,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       const report = await r.json();
 
       _prCurrentReport = report;
+      window._prCurrentReport = report;  // для доступа из pr8cmpCtx
       _prBlocks = report.blocks_snapshot || [];
       _prLastResult = null;
 
@@ -15973,23 +16145,40 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       // Проверяем, есть ли сохранённый анализ
       const savedAnalysis = _prBlocks.find(b => b.kind === 'period_full_analysis');
       if (savedAnalysis?.data_snapshot) {
-        // Восстанавливаем результат из сохранённого блока
-        _prLastResult = {
-          adaptation: savedAnalysis.data_snapshot.adaptation,
-          observation: savedAnalysis.data_snapshot.observation,
-          optimal: savedAnalysis.data_snapshot.optimal,
-          candidates: savedAnalysis.data_snapshot.candidates,
-          comparison: savedAnalysis.data_snapshot.comparison,
-          reagentSummary: savedAnalysis.data_snapshot.reagentSummary,
-          b1: savedAnalysis.data_snapshot.b1,
-          irv: savedAnalysis.data_snapshot.irv,
-          periodTitle: savedAnalysis.data_snapshot.periodTitle || report.title || 'Текущий период',
-          period: { from: report.period_start, to: report.period_end },
-          params: savedAnalysis.params || {},
-        };
-        // Рендерим сохранённый результат
-        _prRenderAnalysisResult(_prLastResult);
-        $('pr-actions').style.display = 'block';
+        // Проверяем соответствие дат в снапшоте периоду отчёта
+        const snapAdapt = savedAnalysis.data_snapshot.adaptation;
+        const mismatch = snapAdapt && (
+          snapAdapt.date_from !== report.period_start ||
+          snapAdapt.date_to !== report.period_end
+        );
+
+        if (mismatch) {
+          // Данные устарели — очищаем и показываем placeholder
+          console.warn('[Step8] Очистка устаревших данных: snapshot =', snapAdapt.date_from, '-', snapAdapt.date_to, ', report =', report.period_start, '-', report.period_end);
+          _prBlocks = [];  // сбрасываем локально
+          $('pr-result').innerHTML = `<div class="wz-placeholder" style="font-size:0.85rem; padding:2rem;">
+            Нажмите «Проанализировать» для запуска анализа за период ${report.period_start} — ${report.period_end}
+          </div>`;
+          $('pr-actions').style.display = 'none';
+        } else {
+          // Восстанавливаем результат из сохранённого блока
+          _prLastResult = {
+            adaptation: savedAnalysis.data_snapshot.adaptation,
+            observation: savedAnalysis.data_snapshot.observation,
+            optimal: savedAnalysis.data_snapshot.optimal,
+            candidates: savedAnalysis.data_snapshot.candidates,
+            comparison: savedAnalysis.data_snapshot.comparison,
+            reagentSummary: savedAnalysis.data_snapshot.reagentSummary,
+            b1: savedAnalysis.data_snapshot.b1,
+            irv: savedAnalysis.data_snapshot.irv,
+            periodTitle: savedAnalysis.data_snapshot.periodTitle || report.title || 'Текущий период',
+            period: { from: report.period_start, to: report.period_end },
+            params: savedAnalysis.params || {},
+          };
+          // Рендерим сохранённый результат
+          _prRenderAnalysisResult(_prLastResult);
+          $('pr-actions').style.display = 'block';
+        }
       } else {
         // Нет сохранённого анализа — показываем placeholder
         $('pr-result').innerHTML = `<div class="wz-placeholder" style="font-size:0.85rem; padding:2rem;">
@@ -16018,6 +16207,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
 
   function _prCloseEditor() {
     _prCurrentReport = null;
+    window._prCurrentReport = null;  // синхронизируем с window
     _prBlocks = [];
     _prLastResult = null;
     $('pr-editor').style.display = 'none';

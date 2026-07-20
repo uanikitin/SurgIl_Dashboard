@@ -64,6 +64,9 @@ class AnalyzerConfig:
     cluster_min_days: int = 2                 # минимум дней в кластере
     cluster_merge_gap: int = 2                # склейка кластеров
 
+    # Fallback для гарантии минимума сегментов
+    min_n_segments: int = 2                   # минимум сегментов (fallback через ruptures)
+
     # Дополнительные метрики
     secondary_series_names: List[str] = field(default_factory=list)
 
@@ -988,6 +991,22 @@ def analyze_timeseries(
 
     # 1. Детекция changepoints
     changepoints = detect_changepoints(series, config)
+
+    # 1b. Fallback: гарантируем минимум сегментов через ruptures
+    n_segments_current = len(changepoints) + 1
+    if n_segments_current < config.min_n_segments and n_points >= config.min_n_segments * 3:
+        try:
+            import ruptures as rpt
+            n_bkps_needed = config.min_n_segments - 1 - len(changepoints)
+            if n_bkps_needed > 0:
+                min_seg_size = max(3, config.min_segment_days)
+                algo = rpt.Binseg(model="l2", min_size=min_seg_size).fit(series)
+                bkps_ruptures = algo.predict(n_bkps=n_bkps_needed)
+                # ruptures возвращает индексы END каждого сегмента (включая len)
+                bkps_ruptures = [bp for bp in bkps_ruptures if bp < n_points]
+                changepoints = sorted(set(changepoints) | set(bkps_ruptures))
+        except Exception:
+            pass  # ruptures не установлен или ошибка
 
     # 2. Сегментация
     segments = compute_segments(

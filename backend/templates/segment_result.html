@@ -606,8 +606,19 @@
           <input type="range" id="sensitivity" min="1" max="10" value="{{ sensitivity|default(5) }}">
           <span id="sensitivityVal">{{ sensitivity|default(5) }}</span>
         </div>
+        <div class="control-group">
+          <label>Макс. сегм.:</label>
+          <input type="number" id="maxSegments" min="0" max="20" value="{{ max_segments|default(0) }}" style="width:50px" title="0 = без ограничения">
+        </div>
         <button class="btn" onclick="rerunAnalysis()">Пересчитать</button>
         <button class="btn btn-success" onclick="saveAnalysisAsBlock()">💾 Сохранить анализ</button>
+
+        <span style="color:#ccc">|</span>
+
+        <div class="control-group">
+          <input type="checkbox" id="showExtendedMetrics" checked>
+          <label for="showExtendedMetrics" title="Stability Score, Recovery Index, структура режима">📊 Расширенный анализ</label>
+        </div>
 
         <span style="color:#ccc">|</span>
 
@@ -728,6 +739,46 @@
           <!-- Заполняется через JavaScript updateTable() -->
         </tbody>
       </table>
+    </div>
+
+    <!-- Расширенные метрики периода -->
+    <div class="card" id="extended-metrics-card" style="display:none; margin-top:20px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <h3 style="margin:0;">📊 Расширенные показатели периода</h3>
+        <details style="font-size:12px; color:#6b7280;">
+          <summary style="cursor:pointer;">ⓘ Что означают показатели?</summary>
+          <div style="padding:8px; background:#f9fafb; border-radius:4px; margin-top:4px; line-height:1.5; max-width:400px;">
+            <p style="margin:4px 0;"><b>Stability Score (0-100)</b> — комплексная оценка стабильности. ≥70 = стабильная, 40-69 = умеренная, &lt;40 = нестабильная.</p>
+            <p style="margin:4px 0;"><b>Recovery Index (RI)</b> — отношение текущего дебита к начальному. RI≥1 = восстановление, RI&lt;1 = деградация.</p>
+            <p style="margin:4px 0;"><b>Структура режима</b> — сколько времени скважина провела в фазах роста, стабильности и спада.</p>
+          </div>
+        </details>
+      </div>
+
+      <!-- Плитки метрик -->
+      <div id="extended-metrics-cards" style="display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; margin-bottom:16px;">
+        <!-- Заполняется через JavaScript -->
+      </div>
+
+      <!-- Структура режима -->
+      <div id="extended-metrics-mode" style="margin-bottom:16px;">
+        <!-- Заполняется через JavaScript -->
+      </div>
+
+      <!-- Матрица переходов -->
+      <div id="extended-metrics-matrix" style="margin-bottom:16px;">
+        <!-- Заполняется через JavaScript -->
+      </div>
+
+      <!-- ТОП сегменты -->
+      <div id="extended-metrics-top" style="margin-bottom:16px;">
+        <!-- Заполняется через JavaScript -->
+      </div>
+
+      <!-- Заключение -->
+      <div id="extended-metrics-conclusion">
+        <!-- Заполняется через JavaScript -->
+      </div>
     </div>
 
     <!-- Таблица вбросов реагента -->
@@ -861,6 +912,7 @@
     let changepoints = {{ changepoints | tojson | safe }};
     const typeColors = {{ type_colors | tojson | safe }};
     const typeLabels = {{ type_labels | tojson | safe }};
+    let extendedMetrics = {{ extended_metrics | tojson | safe }};
 
     // ═══ Состояние редактора ═══
     let editMode = false;
@@ -1017,27 +1069,26 @@
           return false;
         }
 
-        // Восстанавливаем состояние
+        // Защита от УСТАРЕВШЕГО кэша: правки могли быть сохранены до фикса источника —
+        // без давлений (mean_p_flowline). Если кэш неполный, а свежие серверные
+        // сегменты полные — отбрасываем кэш и берём серверные (полный источник анализа).
+        // Это НЕ досчёт: выбираем готовые данные анализа, а не вычисляем.
+        const _cachedSegs = (state.segments && state.segments.length ? state.segments
+                             : (state.manualSegments || []));
+        const _srvComplete = !!(originalSegments && originalSegments[0]
+                                && originalSegments[0].mean_p_flowline != null);
+        const _cacheStale = !!(_cachedSegs.length && _cachedSegs[0]
+                               && _cachedSegs[0].mean_p_flowline == null);
+        if (_cacheStale && _srvComplete) {
+          console.log('[SegmentEditor] Устаревший кэш без давлений — отброшен, берём серверные сегменты');
+          localStorage.removeItem(STORAGE_KEY);
+          return false;
+        }
+
+        // Восстанавливаем состояние. Сегменты в localStorage хранят полный набор полей
+        // (источник /api/segment-demo/* пишет mean_p_* в top-level). Восстанавливаем как есть.
         if (state.segments) {
-          // ВАЖНО: правки в localStorage не хранят поля давления (mean_p_*),
-          // поэтому при восстановлении они затирали серверные значения → колонки
-          // P_шл/P_уст/ΔP/Раб% показывали «—». Дозаполняем давления из исходных
-          // (серверных) сегментов по номеру. Ручные правки границ/комментарии сохраняются.
-          const _origByNum = {};
-          (originalSegments || []).forEach(o => { if (o && o.num != null) _origByNum[o.num] = o; });
-          segments = state.segments.map(s => {
-            if (s && s.mean_p_flowline == null && s.mean_p_wellhead == null) {
-              const o = _origByNum[s.num];
-              if (o) {
-                s.mean_p_flowline = o.mean_p_flowline;
-                s.mean_p_wellhead = o.mean_p_wellhead;
-                s.mean_dp = o.mean_dp;
-                if (s.working_pct == null) s.working_pct = o.working_pct;
-                if (s.secondary_means == null) s.secondary_means = o.secondary_means;
-              }
-            }
-            return s;
-          });
+          segments = state.segments;
         }
         if (state.changepoints) changepoints = state.changepoints;
         if (state.manualSegments) manualSegments = state.manualSegments;
@@ -2852,7 +2903,10 @@
           const typeLabel = typeLabels[seg.segment_type] || seg.segment_type || '';
           const body = generateTextDescriptionPlain(seg, prevSeg, injData);
           return `Сегмент ${seg.num}${typeLabel ? ' (' + typeLabel + ')' : ''}: ${body}`;
-        })
+        }),
+        // Extended metrics (Stability Score, Recovery Index, Mode Distribution)
+        // передаём из переменной, рассчитанной при загрузке страницы
+        extended_metrics: () => extendedMetrics
       });
     }
 
@@ -3282,6 +3336,11 @@
           segments = result.segments;
           chartData.dates = result.dates;
           chartData.primary.values = result.values;
+          // ═══ Обновляем extended_metrics после редактирования сегментов ═══
+          if (result.extended_metrics) {
+            extendedMetrics = result.extended_metrics;
+            renderExtendedMetrics();
+          }
           updateStats();
           updateTable();
           buildChart();
@@ -3439,12 +3498,40 @@
 
         updateTable();
         buildChart();
+        // ═══ Пересчёт extended_metrics после редактирования ═══
+        await refreshExtendedMetrics();
         document.getElementById('info-panel').innerHTML =
           `<span style="color:#22c55e">✓ Статистики пересчитаны с учётом ${excludeRanges.length} исключённых областей</span>`;
       } catch (e) {
         console.error('Recalc error:', e);
         document.getElementById('info-panel').innerHTML =
           `<span style="color:#dc2626">Ошибка пересчёта: ${e.message}</span>`;
+      }
+    }
+
+    // ═══ Пересчёт extended_metrics на основе текущих сегментов ═══
+    async function refreshExtendedMetrics() {
+      try {
+        const response = await fetch('/api/segment-demo/compute-extended', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            well_id: {{ well_id|default(0) }},
+            date_from: '{{ date_from }}',
+            date_to: '{{ date_to }}',
+            series: '{{ series|default("flow_rate") }}',
+            segments: segments
+          })
+        });
+
+        const result = await response.json();
+        if (result.ok && result.extended_metrics) {
+          extendedMetrics = result.extended_metrics;
+          renderExtendedMetrics();
+          console.log('Extended metrics refreshed:', extendedMetrics?.period_summary);
+        }
+      } catch (e) {
+        console.warn('Failed to refresh extended metrics:', e);
       }
     }
 
@@ -3486,6 +3573,8 @@
             segments[idx] = { ...segments[idx], ...result.segment, num: selectedSegment };
             updateTable();
             buildChart();
+            // ═══ Пересчёт extended_metrics после редактирования ═══
+            await refreshExtendedMetrics();
           }
         } else {
           alert('Ошибка: ' + result.error);
@@ -3605,12 +3694,15 @@
         }
 
         const isChecked = selectedForCompare.has(seg.num);
-        // Давления из secondary_means или top-level
+        // Давления — из top-level (источник /api/segment-demo/* их считает); для
+        // устойчивости отображения к устаревшему окну/кэшу допускаем чтение из
+        // сохранённого secondary_means. Это НЕ досчёт — читаем значение анализа,
+        // а не вычисляем из chart_data. Раб% — только top-level (без досчёта).
         const sm = seg.secondary_means || {};
         const pFlowline = seg.mean_p_flowline ?? sm.p_line_mean;
         const pWellhead = seg.mean_p_wellhead ?? sm.p_tube_mean;
         const deltaP = seg.mean_dp ?? sm.dp_mean;
-        const workingPct = seg.working_pct ?? (sm.downtime_min != null ? Math.max(0, (1440 - sm.downtime_min) / 1440 * 100) : null);
+        const workingPct = seg.working_pct;
 
         return `<tr data-segment="${seg.num}" onclick="selectSegment(${seg.num})" class="${rowClass}">
           <td onclick="event.stopPropagation()">
@@ -3642,8 +3734,14 @@
     // ═══ Пересчитать с новой чувствительностью ═══
     function rerunAnalysis() {
       const sens = document.getElementById('sensitivity').value;
+      const maxSeg = document.getElementById('maxSegments').value;
       const url = new URL(window.location.href);
       url.searchParams.set('sensitivity', sens);
+      if (parseInt(maxSeg) > 0) {
+        url.searchParams.set('max_segments', maxSeg);
+      } else {
+        url.searchParams.delete('max_segments');
+      }
       window.location.href = url.toString();
     }
 
@@ -3689,6 +3787,148 @@
     document.getElementById('sensitivity').addEventListener('input', function() {
       document.getElementById('sensitivityVal').textContent = this.value;
     });
+    document.getElementById('showExtendedMetrics').addEventListener('change', function() {
+      renderExtendedMetrics();
+    });
+
+    // ═══ Рендер расширенных метрик ═══
+    function renderExtendedMetrics() {
+      const card = document.getElementById('extended-metrics-card');
+      const show = document.getElementById('showExtendedMetrics').checked;
+
+      if (!show || !extendedMetrics || !extendedMetrics.period_summary) {
+        card.style.display = 'none';
+        return;
+      }
+
+      card.style.display = 'block';
+      const ps = extendedMetrics.period_summary || {};
+      const md = extendedMetrics.mode_distribution || {};
+      const tm = extendedMetrics.transition_matrix || {};
+      const topSegs = extendedMetrics.top_segments || [];
+      const conclusionText = extendedMetrics.conclusion_text || '';
+      const fmt = (v, d=2) => (v == null || isNaN(v)) ? '—' : Number(v).toFixed(d);
+      const fmtDays = (d) => d != null ? Number(d).toFixed(1) : '0';
+
+      // Плитки метрик
+      const scoreVal = ps.stability_score;
+      const scoreColor = scoreVal == null ? '#9ca3af' : scoreVal >= 70 ? '#16a34a' : scoreVal >= 40 ? '#eab308' : '#dc2626';
+      const scoreBg = scoreVal == null ? '#f3f4f6' : scoreVal >= 70 ? '#dcfce7' : scoreVal >= 40 ? '#fef9c3' : '#fee2e2';
+
+      document.getElementById('extended-metrics-cards').innerHTML = `
+        <div style="background:${scoreBg}; border:2px solid ${scoreColor}; border-radius:8px; padding:12px; text-align:center;">
+          <div style="font-size:12px; color:#4b5563; font-weight:600;">Stability Score</div>
+          <div style="font-size:28px; font-weight:700; color:${scoreColor}; line-height:1.2;">
+            ${scoreVal != null ? scoreVal : '—'}<span style="font-size:14px; color:#6b7280;"> /100</span>
+          </div>
+          <div style="font-size:11px; color:#6b7280;">${ps.stability_interpretation || ''}</div>
+        </div>
+        <div style="background:#f0fdf4; border:1px solid #86efac; border-radius:8px; padding:12px; text-align:center;">
+          <div style="font-size:12px; color:#4b5563; font-weight:600;">Recovery Index</div>
+          <div style="font-size:24px; font-weight:700; color:#15803d; line-height:1.2;">
+            ${ps.recovery_index != null ? fmt(ps.recovery_index) : '—'}
+          </div>
+          <div style="font-size:11px; color:#6b7280;">${ps.ri_interpretation || ''}</div>
+        </div>
+        <div style="background:#eff6ff; border:1px solid #93c5fd; border-radius:8px; padding:12px; text-align:center;">
+          <div style="font-size:12px; color:#4b5563; font-weight:600;">Ср. длительность сегмента</div>
+          <div style="font-size:24px; font-weight:700; color:#1d4ed8; line-height:1.2;">
+            ${ps.avg_segment_duration_days != null ? fmt(ps.avg_segment_duration_days, 1) : '—'} <span style="font-size:14px; color:#6b7280;">дн</span>
+          </div>
+          <div style="font-size:11px; color:#6b7280;">${ps.mode_changes_count != null ? ps.mode_changes_count + ' смен режима' : ''}</div>
+        </div>
+      `;
+
+      // Структура режима
+      const total = (md.rise_days || 0) + (md.stable_days || 0) + (md.decline_days || 0);
+      if (total > 0) {
+        const rPct = ((md.rise_days || 0) / total * 100).toFixed(0);
+        const sPct = ((md.stable_days || 0) / total * 100).toFixed(0);
+        const dPct = ((md.decline_days || 0) / total * 100).toFixed(0);
+        document.getElementById('extended-metrics-mode').innerHTML = `
+          <div style="display:flex; gap:16px; align-items:center; padding:10px 14px; background:#f8fafc; border-radius:6px;">
+            <b style="font-size:13px; color:#374151;">Структура режима:</b>
+            <span style="display:inline-flex; align-items:center; gap:4px;">
+              <span style="width:12px; height:12px; background:#16a34a; border-radius:2px;"></span>
+              Рост: ${fmtDays(md.rise_days)} дн (${rPct}%)
+            </span>
+            <span style="display:inline-flex; align-items:center; gap:4px;">
+              <span style="width:12px; height:12px; background:#6b7280; border-radius:2px;"></span>
+              Стаб: ${fmtDays(md.stable_days)} дн (${sPct}%)
+            </span>
+            <span style="display:inline-flex; align-items:center; gap:4px;">
+              <span style="width:12px; height:12px; background:#dc2626; border-radius:2px;"></span>
+              Спад: ${fmtDays(md.decline_days)} дн (${dPct}%)
+            </span>
+          </div>
+        `;
+      } else {
+        document.getElementById('extended-metrics-mode').innerHTML = '';
+      }
+
+      // Матрица переходов
+      if (tm.matrix && Array.isArray(tm.matrix) && tm.matrix.length === 3) {
+        const labels = tm.labels || ['rise', 'stable', 'decline'];
+        const lblRu = {'rise': 'рост', 'stable': 'стабильный', 'decline': 'снижение'};
+        let tblHtml = `
+          <b style="font-size:13px; color:#374151;">Матрица переходов:</b>
+          <span style="font-size:11px; color:#6b7280; margin-left:8px;">(вероятность смены режима)</span>
+          <table style="margin-top:6px; border-collapse:collapse; font-size:12px;">
+            <tr>
+              <th style="padding:4px 8px; border:1px solid #d1d5db; background:#f3f4f6;"></th>
+              <th style="padding:4px 8px; border:1px solid #d1d5db; background:#f3f4f6; color:#16a34a;">→ ${lblRu[labels[0]] || labels[0]}</th>
+              <th style="padding:4px 8px; border:1px solid #d1d5db; background:#f3f4f6; color:#6b7280;">→ ${lblRu[labels[1]] || labels[1]}</th>
+              <th style="padding:4px 8px; border:1px solid #d1d5db; background:#f3f4f6; color:#dc2626;">→ ${lblRu[labels[2]] || labels[2]}</th>
+            </tr>`;
+        for (let i = 0; i < 3; i++) {
+          const rowColor = i === 0 ? '#16a34a' : i === 1 ? '#6b7280' : '#dc2626';
+          tblHtml += `<tr><td style="padding:4px 8px; border:1px solid #d1d5db; background:#f3f4f6; font-weight:600; color:${rowColor};">${lblRu[labels[i]] || labels[i]} →</td>`;
+          for (let j = 0; j < 3; j++) {
+            const val = tm.matrix[i][j];
+            const pct = val != null ? (val * 100).toFixed(0) + '%' : '—';
+            const bg = i === j ? '#e5e7eb' : '#fff';
+            tblHtml += `<td style="padding:4px 8px; border:1px solid #d1d5db; text-align:center; background:${bg};">${pct}</td>`;
+          }
+          tblHtml += `</tr>`;
+        }
+        tblHtml += `</table>`;
+        document.getElementById('extended-metrics-matrix').innerHTML = tblHtml;
+      } else {
+        document.getElementById('extended-metrics-matrix').innerHTML = '';
+      }
+
+      // ТОП сегменты
+      if (topSegs.length) {
+        let topHtml = `<b style="font-size:13px; color:#374151;">ТОП-${topSegs.length} сегментов по качеству:</b>
+          <div style="display:flex; gap:10px; margin-top:6px; flex-wrap:wrap;">`;
+        for (const ts of topSegs) {
+          const cscore = ts.score != null ? ts.score.toFixed(0) : '—';
+          topHtml += `<div style="padding:8px 12px; background:#faf5ff; border:1px solid #c4b5fd; border-radius:6px; font-size:12px;">
+            <b>Сег. ${ts.idx != null ? ts.idx + 1 : '?'}</b>
+            (${ts.start || '?'} — ${ts.end || '?'}, ${ts.days != null ? fmtDays(ts.days) : '?'} дн)
+            · Score: <b style="color:#7c3aed;">${cscore}</b>
+          </div>`;
+        }
+        topHtml += '</div>';
+        document.getElementById('extended-metrics-top').innerHTML = topHtml;
+      } else {
+        document.getElementById('extended-metrics-top').innerHTML = '';
+      }
+
+      // Заключение
+      if (conclusionText) {
+        document.getElementById('extended-metrics-conclusion').innerHTML = `
+          <div style="padding:10px 14px; background:#f0fdf4; border-left:3px solid #16a34a; border-radius:4px; font-size:13px; line-height:1.5;">
+            <b>Заключение:</b> ${conclusionText}
+          </div>
+        `;
+      } else {
+        document.getElementById('extended-metrics-conclusion').innerHTML = '';
+      }
+    }
+
+    // Инициализация extended metrics
+    renderExtendedMetrics();
 
     // ═══ Загрузка событий скважины ═══
     async function loadEvents() {

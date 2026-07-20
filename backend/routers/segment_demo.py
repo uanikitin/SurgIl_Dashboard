@@ -91,6 +91,9 @@ class AnalyzeRequest(BaseModel):
     changepoint_threshold_pct: Optional[float] = None
     min_segment_days: Optional[int] = None
     change_notable_pct: Optional[float] = None
+    max_n_segments: Optional[int] = None  # макс. сегментов (0 = без ограничения)
+    # Baseline из наблюдения для Quality Score (шаг 3 wizard)
+    baseline: Optional[dict] = None  # {dp_median, q_median, ...}
 
 
 class AnalyzeResponse(BaseModel):
@@ -171,6 +174,7 @@ def segment_analysis_page(
     date_to: str,
     series: str = "flow_rate",
     sensitivity: int = 5,
+    max_segments: int = 0,
 ):
     """Страница результатов анализа — всё рендерится на сервере."""
     from backend.services.flow_rate.full_pipeline import compute_full_flow
@@ -218,9 +222,11 @@ def segment_analysis_page(
         primary_col = col_map.get(series, series)
         series_label = series_labels.get(series, series)
 
-        # Анализ с учётом чувствительности
+        # Анализ с учётом чувствительности и ограничением сегментов
         config = AnalyzerConfig(sensitivity=max(1, min(10, sensitivity)))
         config = config.apply_sensitivity()
+        if max_segments > 0:
+            config.max_n_segments = max_segments
 
         # Вторичные ряды для расчёта secondary_means (P_шлейф, P_устье, ΔP, простой)
         secondary_cols = []
@@ -245,6 +251,51 @@ def segment_analysis_page(
         # Описания
         unit_map = {"flow_rate": "тыс.м³/сут", "p_tube": "кгс/см²", "p_line": "кгс/см²", "dp": "кгс/см²"}
         descriptions = [format_segment_description(seg, unit_map.get(series, "")) for seg in result.segments]
+
+        # Extended metrics (segment_v2)
+        extended_metrics = None
+        try:
+            from backend.services.segment_analysis_module import compute_extended_metrics
+            import pandas as pd
+            dates_list = result.dates or []
+            mapped_segments = []
+            for seg in segments_enriched:
+                start_idx = seg.get("start_idx", 0)
+                end_idx = seg.get("end_idx", 0)
+                start_date = dates_list[start_idx] if start_idx < len(dates_list) else None
+                end_date = dates_list[end_idx - 1] if 0 < end_idx <= len(dates_list) else None
+                # Вычисляем длительность в ЧАСАХ из дат (данные почасовые)
+                try:
+                    if start_date and end_date:
+                        delta = pd.Timestamp(end_date) - pd.Timestamp(start_date)
+                        hours_val = max(1, delta.total_seconds() / 3600.0)
+                    else:
+                        hours_val = 1.0
+                except Exception:
+                    hours_val = 1.0
+                mapped_segments.append({
+                    "slope_total": seg.get("slope"),
+                    "mean_q_total": seg.get("mean_value"),
+                    "type": seg.get("segment_type", "unknown"),
+                    "hours": hours_val,
+                    "start_date": start_date,
+                    "end_date": end_date,
+                    "mean_dp": seg.get("mean_dp"),
+                    "mean_p_wellhead": seg.get("mean_p_wellhead"),
+                    "mean_p_flowline": seg.get("mean_p_flowline"),
+                    "working_pct": seg.get("working_pct"),
+                    "mean_shutdown": seg.get("mean_shutdown"),
+                })
+            extended_metrics = compute_extended_metrics(
+                segments=mapped_segments,
+                df=df_daily,
+                well=well_number,
+                d_from=d_from_dt.date() if hasattr(d_from_dt, 'date') else d_from_dt,
+                d_to=d_to_dt.date() if hasattr(d_to_dt, 'date') else d_to_dt,
+            )
+        except Exception as ext_err:
+            log.warning("compute_extended_metrics for page failed: %s", ext_err)
+            extended_metrics = None
 
         return templates.TemplateResponse("segment_result.html", {
             "request": request,
@@ -271,6 +322,8 @@ def segment_analysis_page(
                 },
             },
             "sensitivity": sensitivity,
+            "max_segments": max_segments,
+            "extended_metrics": extended_metrics,
         })
 
     except Exception as e:
@@ -427,6 +480,8 @@ def api_analyze(
             config.min_segment_days = req.min_segment_days
         if req.change_notable_pct is not None:
             config.change_notable_pct = req.change_notable_pct
+        if req.max_n_segments is not None:
+            config.max_n_segments = req.max_n_segments
 
         # Маппинг колонок для анализа
         col_map = {
@@ -538,9 +593,17 @@ def api_analyze(
                 well=well_number,
                 d_from=d_from.date() if hasattr(d_from, 'date') else d_from,
                 d_to=d_to.date() if hasattr(d_to, 'date') else d_to,
+                baseline=req.baseline,  # для Quality Score
             )
+            # DEBUG: проверка что extended_metrics вычислены
+            if extended_metrics and extended_metrics.get("period_summary"):
+                ps = extended_metrics["period_summary"]
+                log.info("extended_metrics OK: stability_score=%s, recovery_index=%s",
+                         ps.get("stability_score"), ps.get("recovery_index"))
+            else:
+                log.warning("extended_metrics computed but period_summary is empty: %s", extended_metrics)
         except Exception as ext_err:
-            log.warning("compute_extended_metrics failed: %s", ext_err)
+            log.warning("compute_extended_metrics failed: %s", ext_err, exc_info=True)
             extended_metrics = None
 
         return AnalyzeResponse(
@@ -733,6 +796,7 @@ def api_manual_changepoint(req: ManualCPRequest):
 
         # Пересчитываем сегменты с новыми CP
         from backend.services.flow_rate.full_pipeline import compute_full_flow
+        from backend.services.flow_rate.data_access import get_well_info
 
         d_from = datetime.fromisoformat(req.date_from.split('T')[0])
         d_to = datetime.fromisoformat(req.date_to.split('T')[0])
@@ -763,12 +827,61 @@ def api_manual_changepoint(req: ManualCPRequest):
         segments = compute_segments(series, new_cps, config, dates=dates,
                                     secondary_series=secondary_series)
 
+        segments_enriched = [_enrich_segment_dict(s.to_dict(), req.series) for s in segments]
+
+        # ═══ Пересчёт extended_metrics на основе НОВЫХ сегментов ═══
+        extended_metrics = None
+        try:
+            from backend.services.segment_analysis_module import compute_extended_metrics
+            well_info = get_well_info(req.well_id)
+            well_number = str(well_info.get("number", req.well_id)) if well_info else str(req.well_id)
+
+            mapped_segments = []
+            for seg in segments_enriched:
+                start_idx = seg.get("start_idx", 0)
+                end_idx = seg.get("end_idx", 0)
+                start_date = dates[start_idx] if start_idx < len(dates) else None
+                end_date = dates[end_idx - 1] if 0 < end_idx <= len(dates) else None
+                # Вычисляем длительность в ЧАСАХ из дат (данные почасовые)
+                try:
+                    if start_date and end_date:
+                        delta = pd.Timestamp(end_date) - pd.Timestamp(start_date)
+                        hours_val = max(1, delta.total_seconds() / 3600.0)
+                    else:
+                        hours_val = 1.0
+                except Exception:
+                    hours_val = 1.0
+                mapped_segments.append({
+                    "slope_total": seg.get("slope"),
+                    "mean_q_total": seg.get("mean_value"),
+                    "type": seg.get("segment_type", "unknown"),
+                    "hours": hours_val,
+                    "start_date": start_date,
+                    "end_date": end_date,
+                    "mean_dp": seg.get("mean_dp"),
+                    "mean_p_wellhead": seg.get("mean_p_wellhead"),
+                    "mean_p_flowline": seg.get("mean_p_flowline"),
+                    "working_pct": seg.get("working_pct"),
+                    "mean_shutdown": seg.get("mean_shutdown"),
+                })
+            extended_metrics = compute_extended_metrics(
+                segments=mapped_segments,
+                df=df_hourly,
+                well=well_number,
+                d_from=d_from.date() if hasattr(d_from, 'date') else d_from,
+                d_to=d_to.date() if hasattr(d_to, 'date') else d_to,
+            )
+        except Exception as ext_err:
+            log.warning("manual-cp: compute_extended_metrics failed: %s", ext_err)
+            extended_metrics = None
+
         return {
             "ok": True,
             "changepoints": new_cps,
-            "segments": [_enrich_segment_dict(s.to_dict(), req.series) for s in segments],
+            "segments": segments_enriched,
             "dates": dates,
             "values": [float(v) if np.isfinite(v) else None for v in series],
+            "extended_metrics": extended_metrics,
         }
 
     except Exception as e:
@@ -843,6 +956,91 @@ def api_recalc_segment(req: RecalcSegmentRequest):
 
     except Exception as e:
         log.exception("recalc-segment error")
+        return {"ok": False, "error": str(e)}
+
+
+class ComputeExtendedRequest(BaseModel):
+    """Запрос на пересчёт extended_metrics на основе текущих сегментов."""
+    well_id: int
+    date_from: str
+    date_to: str
+    series: str = "flow_rate"
+    segments: List[dict]  # Текущее состояние сегментов после редактирования
+    baseline: Optional[dict] = None  # Для Quality Score
+
+
+@router.post("/compute-extended")
+def api_compute_extended(req: ComputeExtendedRequest):
+    """Пересчитать extended_metrics на основе переданных сегментов.
+
+    Используется после ручного редактирования сегментов (добавление/удаление CP,
+    исключения, trim), когда нужно обновить Stability Score и др. метрики.
+    """
+    try:
+        from backend.services.flow_rate.full_pipeline import compute_full_flow
+        from backend.services.flow_rate.data_access import get_well_info
+        from backend.services.segment_analysis_module import compute_extended_metrics
+
+        d_from = datetime.fromisoformat(req.date_from.split('T')[0])
+        d_to = datetime.fromisoformat(req.date_to.split('T')[0])
+        utc_start = (d_from - timedelta(hours=5)).isoformat()
+        utc_end = (d_to + timedelta(days=1) - timedelta(hours=5)).isoformat()
+
+        full = compute_full_flow(well_id=req.well_id, dt_start=utc_start, dt_end=utc_end, smooth=True)
+        df_raw = full["df"]
+        df_hourly = _aggregate_to_hourly(df_raw)
+
+        well_info = get_well_info(req.well_id)
+        well_number = str(well_info.get("number", req.well_id)) if well_info else str(req.well_id)
+
+        dates = df_hourly["date"].astype(str).tolist()
+
+        # Маппинг сегментов в формат segment_analysis_module
+        mapped_segments = []
+        for seg in req.segments:
+            start_idx = seg.get("start_idx", 0)
+            end_idx = seg.get("end_idx", 0)
+            start_date = dates[start_idx] if start_idx < len(dates) else seg.get("start_date")
+            end_date = dates[end_idx - 1] if 0 < end_idx <= len(dates) else seg.get("end_date")
+            # Вычисляем длительность в ЧАСАХ
+            try:
+                if start_date and end_date:
+                    delta = pd.Timestamp(end_date) - pd.Timestamp(start_date)
+                    hours_val = max(1, delta.total_seconds() / 3600.0)
+                else:
+                    hours_val = seg.get("hours", seg.get("days", 1) * 24)
+            except Exception:
+                hours_val = seg.get("hours", 1.0)
+            mapped_segments.append({
+                "slope_total": seg.get("slope", seg.get("slope_total")),
+                "mean_q_total": seg.get("mean_value", seg.get("mean_q_total")),
+                "type": seg.get("segment_type", seg.get("type", "unknown")),
+                "hours": hours_val,
+                "start_date": start_date,
+                "end_date": end_date,
+                "mean_dp": seg.get("mean_dp"),
+                "mean_p_wellhead": seg.get("mean_p_wellhead"),
+                "mean_p_flowline": seg.get("mean_p_flowline"),
+                "working_pct": seg.get("working_pct"),
+                "mean_shutdown": seg.get("mean_shutdown"),
+            })
+
+        extended_metrics = compute_extended_metrics(
+            segments=mapped_segments,
+            df=df_hourly,
+            well=well_number,
+            d_from=d_from.date() if hasattr(d_from, 'date') else d_from,
+            d_to=d_to.date() if hasattr(d_to, 'date') else d_to,
+            baseline=req.baseline,
+        )
+
+        return {
+            "ok": True,
+            "extended_metrics": extended_metrics,
+        }
+
+    except Exception as e:
+        log.exception("compute-extended error")
         return {"ok": False, "error": str(e)}
 
 

@@ -5,6 +5,9 @@
   <header class="dashboard-header" style="display:flex;align-items:center;gap:12px;">
     <a href="/documents" class="back-btn">←</a>
     <h1>Финансовые акты</h1>
+    <a href="/documents/financial-acts/export-periods"
+       style="margin-left:auto;padding:8px 16px;background:#10b981;color:#fff;border-radius:8px;text-decoration:none;font-size:14px;">
+       📊 Выгрузить периоды</a>
   </header>
 
   {% if msg %}
@@ -294,9 +297,32 @@
       <div id="fa-adapt-block" style="font-size:13px;display:none;">
         <div style="font-weight:600;margin:8px 0 4px;">Адаптация — эффективность</div>
         <div id="fa-dec-rows"></div>
-        <p style="color:#6b7280;font-size:11px;margin:6px 0 0;">«Неэффективна» → без 185М; галочки «реагенты»/«время» возмещают реагенты (дозирование) и время (оптимизация) за период адаптации.</p>
+        <p style="color:#6b7280;font-size:11px;margin:6px 0 0;">Пункт договора автозаполняет галочки: п.4.2/4.3.1 → ☑185М; п.4.3.2 → ☑реагенты. Галочки можно изменить вручную. Расчёт определяется только галочками.</p>
       </div>
     </form>
+    {# Сводка строк акта с итогами #}
+    <div id="fa-summary" style="display:none;margin-bottom:10px;border:1px solid #e5e7eb;border-radius:10px;padding:10px;font-size:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <div>
+          <strong>Сводка акта</strong>
+          <span id="fa-period-label" style="margin-left:10px;padding:4px 10px;background:#7c3aed;color:#fff;border-radius:6px;font-weight:600;"></span>
+        </div>
+        <span style="color:#6b7280;">Курс USD: <input id="fa-usd-rate" type="number" step="0.01" value="12850" style="width:70px;padding:2px;text-align:right;"> сум</span>
+      </div>
+      <table id="fa-summary-tbl" style="width:100%;border-collapse:collapse;font-size:12px;">
+        <thead><tr style="background:#1f2937;color:#fff;text-align:center;">
+          <th style="padding:6px 4px;text-align:left;">Работа</th>
+          <th style="padding:6px 4px;width:50px;">Скв</th>
+          <th style="padding:6px 4px;width:100px;">Период</th>
+          <th style="padding:6px 4px;width:40px;">Кол</th>
+          <th style="padding:6px 4px;text-align:right;">Сумма</th>
+          <th style="padding:6px 4px;text-align:right;">НДС 12%</th>
+          <th style="padding:6px 4px;text-align:right;">С НДС</th>
+        </tr></thead>
+        <tbody id="fa-summary-rows"></tbody>
+        <tfoot id="fa-summary-foot" style="font-weight:600;background:#f9fafb;"></tfoot>
+      </table>
+    </div>
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
       <strong>Предпросмотр</strong>
       <span id="fa-prev-label" style="color:#6b7280;font-size:13px;"></span>
@@ -318,8 +344,94 @@
     var optBlock = document.getElementById('fa-opt-block');
     var optRows = document.getElementById('fa-opt-rows');
     var adaptBlock = document.getElementById('fa-adapt-block');
+    var summaryBox = document.getElementById('fa-summary');
+    var summaryRows = document.getElementById('fa-summary-rows');
+    var summaryFoot = document.getElementById('fa-summary-foot');
+    var usdRateInput = document.getElementById('fa-usd-rate');
+    var periodLabelEl = document.getElementById('fa-period-label');
     function esc(s){ return String(s).replace(/</g,'&lt;'); }
     function opt(v,t,cur){ return '<option value="'+v+'"'+(v===cur?' selected':'')+'>'+t+'</option>'; }
+    function fmt(n){ return n ? n.toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2}) : '0,00'; }
+    var MONTHS_RU = ['','Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+    function periodLabel(p){ return p ? MONTHS_RU[p.month]+' '+p.year : ''; }
+    function workGroup(s){
+      if(!s) return 'Прочее';
+      if(s.indexOf('Адаптация')>=0) return 'Адаптация';
+      if(s.indexOf('Оптимизация')>=0) return 'Оптимизация';
+      if(s.indexOf('пенных')>=0) return 'Дозирование пенных';
+      if(s.indexOf('ингибир')>=0) return 'Дозирование ингибиторов';
+      return s.split('/')[0].trim();
+    }
+    function renderSummary(data){
+      var items = data.items || [];
+      var totals = data.totals || {};
+      if(!items.length){ summaryBox.style.display='none'; return; }
+      summaryBox.style.display='block';
+      periodLabelEl.textContent = periodLabel(data.period);
+      // группировка по типу работы
+      var groups = {};
+      items.forEach(function(it){
+        var g = workGroup(it.work_type);
+        if(!groups[g]) groups[g] = {items:[], sum:0, vat:0, total:0};
+        groups[g].items.push(it);
+        groups[g].sum += it.amount||0;
+        groups[g].vat += it.vat||0;
+        groups[g].total += it.total||0;
+      });
+      var html = '';
+      var groupColors = {'Адаптация':'#fef3c7','Оптимизация':'#dbeafe','Дозирование пенных':'#dcfce7','Дозирование ингибиторов':'#fce7f3'};
+      Object.keys(groups).forEach(function(g){
+        var gr = groups[g];
+        var bgH = groupColors[g] || '#f3f4f6';
+        // заголовок группы
+        html += '<tr style="background:'+bgH+';border-top:2px solid #9ca3af;">'
+          +'<td colspan="4" style="padding:6px 4px;font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:0.5px;">'+esc(g)+'</td>'
+          +'<td colspan="3" style="padding:6px 4px;text-align:right;font-size:11px;color:#6b7280;">'+gr.items.length+' поз.</td></tr>';
+        // строки группы
+        gr.items.forEach(function(it,i){
+          var bg = i%2 ? '#fafafa' : '#fff';
+          html += '<tr style="background:'+bg+'">'
+            +'<td style="padding:5px 4px;"></td>'
+            +'<td style="padding:5px 4px;text-align:center;font-weight:600;">'+esc(it.well||'')+'</td>'
+            +'<td style="padding:5px 4px;color:#6b7280;font-size:11px;">'+esc(it.period||'')+'</td>'
+            +'<td style="padding:5px 4px;text-align:center;">'+it.qty+'</td>'
+            +'<td style="padding:5px 4px;text-align:right;font-family:monospace;">'+fmt(it.amount)+'</td>'
+            +'<td style="padding:5px 4px;text-align:right;font-family:monospace;color:#6b7280;">'+fmt(it.vat)+'</td>'
+            +'<td style="padding:5px 4px;text-align:right;font-family:monospace;font-weight:500;">'+fmt(it.total)+'</td>'
+            +'</tr>';
+        });
+        // подитог группы (сум)
+        html += '<tr style="background:'+bgH+';border-bottom:1px solid #d1d5db;">'
+          +'<td colspan="4" style="padding:4px;text-align:right;font-size:11px;font-style:italic;">Итого '+g.toLowerCase()+':</td>'
+          +'<td style="padding:4px;text-align:right;font-family:monospace;font-weight:600;">'+fmt(gr.sum)+'</td>'
+          +'<td style="padding:4px;text-align:right;font-family:monospace;color:#6b7280;">'+fmt(gr.vat)+'</td>'
+          +'<td style="padding:4px;text-align:right;font-family:monospace;font-weight:600;">'+fmt(gr.total)+'</td>'
+          +'</tr>';
+        // подитог группы (USD)
+        var rate = parseFloat(usdRateInput.value)||12850;
+        html += '<tr style="background:#e0e7ff;border-bottom:2px solid #a5b4fc;">'
+          +'<td colspan="4" style="padding:3px 4px;text-align:right;font-size:10px;color:#4338ca;">в USD (курс '+fmt(rate)+'):</td>'
+          +'<td style="padding:3px 4px;text-align:right;font-family:monospace;font-size:11px;color:#4338ca;">'+fmt(gr.sum/rate)+'</td>'
+          +'<td style="padding:3px 4px;text-align:right;font-family:monospace;font-size:11px;color:#6366f1;">'+fmt(gr.vat/rate)+'</td>'
+          +'<td style="padding:3px 4px;text-align:right;font-family:monospace;font-size:11px;font-weight:600;color:#4338ca;">'+fmt(gr.total/rate)+'</td>'
+          +'</tr>';
+      });
+      summaryRows.innerHTML = html;
+      var amt = parseFloat(totals.amount)||0, vat = parseFloat(totals.vat)||0, tot = parseFloat(totals.with_vat)||0;
+      var rate = parseFloat(usdRateInput.value)||12850;
+      summaryFoot.innerHTML = '<tr style="border-top:3px solid #111827;background:#1f2937;color:#fff;">'
+        +'<td colspan="4" style="padding:8px 4px;font-weight:700;">ИТОГО (сум)</td>'
+        +'<td style="padding:8px 4px;text-align:right;font-family:monospace;font-weight:700;">'+fmt(amt)+'</td>'
+        +'<td style="padding:8px 4px;text-align:right;font-family:monospace;">'+fmt(vat)+'</td>'
+        +'<td style="padding:8px 4px;text-align:right;font-family:monospace;font-weight:700;">'+fmt(tot)+'</td>'
+        +'</tr><tr style="background:#2563eb;color:#fff;">'
+        +'<td colspan="4" style="padding:6px 4px;font-weight:600;">ИТОГО в USD (курс: 1$ = '+fmt(rate)+' сум)</td>'
+        +'<td style="padding:6px 4px;text-align:right;font-family:monospace;">'+fmt(amt/rate)+'</td>'
+        +'<td style="padding:6px 4px;text-align:right;font-family:monospace;">'+fmt(vat/rate)+'</td>'
+        +'<td style="padding:6px 4px;text-align:right;font-family:monospace;font-weight:600;">'+fmt(tot/rate)+'</td>'
+        +'</tr>';
+    }
+    usdRateInput && usdRateInput.addEventListener('input', function(){ if(window._lastCatalogData) renderSummary(window._lastCatalogData); });
     function renderDecisions(data){
       warnBox.innerHTML = (data.warnings && data.warnings.length)
         ? '<div style="background:#fef3c7;color:#92400e;border-radius:8px;padding:8px;margin-bottom:8px;font-size:13px;">⚠ '+data.warnings.map(esc).join('<br>⚠ ')+'</div>' : '';
@@ -338,25 +450,50 @@
             + '<b>скв '+esc(c.well)+'</b> '+esc(c.period)+' ('+c.days+' сут) — <b>прекратить</b> (иначе продолжить)</label>';
         }).join('');
       } else { optBlock.style.display='none'; optRows.innerHTML=''; }
-      // Адаптация — эффективность
+      // Адаптация — эффективность (пункты договора + гибкие галочки)
       if(adapt.length){
         adaptBlock.style.display='block';
         decRows.innerHTML = adapt.map(function(c){
-          var dec = (data.decisions && data.decisions[c.well]) || {mode:c.mode, reagents:c.reagents, time:c.time};
+          var dec = (data.decisions && data.decisions[c.well]) || {
+            mode: c.mode,
+            adaptation_fee: c.adaptation_fee !== undefined ? c.adaptation_fee : (c.mode === 'adaptation'),
+            reagents: c.reagents,
+            time: c.time
+          };
+          var wid = esc(c.well);
           return '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 0;border-top:1px solid #f1f5f9;">'
-            + '<span style="min-width:130px;"><b>скв '+esc(c.well)+'</b> '+esc(c.period)+' ('+c.days+' сут)'
+            + '<span style="min-width:180px;"><b>скв '+wid+'</b> '+esc(c.period)+' ('+c.days+' сут)'
             + (c.warnings&&c.warnings.length?' <span style="color:#b91c1c">⚠</span>':'')+'</span>'
-            + '<select name="mode_'+esc(c.well)+'" style="padding:4px;">'
-              + opt('adaptation','Оплатить адаптацию',dec.mode)
-              + opt('ineffective','Неэффективна',dec.mode)
-              + opt('exclude','Исключить',dec.mode)
+            + '<select name="mode_'+wid+'" style="padding:4px;" onchange="faAdaptPreset(this,\''+wid+'\')">'
+              + opt('4.2','п.4.2 — Продолжить',dec.mode)
+              + opt('4.3.1','п.4.3.1 — Эффективна',dec.mode)
+              + opt('4.3.2','п.4.3.2 — Неэффективна',dec.mode)
             + '</select>'
-            + '<label><input type="checkbox" name="reagents_'+esc(c.well)+'"'+(dec.reagents?' checked':'')+'> реагенты</label>'
-            + '<label><input type="checkbox" name="time_'+esc(c.well)+'"'+(dec.time?' checked':'')+'> время</label>'
+            + '<label title="185 000 000 за скв.операцию"><input type="checkbox" name="adaptation_fee_'+wid+'"'+(dec.adaptation_fee?' checked':'')+'> 185М</label>'
+            + '<label title="Дни адаптации → Оптимизация"><input type="checkbox" name="time_'+wid+'"'+(dec.time?' checked':'')+'> время</label>'
+            + '<label title="Шашки → Дозирование"><input type="checkbox" name="reagents_'+wid+'"'+(dec.reagents?' checked':'')+'> реагенты</label>'
             + '</div>';
         }).join('');
       } else { adaptBlock.style.display='none'; decRows.innerHTML=''; }
+      // Автозаполнение галочек при смене dropdown
+      window.faAdaptPreset = function(sel, wid){
+        var fee = document.querySelector('[name="adaptation_fee_'+wid+'"]');
+        var time = document.querySelector('[name="time_'+wid+'"]');
+        var reag = document.querySelector('[name="reagents_'+wid+'"]');
+        if(sel.value === '4.2' || sel.value === '4.3.1'){
+          if(fee) fee.checked = true;
+          if(time) time.checked = false;
+          if(reag) reag.checked = false;
+        } else if(sel.value === '4.3.2'){
+          if(fee) fee.checked = false;
+          if(time) time.checked = false;
+          if(reag) reag.checked = true;
+        }
+      };
       decForm.style.display = (opts.length || adapt.length) ? 'block' : 'none';
+      // сводка с итогами
+      window._lastCatalogData = data;
+      renderSummary(data);
     }
     window.faPreview = function(id, num, type){
       document.querySelectorAll('.fa-actrow').forEach(function(r){ r.classList.remove('active'); });
@@ -365,6 +502,7 @@
       empty.style.display = 'none';
       label.textContent = num || '';
       warnBox.innerHTML=''; decRows.innerHTML=''; decForm.style.display='none';
+      summaryBox.style.display='none'; window._lastCatalogData=null;
       // ревизия (продолжить/прекратить, адаптация) — только для актов, не для СФ
       if(type !== 'invoice'){
         decForm.action = '/documents/financial-acts/'+id+'/rebuild';

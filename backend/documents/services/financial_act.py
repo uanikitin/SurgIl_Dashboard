@@ -51,6 +51,16 @@ def _fmt_range(d1: date, d2: date) -> str:
     return f"{d1.strftime('%d.%m.%Y')}-{d2.strftime('%d.%m.%Y')}"
 
 
+_MONTH_RU = ["", "января", "февраля", "марта", "апреля", "мая", "июня",
+             "июля", "августа", "сентября", "октября", "ноября", "декабря"]
+
+
+def _period_label_ru(year: int, month: int) -> str:
+    """Русский период: '01-30 июня 2026'."""
+    _, last = monthrange(year, month)
+    return f"01-{last:02d} {_MONTH_RU[month]} {year}"
+
+
 # ─────────────────────────── пропись (сум/тийин) ───────────────────────────
 
 def _tiyin_word(n: int) -> str:
@@ -109,6 +119,21 @@ def _clip(status: WellStatus, p_start: date, p_end: date) -> tuple[date, date] |
     if e < s:
         return None
     return s, e
+
+
+def _merge_intervals(intervals: list[tuple[date, date]]) -> list[tuple[date, date]]:
+    """Объединяет пересекающиеся/смежные интервалы [(s1,e1), ...] → [(S,E), ...]."""
+    if not intervals:
+        return []
+    sorted_ivs = sorted(intervals, key=lambda x: x[0])
+    merged: list[list[date]] = [[sorted_ivs[0][0], sorted_ivs[0][1]]]
+    for s, e in sorted_ivs[1:]:
+        # смежные (s <= prev_end + 1 день) или пересекающиеся
+        if s <= merged[-1][1] + timedelta(days=1):
+            merged[-1][1] = max(merged[-1][1], e)
+        else:
+            merged.append([s, e])
+    return [(s, e) for s, e in merged]
 
 
 def _wells_by_status(db: Session, status_name: str, dt_from: datetime, dt_to: datetime):
@@ -220,52 +245,83 @@ def _build_rows(db: Session, year: int, month: int, decisions: dict | None = Non
     catalog: list[dict] = []
     reagent_intervals: dict[str, list] = {}  # wkey -> интервалы для подсчёта реагентов
 
-    # ── Адаптация: решение по скважине ──
+    # ── Адаптация: решение по скважине (расчёт по галочкам) ──
+    # Галочки: adaptation_fee (185М), time (дни→оптимизация), reagents (дозирование)
+    # mode — пункт договора (4.2/4.3.1/4.3.2) для отчётности, НЕ влияет на расчёт
     for wkey in sorted(adapt, key=lambda x: (len(x), x)):
         d = adapt[wkey]
-        default_mode = "adaptation" if d["valid"] else "exclude"
         dec = decisions.get(wkey, {})
+        # mode по умолчанию: adaptation (если валидна), иначе exclude
+        default_mode = "adaptation" if d["valid"] else "exclude"
         mode = dec.get("mode", default_mode)
-        reimb_reagents = bool(dec.get("reagents", True))
-        reimb_time = bool(dec.get("time", True))
+        # галочки: по умолчанию для adaptation=185М, для остальных по старой логике
+        default_fee = mode in ("adaptation", "4.2", "4.3.1", "effective")
+        adaptation_fee = bool(dec.get("adaptation_fee", default_fee))
+        reimb_time = bool(dec.get("time", False))
+        reimb_reagents = bool(dec.get("reagents", mode in ("ineffective", "4.3.2")))
+
         w_warn = []
         if not d["valid"]:
             w_warn.append(f"адаптация < {ADAPT_MIN_DAYS} дня ({d['days']} дн) — исключена")
             mode = "exclude"
+            adaptation_fee = False
         elif d["warn_short"]:
             w_warn.append(f"адаптация {d['days']} дн (< ориентира {ADAPT_WARN_DAYS}) — проверить")
 
-        if mode == "adaptation":
+        # 185М по галочке adaptation_fee
+        if adaptation_fee:
             price = _price_for(db, "adaptation", d["well_id"], p_start) or Decimal("0")
             rows.append(_row("adaptation", "Адаптация / Adaptation", wkey,
                              _fmt_range(d["start"], d["end"]), "скв операция",
                              d["count"], price, amount=price * Decimal(d["count"])))
-        elif mode == "ineffective":
+
+        # время и реагенты по галочкам (клип по месяцу)
+        clip_start = max(d["start"], p_start)
+        clip_end = min(d["end"], p_end)
+        if clip_end >= clip_start:
             if reimb_time:
-                r = opt_row(d["well_id"], wkey, d["start"], d["end"])
-                if r:
-                    rows.append(r)
+                # добавляем в opt для объединения с оптимизацией → одна строка
+                o = opt.setdefault(wkey, {"well_id": d["well_id"], "intervals": []})
+                o["intervals"].append((clip_start, clip_end))
             if reimb_reagents:
-                reagent_intervals.setdefault(wkey, []).append((d["start"], d["end"]))
-        # mode == "exclude" → ничего
+                reagent_intervals.setdefault(wkey, []).append((clip_start, clip_end))
+
         warnings.extend(f"скв.{wkey}: {w}" for w in w_warn)
         catalog.append({"well": wkey, "stage": "adaptation",
                         "period": _fmt_range(d["start"], d["end"]), "days": d["days"],
                         "valid": d["valid"], "mode": mode,
-                        "reagents": reimb_reagents, "time": reimb_time, "warnings": w_warn})
+                        "adaptation_fee": adaptation_fee, "reagents": reimb_reagents,
+                        "time": reimb_time, "warnings": w_warn})
 
     # ── Оптимизация (реальный статус): всегда billable, реагенты за период оптимизации ──
+    # Интервалы могут включать добавленные из адаптации (exclude/ineffective + time)
     for wkey in sorted(opt, key=lambda x: (len(x), x)):
         o = opt[wkey]
-        total = 0
-        for s, e in o["intervals"]:
-            r = opt_row(o["well_id"], wkey, s, e)
-            if r:
-                rows.append(r); total += (e - s).days
-        reagent_intervals.setdefault(wkey, []).extend(o["intervals"])
-        per = _fmt_range(o["intervals"][0][0], o["intervals"][-1][1]) if o["intervals"] else ""
-        catalog.append({"well": wkey, "stage": "optimization", "period": per,
-                        "days": total, "mode": "optimization", "warnings": []})
+        # объединяем все интервалы (адаптация+оптимизация) → одна строка
+        merged = _merge_intervals(o["intervals"])
+        if not merged:
+            continue
+        # считаем сумму по дням всех интервалов
+        total_amount = Decimal("0")
+        total_days = 0
+        for s, e in merged:
+            days = (e - s).days
+            total_days += days
+            for i in range(days):
+                monthly = _opt_monthly_on(db, o["well_id"], s + timedelta(days=i)) or Decimal("0")
+                total_amount += _money(monthly / Decimal(dim))
+        if total_days <= 0:
+            continue
+        # одна строка с объединённым периодом (от начала первого до конца последнего)
+        period_start = merged[0][0]
+        period_end = merged[-1][1]
+        daily = (_opt_monthly_on(db, o["well_id"], period_start) or Decimal("0")) / Decimal(dim)
+        rows.append(_row("optimization",
+                         "Оптимизация (по формуле дни/дней в месяце × ежемесячный платёж) / Optimization",
+                         wkey, _fmt_range(period_start, period_end), "сут", total_days, _money(daily), amount=total_amount))
+        reagent_intervals.setdefault(wkey, []).extend(merged)
+        catalog.append({"well": wkey, "stage": "optimization", "period": _fmt_range(period_start, period_end),
+                        "days": total_days, "mode": "optimization", "warnings": []})
 
     # ── Дозирование: подсчёт реагентов по собранным интервалам скважин ──
     dosing = {"foam": [], "inhibitor": []}
@@ -341,8 +397,9 @@ def create_invoice_from_act(db: Session, act_id: int,
     meta["invoice_no"] = f"{seq}-c"
     meta["act_ref"] = act.doc_number
 
+    inv_doc_number = f"СФ №{seq} {_period_label_ru(year, month)}"
     inv = Document(
-        doc_type_id=dt.id, doc_number=f"СФ-{year}-{month:02d}", well_id=None,
+        doc_type_id=dt.id, doc_number=inv_doc_number, well_id=None,
         period_start=act.period_start, period_end=act.period_end,
         period_month=month, period_year=year, status="draft",
         created_by_name=created_by_name, parent_id=act.id, meta=meta,
@@ -459,6 +516,7 @@ def build_financial_act(db: Session, year: int, month: int,
         "sign_sigs": sign_sigs if sign_sigs is not None else _DEFAULT_SIGS,
     }
 
+    doc_number_new = f"Акт №{seq} {_period_label_ru(year, month)}"
     if keep is not None:
         # пересборка на месте — id сохраняется, СФ остаётся привязанной
         keep.status = "draft"
@@ -466,13 +524,14 @@ def build_financial_act(db: Session, year: int, month: int,
         keep.period_start, keep.period_end = p_start, p_end
         keep.period_month, keep.period_year = month, year
         keep.meta = meta_val
+        keep.doc_number = doc_number_new
         db.query(DocumentItem).filter(DocumentItem.document_id == keep.id).delete(synchronize_session=False)
         db.flush()
         doc = keep
     else:
         doc = Document(
             doc_type_id=dt.id,
-            doc_number=f"FA-{year}-{month:02d}",  # уникален по периоду; act_no (№) — в meta
+            doc_number=doc_number_new,
             well_id=None,
             period_start=p_start, period_end=p_end,
             period_month=month, period_year=year,

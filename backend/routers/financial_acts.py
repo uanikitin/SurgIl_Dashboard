@@ -6,13 +6,15 @@
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
+from calendar import monthrange
+from io import BytesIO
 
 import sqlalchemy as sa
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
 from backend.db import get_db
@@ -189,11 +191,30 @@ def financial_act_catalog(doc_id: int, request: Request, db: Session = Depends(g
     m = doc.meta or {}
     decisions = m.get("well_decisions", {})
     catalog, warnings = get_well_catalog(db, doc.period_year, doc.period_month, decisions)
+    # строки акта для сводки
+    items = [{
+        "work_type": it.work_type,
+        "well": it.well_number,
+        "period": it.period_label,
+        "unit": it.unit,
+        "qty": it.quantity,
+        "price": float(it.price_per_unit) if it.price_per_unit else 0,
+        "amount": float(it.amount) if it.amount else 0,
+        "vat": float(it.vat_amount) if it.vat_amount else 0,
+        "total": float(it.amount_with_vat) if it.amount_with_vat else 0,
+    } for it in doc.items]
     return JSONResponse({
         "catalog": catalog, "warnings": warnings, "decisions": decisions,
         "stop_wells": m.get("stop_wells", []),
         "continue_clause": m.get("continue_clause", "3.9"),
         "stop_clause": m.get("stop_clause", "3.17"),
+        "items": items,
+        "totals": {
+            "amount": m.get("total_amount"),
+            "vat": m.get("total_vat"),
+            "with_vat": m.get("total_with_vat"),
+        },
+        "period": {"month": doc.period_month, "year": doc.period_year},
     })
 
 
@@ -250,11 +271,13 @@ async def financial_act_rebuild(doc_id: int, request: Request, db: Session = Dep
     adapt_wells = [c["well"] for c in catalog if c.get("stage") == "adaptation"]
     opt_wells = [c["well"] for c in catalog if c.get("stage") == "optimization"]
 
-    # решения по адаптации (mode_<well>, reagents_<well>, time_<well>)
+    # решения по адаптации (mode, adaptation_fee, reagents, time)
+    # mode = пункт договора (4.2/4.3.1/4.3.2), галочки определяют расчёт
     decisions = {}
     for w in adapt_wells:
         decisions[w] = {
-            "mode": form.get(f"mode_{w}", "adaptation"),
+            "mode": form.get(f"mode_{w}", "4.2"),
+            "adaptation_fee": form.get(f"adaptation_fee_{w}") is not None,
             "reagents": form.get(f"reagents_{w}") is not None,
             "time": form.get(f"time_{w}") is not None,
         }
@@ -424,3 +447,229 @@ def reagent_update(reagent_id: int, request: Request, act_group: str = Form(...)
     r.unit_cost = float(unit_cost) if unit_cost.strip() else None
     db.commit()
     return _redirect(f"Реагент «{r.name}» обновлён")
+
+
+# ─────────────────── Выгрузка периодов скважин ───────────────────
+
+@router.get("/documents/financial-acts/export-periods")
+def export_periods(request: Request, db: Session = Depends(get_db)):
+    """Выгрузка отчёта по периодам скважин (Наблюдение/Адаптация/Оптимизация) в Excel."""
+    _require_admin(request)
+    import pandas as pd
+
+    USD_RATE = 12900  # Курс доллара
+
+    # Загружаем цены
+    prices_result = db.execute(sa.text('''
+        SELECT work_type, price_per_unit FROM contract_price
+    '''))
+    prices = {r.work_type: float(r.price_per_unit) for r in prices_result}
+
+    # Адаптация - фиксированная сумма, Оптимизация - за день
+    ADAPTATION_PRICE = prices.get('adaptation', 185_000_000)
+    OPTIMIZATION_DAILY = prices.get('optimization', 45_200_000) / 30
+    FOAM_DOSING_PRICE = prices.get('foam_dosing', 468_630)
+    INHIBITOR_DOSING_PRICE = prices.get('inhibitor_dosing', 507_375)
+
+    # Загружаем классификацию реагентов
+    reagent_groups_result = db.execute(sa.text('''
+        SELECT name, act_group FROM reagent_catalog WHERE act_group IS NOT NULL
+    '''))
+    REAGENT_GROUPS = {r.name: r.act_group for r in reagent_groups_result}
+
+    # Загружаем периоды
+    result = db.execute(sa.text('''
+        SELECT w.name as well, ws.status, ws.dt_start, ws.dt_end
+        FROM well_status ws
+        JOIN wells w ON ws.well_id = w.id
+        WHERE ws.status IN ('Наблюдение', 'Адаптация', 'Оптимизация')
+        ORDER BY ws.dt_start
+    '''))
+    periods = result.fetchall()
+
+    if not periods:
+        raise HTTPException(status_code=404, detail="Нет данных о периодах")
+
+    now = datetime.now(timezone.utc)
+    STATUS_ORDER = {'Наблюдение': 1, 'Адаптация': 2, 'Оптимизация': 3}
+
+    # Диапазон месяцев
+    min_date = min(p.dt_start for p in periods)
+    max_date = max(p.dt_end or now for p in periods)
+
+    months = []
+    current = datetime(min_date.year, min_date.month, 1, tzinfo=timezone.utc)
+    end = datetime(max_date.year, max_date.month, 1, tzinfo=timezone.utc)
+    while current <= end:
+        months.append(current)
+        if current.month == 12:
+            current = datetime(current.year + 1, 1, 1, tzinfo=timezone.utc)
+        else:
+            current = datetime(current.year, current.month + 1, 1, tzinfo=timezone.utc)
+
+    output_rows = []
+    for month_start in months:
+        _, last_day = monthrange(month_start.year, month_start.month)
+        month_end = datetime(month_start.year, month_start.month, last_day, 23, 59, 59, tzinfo=timezone.utc)
+        month_name = month_start.strftime('%Y %B')
+
+        active_periods = []
+        for p in periods:
+            p_start = p.dt_start
+            p_end = p.dt_end or now
+            if p_start <= month_end and p_end >= month_start:
+                effective_start = max(p_start, month_start)
+                effective_end = min(p_end, month_end)
+                days_in_month = (effective_end - effective_start).days + 1
+                if days_in_month < 1:
+                    days_in_month = 1
+                # Адаптация - фиксированная, Оптимизация - за день
+                if p.status == 'Адаптация':
+                    cost = ADAPTATION_PRICE
+                elif p.status == 'Оптимизация':
+                    cost = days_in_month * OPTIMIZATION_DAILY
+                else:
+                    cost = 0
+                active_periods.append({
+                    'well': p.well or 'Без имени',
+                    'status': p.status,
+                    'status_order': STATUS_ORDER.get(p.status, 99),
+                    'period_start': p_start.strftime('%d.%m.%Y'),
+                    'period_end': p_end.strftime('%d.%m.%Y') if p.dt_end else 'по н.в.',
+                    'days_in_month': days_in_month,
+                    'cost': cost,
+                    'cost_usd': cost / USD_RATE
+                })
+
+        if active_periods:
+            output_rows.append({
+                'Месяц': month_name, 'Скважина': '', 'Период': '',
+                'Начало периода': '', 'Конец периода': '', 'Дней в месяце': '',
+                'Стоимость (сум)': '', 'Стоимость ($)': ''
+            })
+            for ap in sorted(active_periods, key=lambda x: (x['status_order'], x['well'])):
+                output_rows.append({
+                    'Месяц': '', 'Скважина': ap['well'], 'Период': ap['status'],
+                    'Начало периода': ap['period_start'], 'Конец периода': ap['period_end'],
+                    'Дней в месяце': ap['days_in_month'],
+                    'Стоимость (сум)': ap['cost'], 'Стоимость ($)': round(ap['cost_usd'], 2)
+                })
+
+    output_df = pd.DataFrame(output_rows)
+
+    # Определяем периоды адаптации для исключения шашек
+    adaptation_periods = {}  # {well: [(start, end), ...]}
+    for p in periods:
+        if p.status == 'Адаптация':
+            well = p.well or 'Без имени'
+            if well not in adaptation_periods:
+                adaptation_periods[well] = []
+            adaptation_periods[well].append((p.dt_start, p.dt_end or now))
+
+    def is_in_adaptation(well, event_time):
+        """Проверяет, попадает ли событие в период адаптации"""
+        if well not in adaptation_periods:
+            return False
+        for start, end in adaptation_periods[well]:
+            if start <= event_time <= end:
+                return True
+        return False
+
+    # Загружаем данные по шашкам с датой события
+    reagent_result = db.execute(sa.text('''
+        SELECT
+            TO_CHAR(event_time, 'YYYY-MM') as month,
+            well,
+            reagent,
+            event_time,
+            SUM(qty) as total_qty,
+            COUNT(*) as count
+        FROM events
+        WHERE event_type = 'reagent' AND reagent IS NOT NULL AND reagent != ''
+        GROUP BY month, well, reagent, event_time
+        ORDER BY month, well, reagent
+    '''))
+    reagent_data = reagent_result.fetchall()
+
+    # Группируем шашки по месяцам со стоимостью
+    reagent_rows = []
+    current_month = None
+    for r in reagent_data:
+        if r.month != current_month:
+            current_month = r.month
+            reagent_rows.append({
+                'Месяц': r.month, 'Скважина': '', 'Реагент': '', 'Количество': '',
+                'Вбросов': '', 'Группа': '', 'Стоимость (сум)': '', 'Стоимость ($)': '', 'Примечание': ''
+            })
+        # Определяем группу и цену
+        group = REAGENT_GROUPS.get(r.reagent, 'foam')
+        price_per_op = INHIBITOR_DOSING_PRICE if group == 'inhibitor' else FOAM_DOSING_PRICE
+        cost = r.count * price_per_op
+
+        # Проверяем, в адаптации ли
+        in_adapt = is_in_adaptation(r.well, r.event_time)
+        note = 'Адаптация (не возм.)' if in_adapt else ''
+        if in_adapt:
+            cost = 0
+
+        reagent_rows.append({
+            'Месяц': '', 'Скважина': r.well, 'Реагент': r.reagent,
+            'Количество': r.total_qty, 'Вбросов': r.count,
+            'Группа': 'Ингибитор' if group == 'inhibitor' else 'Пенный',
+            'Стоимость (сум)': cost, 'Стоимость ($)': round(cost / USD_RATE, 2),
+            'Примечание': note
+        })
+
+    reagent_df = pd.DataFrame(reagent_rows) if reagent_rows else pd.DataFrame()
+
+    # Сводка по шашкам за месяц (без разбивки по скважинам)
+    summary_result = db.execute(sa.text('''
+        SELECT
+            TO_CHAR(event_time, 'YYYY-MM') as month,
+            reagent,
+            SUM(qty) as total_qty,
+            COUNT(*) as count
+        FROM events
+        WHERE event_type = 'reagent' AND reagent IS NOT NULL AND reagent != ''
+        GROUP BY month, reagent
+        ORDER BY month, reagent
+    '''))
+    summary_data = summary_result.fetchall()
+
+    summary_rows = []
+    current_month = None
+    for r in summary_data:
+        if r.month != current_month:
+            current_month = r.month
+            summary_rows.append({
+                'Месяц': r.month, 'Реагент': '', 'Количество': '', 'Вбросов': '',
+                'Группа': '', 'Цена за вброс': '', 'Стоимость (сум)': '', 'Стоимость ($)': ''
+            })
+        group = REAGENT_GROUPS.get(r.reagent, 'foam')
+        price_per_op = INHIBITOR_DOSING_PRICE if group == 'inhibitor' else FOAM_DOSING_PRICE
+        cost = r.count * price_per_op
+        summary_rows.append({
+            'Месяц': '', 'Реагент': r.reagent, 'Количество': r.total_qty, 'Вбросов': r.count,
+            'Группа': 'Ингибитор' if group == 'inhibitor' else 'Пенный',
+            'Цена за вброс': price_per_op,
+            'Стоимость (сум)': cost, 'Стоимость ($)': round(cost / USD_RATE, 2)
+        })
+
+    summary_df = pd.DataFrame(summary_rows) if summary_rows else pd.DataFrame()
+
+    # Генерируем Excel в память
+    buffer = BytesIO()
+    with pd.ExcelWriter(buffer, engine='openpyxl') as writer:
+        output_df.to_excel(writer, index=False, sheet_name='Периоды по месяцам')
+        if not summary_df.empty:
+            summary_df.to_excel(writer, index=False, sheet_name='Шашки по месяцам')
+        if not reagent_df.empty:
+            reagent_df.to_excel(writer, index=False, sheet_name='Шашки по скважинам')
+    buffer.seek(0)
+
+    filename = f"periods_{datetime.now().strftime('%Y%m%d')}.xlsx"
+    return StreamingResponse(
+        buffer,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"}
+    )

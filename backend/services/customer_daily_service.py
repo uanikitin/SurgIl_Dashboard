@@ -2042,10 +2042,10 @@ def monthly_description(months: list[dict[str, Any]]) -> list[dict[str, str]]:
         if slope is None:
             return "тренд: данных мало"
         if abs(slope) < 0.05:
-            return f"тренд плоский ({slope:+.2f}{unit_per_day})"
+            return f"стабильная динамика (линейный тренд {slope:+.2f}{unit_per_day})"
         if slope > 0:
-            return f"рост ({slope:+.2f}{unit_per_day})"
-        return f"снижение ({slope:+.2f}{unit_per_day})"
+            return f"тенденция к росту (линейный тренд {slope:+.2f}{unit_per_day})"
+        return f"тенденция к снижению (линейный тренд {slope:+.2f}{unit_per_day})"
 
     out = []
     prev = None
@@ -2150,86 +2150,134 @@ def monthly_description(months: list[dict[str, Any]]) -> list[dict[str, str]]:
 def period_summary_text(
     analysis: dict[str, Any], months: list[dict[str, Any]] | None = None,
 ) -> str:
-    """Короткая сводка по периоду (1–2 предложения) с ключевыми числами.
+    """Развёрнутая сводка по периоду для PDF-отчёта (раздел 2.N).
 
-    Используется как вступительный текст к подразделу периода в PDF-отчёте.
-
-    Структура автоописания (ТЗ §3 раздел 2):
-    «Анализ периода YYYY-MM-DD … YYYY-MM-DD на основании данных заказчика.
-    N сут. Тип данных: суточные сводки. За период доступно N сут. Q общий: ...»
+    Структура (3 абзаца):
+    1. Вступление: N суток, источник данных, перечень параметров.
+    2. Дебиты и перепад давления: средние и медианные значения.
+    3. Простои, тренд Q, лучший/худший месяц.
     """
-    parts: list[str] = []
     days = analysis.get("days_count") or 0
-    pf = analysis.get("period_from")
-    pt = analysis.get("period_to")
-    # Шапка-описание раздела 2 (формализованный заголовок-блок)
-    if pf and pt:
-        parts.append(
-            f"Анализ периода {pf} … {pt} на основании данных заказчика "
-            f"(суточные сводки УзКорГаз, {days} сут.). "
-            f"Параметры: устьевое, затрубное, шлейфовое и статическое "
-            f"давление; общий и рабочий дебиты газа; простой."
+
+    # ── Абзац 1: Вступление ──
+    para1 = (
+        f"Рассматриваемый период включает {days} суток наблюдений по данным "
+        f"суточных сводок СП ООО «Uz-Kor Gas Chemical». Анализ охватывает "
+        f"устьевое, затрубное, шлейфовое и статическое давление, общий и "
+        f"рабочий дебиты газа, перепад давления и продолжительность простоев."
+    )
+
+    # ── Абзац 2: Дебиты и ΔP ──
+    para2_parts: list[str] = []
+    q_avg = analysis.get("q_total_avg")
+    q_med = analysis.get("q_total_median")
+    if q_avg is not None and q_med is not None:
+        para2_parts.append(
+            f"Средний общий дебит газа за период составил {q_avg:.1f} тыс. м³/сут "
+            f"при медианном значении {q_med:.1f} тыс. м³/сут."
         )
-    else:
-        parts.append(f"За период доступно {days} сут.")
+    elif q_avg is not None:
+        para2_parts.append(
+            f"Средний общий дебит газа за период составил {q_avg:.1f} тыс. м³/сут."
+        )
 
-    if analysis.get("q_total_avg") is not None:
-        q_avg = analysis["q_total_avg"]; q_med = analysis.get("q_total_median")
-        if q_med is not None:
-            parts.append(
-                f"Q общий: ср. {q_avg:.1f}, мед. {q_med:.1f} тыс.м³/сут."
-            )
-        else:
-            parts.append(f"Q общий ср.: {q_avg:.1f} тыс.м³/сут.")
-    if analysis.get("q_working_avg") is not None:
-        qw_avg = analysis["q_working_avg"]; qw_med = analysis.get("q_working_median")
-        if qw_med is not None:
-            parts.append(
-                f"Q рабочий: ср. {qw_avg:.1f}, мед. {qw_med:.1f} тыс.м³/сут."
-            )
-    if analysis.get("dp_median") is not None:
-        dp_med = analysis["dp_median"]; dp_avg = analysis.get("dp_avg")
-        if dp_avg is not None:
-            parts.append(f"ΔP: ср. {dp_avg:.2f}, мед. {dp_med:.2f} кгс/см².")
-        else:
-            parts.append(f"ΔP мед.: {dp_med:.2f} кгс/см².")
-    if analysis.get("shutdown_min_total") is not None:
-        sd_total = float(analysis["shutdown_min_total"])
-        sd_days = analysis.get("shutdown_days_count") or 0
+    qw_avg = analysis.get("q_working_avg")
+    qw_med = analysis.get("q_working_median")
+    if qw_avg is not None and qw_med is not None:
+        para2_parts.append(
+            f"Средний рабочий дебит составил {qw_avg:.1f} тыс. м³/сут, "
+            f"медианный — {qw_med:.1f} тыс. м³/сут."
+        )
+    elif qw_avg is not None:
+        para2_parts.append(
+            f"Средний рабочий дебит составил {qw_avg:.1f} тыс. м³/сут."
+        )
+
+    dp_avg = analysis.get("dp_avg")
+    dp_med = analysis.get("dp_median")
+    if dp_avg is not None and dp_med is not None:
+        para2_parts.append(
+            f"Средний перепад давления составил {dp_avg:.2f} кгс/см², "
+            f"медианный — {dp_med:.2f} кгс/см²."
+        )
+    elif dp_med is not None:
+        para2_parts.append(
+            f"Медианный перепад давления составил {dp_med:.2f} кгс/см²."
+        )
+
+    para2 = " ".join(para2_parts) if para2_parts else ""
+
+    # ── Абзац 3: Простои, тренд, лучший/худший месяц ──
+    para3_parts: list[str] = []
+
+    # Простои
+    sd_total = analysis.get("shutdown_min_total")
+    sd_days = analysis.get("shutdown_days_count") or 0
+    if sd_total is not None:
+        sd_total = float(sd_total)
         if sd_total > 0:
-            parts.append(
-                f"Простой: суммарно {sd_total:.0f} мин (~{sd_total/60:.1f} ч) "
-                f"за {sd_days} сут."
+            para3_parts.append(
+                f"Суммарная продолжительность простоев составила {sd_total:.0f} мин "
+                f"(около {sd_total / 60:.1f} ч), простои зафиксированы в течение "
+                f"{sd_days} суток."
             )
         else:
-            parts.append("Простоев за период не зафиксировано.")
+            para3_parts.append("Простоев за период не зафиксировано.")
 
-    # Тренд Q (если есть q_trend от compute_period_analysis)
+    # Тренд Q
     qt = analysis.get("q_trend") or {}
     slope = qt.get("slope_per_day")
     if slope is not None:
         if abs(slope) < 0.05:
-            parts.append(f"Тренд Q рабочий — плоский ({slope:+.2f}/день).")
+            para3_parts.append(
+                "В целом за рассматриваемый период рабочий дебит характеризуется "
+                "стабильной динамикой без выраженного направленного изменения."
+            )
         elif slope > 0:
-            parts.append(f"Тренд Q рабочий — рост ({slope:+.2f} тыс.м³/сут за день).")
+            para3_parts.append(
+                "В целом за рассматриваемый период рабочий дебит демонстрирует "
+                "тенденцию к росту."
+            )
         else:
-            parts.append(f"Тренд Q рабочий — снижение ({slope:+.2f} тыс.м³/сут за день).")
+            para3_parts.append(
+                "В целом за рассматриваемый период рабочий дебит демонстрирует "
+                "тенденцию к снижению."
+            )
 
-    # Лучший/худший месяц по Q общему среднему
+    # Лучший/худший месяц
     if months and len(months) >= 2:
         with_q = [m for m in months if m.get("mean_q_total") is not None]
         if len(with_q) >= 2:
             best = max(with_q, key=lambda m: m["mean_q_total"])
             worst = min(with_q, key=lambda m: m["mean_q_total"])
             if best is not worst:
-                parts.append(
-                    f"Лучший месяц: {best['month_label']} "
-                    f"(Q общ. ср. {best['mean_q_total']:.1f}); "
-                    f"худший: {worst['month_label']} "
-                    f"({worst['mean_q_total']:.1f} тыс.м³/сут)."
+                para3_parts.append(
+                    f"Наиболее высокий среднемесячный общий дебит отмечен "
+                    f"в {best['month_label']} — {best['mean_q_total']:.1f} тыс. м³/сут, "
+                    f"наиболее низкий — в {worst['month_label']} — "
+                    f"{worst['mean_q_total']:.1f} тыс. м³/сут."
                 )
 
-    return " ".join(parts)
+    para3 = " ".join(para3_parts) if para3_parts else ""
+
+    # Собираем абзацы через двойной перевод строки (для LaTeX/HTML)
+    paragraphs = [p for p in [para1, para2, para3] if p]
+    return "\n\n".join(paragraphs)
+
+
+def chapter_intro_text(well_number: str | int) -> str:
+    """Вступительный текст к разделу «Анализ исходных данных» (раздел 2).
+
+    Генерируется автоматически, если пользователь не создал свой chapter_intro.
+    """
+    return (
+        f"В разделе представлен анализ работы скважины №{well_number} по данным "
+        f"суточных сводок СП ООО «Uz-Kor Gas Chemical». Проведена оценка динамики "
+        f"основных эксплуатационных показателей, характерных диапазонов работы "
+        f"скважины, темпов их изменения и устойчивости режима. Полученные результаты "
+        f"используются для фиксации исходных параметров работы скважины и "
+        f"последующего сравнительного анализа."
+    )
 
 
 def well_chart_payload(df: pd.DataFrame) -> dict[str, Any]:

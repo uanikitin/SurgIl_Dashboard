@@ -541,6 +541,7 @@ def collect_stage_stats(
     purge_venting_count_summary = 0
     purge_venting_hours = 0.0
     purge_buildup_hours = 0.0
+    purge_loss_total = None   # суммарные потери газа при стравливании (тыс.м³), ТЗ п.6
     purge_cycles_detail: list[dict] = []  # детали по каждой продувке (для таблицы «Анализ продувок»)
 
     if not hourly.empty:
@@ -666,6 +667,9 @@ def collect_stage_stats(
             if pvc is not None: purge_venting_count_summary = int(pvc)
             if pvh is not None: purge_venting_hours = float(pvh)
             if pbh is not None: purge_buildup_hours = float(pbh)
+            # Суммарные потери газа при стравливании в атмосферу (тыс.м³) — ТЗ п.6.
+            plt = summary_flow.get("purge_loss_total")
+            if plt is not None: purge_loss_total = float(plt)
         except ValueError as e:
             log.warning(
                 "collect_stage_stats: full_pipeline no data for %s (%s..%s): %s",
@@ -903,6 +907,44 @@ def collect_stage_stats(
             "p_line": p_line_val,
         })
 
+    # ПОЛНЫЙ список событий (ВСЕ фазы продувки start/press/stop, все типы) — только
+    # для таблицы «Приложение 1» главы «Отчёт за период».
+    # events_for_chart/event_markers НЕ трогаем: они намеренно отфильтрованы
+    # (1 продувка = 1 событие по 'start'), иначе на графике появятся тройные маркеры,
+    # а счёт продувок (purge_count) утроится. Поэтому отдельный запрос — тот же фильтр
+    # окна, но без свёртки фаз.
+    events_all: list[dict] = []
+    all_rows = db.execute(text("""
+        SELECT event_time, event_type, reagent, qty, description, p_tube, p_line, purge_phase
+        FROM events
+        WHERE well = :wno
+          AND event_type IN ('purge', 'reagent', 'equip', 'other')
+          AND event_time <= :end
+          AND (
+                event_time >= :start
+                OR (event_type = 'equip' AND event_time >= :equip_start)
+          )
+        ORDER BY event_time
+    """), {
+        "wno": str(well.number), "start": local_start, "end": local_end,
+        "equip_start": _equip_start,
+    }).fetchall()
+    for r in all_rows:
+        if not r[0]:
+            continue
+        events_all.append({
+            "t": r[0].isoformat(timespec="minutes"),
+            "type": r[1],
+            "label": r[2] or r[4] or "",
+            "reagent": r[2] or "",
+            "qty": float(r[3]) if r[3] else None,
+            "amount": float(r[3]) if r[3] else None,
+            "description": r[4] or "",
+            "p_tube": round(float(r[5]), 1) if r[5] is not None else None,
+            "p_line": round(float(r[6]), 1) if r[6] is not None else None,
+            "phase": r[7],
+        })
+
     # Компактные часовые данные для интерактивных графиков (frontend)
     chart_data = None
     if not hourly.empty:
@@ -998,6 +1040,7 @@ def collect_stage_stats(
         "purge_venting_count": purge_venting_count_summary,
         "purge_venting_hours": purge_venting_hours,
         "purge_buildup_hours": purge_buildup_hours,
+        "purge_loss_total": purge_loss_total,
         "purge_cycles": purge_cycles_detail,
         "other_events": other_events,
         "reagent_count": reagent_count,
@@ -1012,6 +1055,9 @@ def collect_stage_stats(
         # Данные для интерактивных графиков (frontend)
         "chart_data": chart_data,
         "events_for_chart": events_for_chart,
+        # Полный журнал событий (все фазы продувки) — таблица «Приложение 1».
+        # Маркеры графиков/счётчики продувок используют events_for_chart.
+        "events_all": events_all,
     }
 
 
@@ -2063,17 +2109,21 @@ def generate_stage_narrative(
         f"по {stage['date_to'].strftime('%d.%m.%Y') if hasattr(stage['date_to'], 'strftime') else stage['date_to']})."
     )
 
-    # Рабочее время
+    # Рабочее время. ВАЖНО: working_hours/downtime_hours/КИВ считаются от duration_h
+    # (full_pipeline: working = duration − downtime), поэтому знаменатель фразы —
+    # (working + downtime), а НЕ hours_with_data (число часов С ДАННЫМИ, оно меньше
+    # и давало абсурд «работала 527 ч из 467 ч»). КИВ = working/(working+downtime).
     wh = stage.get("working_hours") or 0
     hwd = stage.get("hours_with_data") or 0
     kiv = stage.get("utilization_pct")
     dwh = stage.get("downtime_hours") or 0
-    if hwd > 0:
-        parts = [f"Скважина работала {wh:.1f} ч из {hwd:.1f} ч наблюдения"]
+    total_h = wh + dwh  # согласовано с working/downtime/КИВ (= длительность периода)
+    if total_h > 0:
+        parts = [f"Скважина работала {wh:.1f} ч из {total_h:.1f} ч периода"]
         if kiv is not None:
-            parts.append(f"коэффициент использования времени (КИВ) составил {kiv:.1f}%")
+            parts.append(f"Коэффициент использования времени (КИВ) составил {kiv:.1f}%")
         if dwh > 0:
-            parts.append(f"зафиксировано {dwh:.1f} ч простоев")
+            parts.append(f"Зафиксировано {dwh:.1f} ч простоев")
         lines.append(". ".join(parts) + ".")
     else:
         lines.append("За этап отсутствуют данные давления для анализа времени работы.")
@@ -3411,12 +3461,15 @@ def collect_report_data(
     # Если выбран только один chapter — пропустим расчёты остальных глав.
     # Если fast_block_only — графики самих stages не рендерим (видна только
     # плитка блока, графики этапа в этом превью не показываются).
-    _need_obs    = (fast_chapter_only in (None, "observation"))
-    _need_adapt  = (fast_chapter_only in (None, "adaptation"))
+    # 'charts_compare' — глава §5 целиком состоит из stage-графиков наблюдения/
+    # адаптации/оптимума: без этих гейтов её изолированная сборка (кэш глав)
+    # выходила пустой (заголовок без графиков).
+    _need_obs    = (fast_chapter_only in (None, "observation", "charts_compare"))
+    _need_adapt  = (fast_chapter_only in (None, "adaptation", "charts_compare"))
     _need_period = (fast_chapter_only in (None, "period"))
     _need_works  = (fast_chapter_only in (None, "works"))
     _need_customer = (fast_chapter_only in (None, "customer_data"))
-    _need_optimal = (fast_chapter_only in (None, "adaptation"))
+    _need_optimal = (fast_chapter_only in (None, "adaptation", "charts_compare"))
     _need_reagent = include_reagent_effectiveness and (fast_chapter_only in (None, "adaptation"))
     _need_tiles   = (fast_chapter_only in (None, "observation", "adaptation"))
     _need_map     = render_charts and (fast_chapter_only in (None, "well_info"))
@@ -3600,9 +3653,11 @@ def collect_report_data(
             elif kind in ("adaptation_period_analysis", "adaptation_comparison",
                           "optimal_window", "reagent_irv_summary",
                           "adaptation_effectiveness"):
+                # Роутинг по ГЛАВЕ (params.chapter), НЕ по whitelist kind'ов:
+                # любой adaptation-family блок с chapter='period' → «Отчёт за период».
+                # (Раньше whitelist ронял adaptation_comparison/optimal_window в адаптацию.)
                 _eff_target = (period_blocks
-                               if (kind in ("adaptation_effectiveness", "reagent_irv_summary")
-                                   and p.get("chapter") == "period")
+                               if p.get("chapter") == "period"
                                else adaptation_blocks)
                 _eff_target.append({
                     "block_id":      b.get("id"),
@@ -4201,9 +4256,11 @@ def collect_report_data(
             # «Оценка эффективности» и «ИРВ реагентов» с chapter='period' —
             # переиспользуем kind в главе «Отчёт за период» → в period_blocks.
             # (Тот же список, что в fast_block_only-диспетчере выше — не расходиться.)
+            # Роутинг по ГЛАВЕ (params.chapter), НЕ по whitelist kind'ов:
+            # любой adaptation-family блок с chapter='period' → «Отчёт за период».
+            # (Раньше whitelist ронял adaptation_comparison/optimal_window в адаптацию.)
             _eff_target = (period_blocks
-                           if (kind in ("adaptation_effectiveness", "reagent_irv_summary")
-                               and p.get("chapter") == "period")
+                           if p.get("chapter") == "period"
                            else adaptation_blocks)
             _eff_target.append({
                 "block_id":      b.get("id"),
@@ -4262,6 +4319,20 @@ def collect_report_data(
                 works_blocks.append(block_data)
             else:
                 adaptation_blocks.append(block_data)
+
+    # ── Автогенерация chapter_intro, если пользователь не создал свой ──
+    if not chapter_intros_input:
+        try:
+            from backend.services.customer_daily_service import chapter_intro_text
+            from backend.services.daily_report_service import _tex_escape
+            auto_intro = chapter_intro_text(well.number)
+            chapter_intros_input.append({
+                "text":       auto_intro,
+                "text_tex":   _tex_escape(auto_intro),
+                "sort_order": 0,
+            })
+        except Exception:
+            log.debug("Auto chapter_intro generation failed for well %s", well.id)
 
     # Глава §2 собирается, если:
     #   а) пользователь явно включил `include_customer_chapter`, ИЛИ
@@ -4563,10 +4634,25 @@ def collect_report_data(
         # Был хотя бы 1 переход в периоде
         return f"{relevant[0]:g} → {relevant[-1]:g} мм (смена)"
 
+    def _choke_num_for_period(d_from: datetime | date | None,
+                              d_to: datetime | date | None) -> float | None:
+        """Числовой диаметр штуцера на КОНЕЦ периода — для правил/порогов
+        (подпись, в т.ч. «12 → 14 мм (смена)», даёт _choke_for_period)."""
+        if not choke_history or d_from is None or d_to is None:
+            return choke_mm
+        dt = d_to.date() if isinstance(d_to, datetime) else d_to
+        active = [h["choke_mm"] for h in choke_history
+                  if h.get("data_as_of") and date.fromisoformat(h["data_as_of"]) <= dt]
+        return active[-1] if active else choke_mm
+
     obs_choke   = _choke_for_period(obs_stats.get("date_from"), obs_stats.get("date_to"))
     adapt_choke = _choke_for_period(adapt_stats.get("date_from"), adapt_stats.get("date_to"))
     obs_stats["choke_label"]   = obs_choke
     adapt_stats["choke_label"] = adapt_choke
+    # Числовой штуцер в снапшот — нужен правилу borderline (порог eff_choke_max).
+    # Снапшот-frozen: в старых блоках поля нет → абзац о штуцере не выводится.
+    adapt_stats["choke_mm"] = _choke_num_for_period(adapt_stats.get("date_from"),
+                                                    adapt_stats.get("date_to"))
 
     # Технические данные §1: конструкция, перфорация, карта (только при render_charts
     # и только когда §1 нужна — карта тяжёлая, для превью других глав пропускаем).
@@ -4772,6 +4858,14 @@ def _fmt_signed(val, decimals: int = 2, suffix: str = "") -> str:
     except (TypeError, ValueError):
         return "---"
 
+
+# Фазы цикла продувки — подписи как в well_events_chart.js / visual_timeline.js.
+# ЗЕРКАЛО: PURGE_PHASE_RU в chapter_render.js (таблица «Приложение 1»).
+PURGE_PHASE_RU = {
+    "start": "Начало продувки",
+    "press": "Набор давления",
+    "stop": "Пуск скважины в линию",
+}
 
 _SEGMENT_TYPE_RU = {
     "initial": "Начальный",
@@ -5185,7 +5279,7 @@ def _format_sensor_customer_comparison(
         latex_lines.append(
             r"{\footnotesize\itshape Колонки: $Q_{раб}$ --- рабочий дебит (без простоев), "
             r"$Q_{общ}$ --- общий дебит за сутки; LoRa --- наши датчики, УзКГ --- сводки "
-            r"заказчика; $\Delta$ --- разница (LoRa $-$ УзКГ); $\Delta P$ --- перепад давления. "
+            r"УзКорГаз; $\Delta$ --- разница (LoRa $-$ УзКГ); $\Delta P$ --- перепад давления. "
             r"Значения по дням за период сопоставления.}"
         )
         latex_lines.append("")
@@ -5269,7 +5363,7 @@ def _format_sensor_customer_comparison(
                 latex_lines.append(r"\smallskip $\bullet$~" + _tex_escape(str(t["verdict"])) + r"\par")
         latex_lines.append(r"{\scriptsize\itshape Оценка по устойчивым мерам --- общий тренд "
                            r"и форма с учётом задержки; посуточное совпадение справочно "
-                           r"(чувствительно к суточной дискретности сводок заказчика).\par}}")
+                           r"(чувствительно к суточной дискретности сводок УзКорГаз).\par}}")
         latex_lines.append("")
 
     # Заключение
@@ -5311,15 +5405,23 @@ def _format_pressure_spectrum(b: dict) -> dict:
     block_id = b.get("block_id") or 0
     period = snap.get("period") or {}
     sigs = snap.get("signals") or {}
+    params = b.get("params") or {}
+    parts = params.get("parts") or {}
+    bimodal_enabled = parts.get("show_bimodal", True)  # по умолчанию включено
+
     pm = (sigs.get("p_tube") or {}).get("metrics") or {}
     dm = (sigs.get("dp") or {}).get("metrics") or {}
-    p_class = (sigs.get("p_tube") or {}).get("stability_class") or "—"
-    d_class = (sigs.get("dp") or {}).get("stability_class") or "—"
+    # Стабильность: если бимодальное И включён show_bimodal — показываем "bimodal", иначе общий класс
+    p_bimodal = bimodal_enabled and (sigs.get("p_tube") or {}).get("is_bimodal")
+    d_bimodal = bimodal_enabled and (sigs.get("dp") or {}).get("is_bimodal")
+    p_class = "bimodal" if p_bimodal else ((sigs.get("p_tube") or {}).get("stability_class") or "—")
+    d_class = "bimodal" if d_bimodal else ((sigs.get("dp") or {}).get("stability_class") or "—")
 
-    CLASS_RU = {"stable": "стабильно", "moderate": "умеренно", "unstable": "нестабильно",
-                "degenerate": "вырождено", "no_data": "нет данных"}
-    NORM_RU = {"normal": "нормальное", "near_normal": "близко к норм.",
-               "non_normal": "не нормальное"}
+    # Классификация стабильности.
+    CLASS_RU = {"stable": "стабильный", "moderate": "умеренный", "unstable": "нестабильный",
+                "bimodal": "бимодальный", "degenerate": "вырожденный", "no_data": "нет данных"}
+    NORM_RU = {"normal": "типичное", "near_normal": "приемлемое",
+               "non_normal": "с переходными режимами"}
 
     def f(m, key, d=2):
         v = m.get(key)
@@ -5338,10 +5440,10 @@ def _format_pressure_spectrum(b: dict) -> dict:
         lines.append(r"\par {\footnotesize\itshape Статус данных: %s.}" % _tex_escape(str(snap["block_status"])))
     lines.append("")
 
-    # Таблица метрик стабильности (на всю ширину). Пустая строка перед таблицей
+    # Таблица метрик спектра (на всю ширину). Пустая строка перед таблицей
     # ОБЯЗАТЕЛЬНА (паттерн «Адаптации»): без разрыва абзаца tabularx встаёт в один
     # абзац с подписью и «прижимается» (не на всю ширину).
-    lines.append(r"{\scriptsize \textbf{Табл.} Метрики распределения и стабильности.}")
+    lines.append(r"{\scriptsize \textbf{Табл.} Метрики распределения давления.}")
     lines.append(r"\vspace{0.15em}")
     lines.append("")
     lines.append(r"{\footnotesize")
@@ -5367,8 +5469,8 @@ def _format_pressure_spectrum(b: dict) -> dict:
         f"{_tex_escape(NORM_RU.get(dm.get('normality'), '—'))} \\\\"
     )
     lines.append(r"\hline")
-    # Цветовой акцент вердикта (как в HTML): стабильно--зелёный, умеренно--оранж., нестабильно--красный.
-    _CLASS_COLOR = {"stable": "tileGreen", "moderate": "tileOrange", "unstable": "verdictRed"}
+    # Цветовой акцент (как в HTML): стабильный—зелёный, умеренный—оранж., нестабильный—красный, бимодальный—фиолет.
+    _CLASS_COLOR = {"stable": "tileGreen", "moderate": "tileOrange", "unstable": "tileRed", "bimodal": "tilePurple"}
 
     def _stab(cls):
         txt = _tex_escape(CLASS_RU.get(cls, cls))
@@ -5395,6 +5497,43 @@ def _format_pressure_spectrum(b: dict) -> dict:
         lines.append("}")
         lines.append("")
 
+    # ── Отображение режимов работы (бимодальность) ──
+    p_modes = (sigs.get("p_tube") or {}).get("modes") or []
+    d_modes = (sigs.get("dp") or {}).get("modes") or []
+    # Показываем только если включён show_bimodal
+    if bimodal_enabled and (len(p_modes) >= 2 or len(d_modes) >= 2):
+        lines.append(r"\vspace{0.3em}")
+        lines.append(r"{\footnotesize")
+        lines.append(r"\colorbox{blue!8}{\parbox{\dimexpr\textwidth-2\fboxsep}{")
+        lines.append(r"\textbf{Бимодальное распределение --- несколько режимов работы}\par")
+
+        def render_modes_tex(label: str, modes: list, unit: str) -> list:
+            if len(modes) < 2:
+                return []
+            out = []
+            out.append(r"\smallskip \textit{%s:} %d режима\par" % (_tex_escape(label), len(modes)))
+            for i, m in enumerate(modes, 1):
+                m_niqr = m.get("niqr")
+                m_stab = m.get("stability_class", "no_data")
+                m_stab_ru = CLASS_RU.get(m_stab, m_stab)
+                m_color = _CLASS_COLOR.get(m_stab)
+                stab_txt = f"\\textcolor{{{m_color}}}{{\\textbf{{{m_stab_ru}}}}}" if m_color else f"\\textbf{{{m_stab_ru}}}"
+                out.append(
+                    r"$\bullet$~Режим %d: центр $\approx$ %s %s, доля %s\%%, nIQR=%s --- %s\par" % (
+                        i, str(m.get("center", "")), _tex_escape(unit),
+                        str(m.get("share_pct", "")),
+                        f"{m_niqr:.3f}" if m_niqr is not None else "---",
+                        stab_txt,
+                    )
+                )
+            return out
+
+        lines.extend(render_modes_tex("P устьевое", p_modes, "ата"))
+        lines.extend(render_modes_tex("ΔP (перепад)", d_modes, "ата"))
+        lines.append(r"\smallskip {\scriptsize Бимодальное распределение: скважина работала в нескольких режимах. Стабильность оценивается внутри каждого режима.}")
+        lines.append(r"}}}")
+        lines.append("")
+
     # ── Сравнение спектров (наложение) — отображаем встроенный snap.comparison ──
     # PARITY: вердикт вычислен в JS (buildPressureSpectrumComparison) при
     # сохранении блока; здесь только рендер. Графики-наложения — в Plotly-скриншоте.
@@ -5419,12 +5558,15 @@ def _format_pressure_spectrum(b: dict) -> dict:
             lines.append(r"\hline")
             lines.append(
                 r"\textbf{Сигнал} & \textbf{Медиана (оп.$\to$тек.)} & "
-                r"\textbf{nIQR (оп.$\to$тек.)} & \textbf{Стабильность} \\"
+                r"\textbf{nIQR (оп.$\to$тек.)} & \textbf{Режим} \\"
             )
             lines.append(r"\hline")
             for s in it.get("signals") or []:
-                oc = CLASS_RU.get(s.get("ov_class"), s.get("ov_class") or "—")
-                bc = CLASS_RU.get(s.get("base_class"), s.get("base_class") or "—")
+                # Если бимодальность включена И сигнал бимодальный — показываем "бимодальный"
+                ov_key = "bimodal" if (bimodal_enabled and s.get("ov_bimodal")) else s.get("ov_class")
+                base_key = "bimodal" if (bimodal_enabled and s.get("base_bimodal")) else s.get("base_class")
+                oc = CLASS_RU.get(ov_key, ov_key or "—")
+                bc = CLASS_RU.get(base_key, base_key or "—")
                 lines.append(
                     "%s & %s $\\to$ %s & %s $\\to$ %s & %s $\\to$ %s \\\\" % (
                         _tex_escape(str(s.get("label") or "")),
@@ -5442,18 +5584,18 @@ def _format_pressure_spectrum(b: dict) -> dict:
         lines.append("}")
         lines.append("")
 
-    # Описание метода
+    # Описание метода (нейтральные формулировки — без «хорошо/плохо», акцент на сравнении)
     lines.append(r"\vspace{0.2em}")
     lines.append(
-        r"{\footnotesize\itshape Спектр распределения давления характеризует стабильность "
+        r"{\footnotesize\itshape Спектр распределения давления характеризует режим "
         r"работы скважины: узкий острый пик гистограммы --- устойчивый режим, растянутое "
-        r"плоское распределение --- нестабильный. Цвет графика отражает оценку (зелёный --- "
-        r"стабильно, оранжевый --- умеренно, красный --- нестабильно). Отслеживаемые "
-        r"параметры: ширина спектра (nIQR --- межквартильный размах, делённый на медиану; "
-        r"чем шире, тем хуже; выбросы и высокий CV дополнительно ухудшают оценку); "
-        r"нормальность формы (для скважины <<близко к нормальному>> --- норма, не "
-        r"штрафуется); медиана (для $\Delta P$ чем больше по модулю, тем выше дебит; "
-        r"сдвиг медианы между этапами --- изменение режима). Медиана показана пунктиром.}"
+        r"плоское распределение --- изменчивый. Цвет графика отражает ширину спектра (зелёный --- "
+        r"узкий, оранжевый --- средний, фиолетовый --- широкий). Отслеживаемые "
+        r"параметры: ширина спектра (nIQR --- межквартильный размах, делённый на медиану); "
+        r"форма распределения (для скважины с переходными режимами хвосты допустимы); "
+        r"медиана (для $\Delta P$ сдвиг вправо между этапами --- рост перепада, обычно положительно). "
+        r"Медиана показана пунктиром. Интерпретация --- при \textbf{сравнении} периодов: "
+        r"сужение спектра = стабилизация режима.}"
     )
 
     return {
@@ -6132,6 +6274,153 @@ def _format_rose_block(
 
 
 # ═══════════════════════════════════════════════════════════════════
+#  _format_extended_metrics — форматирование расширенных метрик для LaTeX
+# ═══════════════════════════════════════════════════════════════════
+def _format_extended_metrics(em: dict | None) -> dict:
+    """Форматирует extended_metrics из snapshot для LaTeX-шаблона.
+
+    Все числовые значения форматируются в строки, текст проходит _tex_escape.
+    Если em пустой или None — возвращает пустой dict (шаблон проверит наличие).
+    """
+    if not em:
+        return {}
+
+    from backend.services.daily_report_service import _tex_escape
+
+    ps = em.get("period_summary") or {}
+    md = em.get("mode_distribution") or {}
+    tm = em.get("transition_matrix") or {}
+    ts = em.get("top_segments") or []
+    concl = em.get("conclusion_text") or ""
+
+    # Stability Score цвет → LaTeX color name
+    color_map = {
+        "#22c55e": "green!60!black",   # устойчивый
+        "#eab308": "orange!80!black",  # умеренный
+        "#f97316": "orange",           # нестабильный
+        "#ef4444": "red!80!black",     # критический
+    }
+    stability_color = color_map.get(ps.get("stability_color", ""), "black")
+
+    # Интерпретация тренда → стрелка LaTeX
+    trend_arrow = {
+        "рост": r"$\nearrow$",
+        "стабильный": r"$\rightarrow$",
+        "деградация": r"$\searrow$",
+    }.get(ps.get("trend_interpretation", ""), "")
+
+    # Mode distribution для таблицы
+    def _pct(v):
+        if v is None:
+            return "—"
+        return f"{float(v):.0f}"
+
+    mode_rows = [
+        {
+            "type_tex": r"$\nearrow$ Рост",
+            "days": str(md.get("rise_days", 0)),
+            "pct": _pct(md.get("rise_pct")),
+            "count": str(md.get("rise_count", 0)),
+        },
+        {
+            "type_tex": r"$\rightarrow$ Стабильный",
+            "days": str(md.get("stable_days", 0)),
+            "pct": _pct(md.get("stable_pct")),
+            "count": str(md.get("stable_count", 0)),
+        },
+        {
+            "type_tex": r"$\searrow$ Снижение",
+            "days": str(md.get("decline_days", 0)),
+            "pct": _pct(md.get("decline_pct")),
+            "count": str(md.get("decline_count", 0)),
+        },
+    ]
+
+    # Top segments для списка
+    top_list = []
+    for i, seg in enumerate(ts[:3], start=1):
+        top_list.append({
+            "n": str(seg.get("idx", i - 1) + 1 if seg.get("idx") is not None else i),
+            "rank": str(i),
+            "start": _tex_escape(str(seg.get("start", ""))[:10]),
+            "end": _tex_escape(str(seg.get("end", ""))[:10]),
+            "period_tex": _tex_escape(
+                f"{seg.get('start', '')}--{seg.get('end', '')}"
+            ),
+            "days": str(seg.get("days", "")),
+            "score": str(round(seg.get("score", 0))) if seg.get("score") is not None else "—",
+            "type_tex": _tex_escape(str(seg.get("type", ""))),
+            "mean_q_fmt": f"{float(seg.get('mean_q_total') or 0):.1f}"
+                          if seg.get("mean_q_total") is not None else "—",
+        })
+
+    # Transition matrix: форматируем как 3x3 строки
+    matrix_raw = tm.get("matrix") or []
+    matrix_rows = []
+    labels = tm.get("labels") or ["рост", "стаб.", "сниж."]
+    for i, row in enumerate(matrix_raw[:3]):
+        cells = []
+        for j, val in enumerate((row or [])[:3]):
+            cells.append(f"{float(val):.2f}" if val is not None else "—")
+        matrix_rows.append({
+            "from_tex": _tex_escape(labels[i] if i < len(labels) else "?"),
+            "cells": cells,
+        })
+
+    return {
+        "has_data": bool(ps),
+        # Period summary
+        "stability_score": str(ps.get("stability_score", "—")),
+        "stability_interpretation_tex": _tex_escape(
+            ps.get("stability_interpretation", "")
+        ),
+        "stability_color": stability_color,
+        "recovery_index_fmt": (
+            f"{float(ps.get('recovery_index')):.2f}"
+            if ps.get("recovery_index") is not None else "—"
+        ),
+        "ri_interpretation_tex": _tex_escape(ps.get("ri_interpretation", "")),
+        "avg_segment_days_fmt": (
+            f"{float(ps.get('avg_segment_duration_days')):.1f}"
+            if ps.get("avg_segment_duration_days") is not None else "—"
+        ),
+        "trend_slope_fmt": (
+            f"{float(ps.get('trend_slope_ols')):.4f}"
+            if ps.get("trend_slope_ols") is not None else "—"
+        ),
+        "trend_r2_fmt": (
+            f"{float(ps.get('trend_r2')):.2f}"
+            if ps.get("trend_r2") is not None else "—"
+        ),
+        "trend_interpretation_tex": _tex_escape(
+            ps.get("trend_interpretation", "")
+        ),
+        "trend_arrow": trend_arrow,
+        "mode_changes_fmt": str(ps.get("mode_changes_count", "—")),
+        "mode_freq_fmt": (
+            f"{float(ps.get('mode_changes_per_month')):.1f}"
+            if ps.get("mode_changes_per_month") is not None else "—"
+        ),
+        "mode_freq_interpretation_tex": _tex_escape(
+            ps.get("mode_frequency_interpretation", "")
+        ),
+        # Mode distribution rows
+        "mode_rows": mode_rows,
+        # Mode distribution individual days for simple template
+        "mode_rise_days": str(md.get("rise_days", 0)),
+        "mode_stable_days": str(md.get("stable_days", 0)),
+        "mode_decline_days": str(md.get("decline_days", 0)),
+        # Transition matrix
+        "matrix_rows": matrix_rows,
+        "matrix_labels": [_tex_escape(l) for l in labels],
+        # Top segments
+        "top_list": top_list,
+        # Conclusion
+        "conclusion_tex": _tex_escape(concl) if concl else "",
+    }
+
+
+# ═══════════════════════════════════════════════════════════════════
 #  _format_segment_block (PLAN B — PDF интеграция Core Segment Analysis)
 # ═══════════════════════════════════════════════════════════════════
 # Подготавливает блок kind='segment_analysis' под LaTeX-шаблон.
@@ -6390,6 +6679,8 @@ def _format_segment_block(
         "cp_rows":        cp_rows,
         "dual_summary_tex": dual_summary_tex,
         "parts":          parts,
+        # Расширенные метрики (Stability Score, Recovery Index, Mode Distribution и др.)
+        "extended_metrics": _format_extended_metrics(snap.get("extended_metrics")),
         "has_data":       bool(
             (snap.get("ok") or snap.get("block_status") == "ok")
             and (snap.get("segments_extended") or snap.get("segments") or [])
@@ -6852,6 +7143,59 @@ _SEG_TYPE_LABELS = {
     "sharp_decline": "Резкое снижение", "sharp_rise": "Резкий рост",
 }
 
+
+def _seg_summary_text(segs: list) -> str:
+    """ТЗ п.8: общий вывод по сегментам (число, преобладающие типы, тенденции,
+    общий характер). Считается из segs → парность с HTML `_segSummaryText`
+    (chapter_render.js). Render-time (не требует переанализа)."""
+    n = len(segs or [])
+    if not n:
+        return ""
+    cnt: dict = {}
+    for s in segs:
+        t = s.get("type") or s.get("segment_type") or "unknown"
+        cnt[t] = cnt.get(t, 0) + 1
+    rank = sorted(
+        [(t, c) for t, c in cnt.items() if t not in ("initial", "unknown")],
+        key=lambda x: -x[1],
+    )
+    n_rise = cnt.get("rise", 0) + cnt.get("sharp_rise", 0)
+    n_decl = cnt.get("decline", 0) + cnt.get("sharp_decline", 0)
+    n_stab = cnt.get("stable", 0)
+    n_vol = cnt.get("volatile", 0)
+
+    def _pl(x: int) -> str:
+        if x % 10 == 1 and x % 100 != 11:
+            return "режим"
+        if x % 10 in (2, 3, 4) and x % 100 not in (12, 13, 14):
+            return "режима"
+        return "режимов"
+
+    parts = [f"Выделено {n} {_pl(n)} работы скважины."]
+    if rank:
+        parts.append(f"Преобладает тип «{_SEG_TYPE_LABELS.get(rank[0][0], rank[0][0])}» ({rank[0][1]}).")
+    distr = []
+    if n_rise:
+        distr.append(f"рост — {n_rise}")
+    if n_stab:
+        distr.append(f"стабильные — {n_stab}")
+    if n_decl:
+        distr.append(f"снижение — {n_decl}")
+    if n_vol:
+        distr.append(f"волатильные — {n_vol}")
+    if distr:
+        parts.append("Распределение по характеру: " + ", ".join(distr) + ".")
+    q1 = segs[0].get("mean_q")
+    q2 = segs[-1].get("mean_q")
+    try:
+        if q1 is not None and q2 is not None and abs(float(q1)) > 1e-9:
+            chg = (float(q2) - float(q1)) / abs(float(q1)) * 100
+            d = "вырос" if chg > 5 else "снизился" if chg < -5 else "остался стабильным"
+            parts.append(f"В целом за период дебит {d} (с {float(q1):.1f} до {float(q2):.1f} тыс.м³/сут).")
+    except (TypeError, ValueError):
+        pass
+    return " ".join(parts)
+
 # Направление тренда → LaTeX-стрелка (math-mode, не зависит от шрифта).
 # Зеркало dirLabel() в chapter_render.js (↑/↓/→).
 _DIR_TEX = {"rising": r"$\uparrow$", "falling": r"$\downarrow$", "stable": r"$\rightarrow$"}
@@ -7008,7 +7352,7 @@ def _format_observation_rfc_block(b: dict, *, render_charts: bool = True) -> dic
         "p_line_mean": "P шлейф", "p_line": "P шлейф", "dp_mean": "перепад",
         "dp": "перепад", "shutdown_pct": "простой", "cv_p_tube": "стабильность P",
     }
-    _DIAG_CTX_RU = {"vs_b1": "относительно B1", "vs_customer": "относительно заказчика"}
+    _DIAG_CTX_RU = {"vs_b1": "относительно B1", "vs_customer": "относительно УзКорГаз"}
     diag = snap.get("diagnostics") or []
     diag_lines = []
     if part_on("diagnostics"):
@@ -7091,6 +7435,9 @@ def _format_segment_analysis_for_observation(b: dict, *, render_charts: bool = T
     snap = b.get("data_snapshot") or {}
     block_id = b.get("block_id") or 0
     title = str(b.get("title") or "")
+    # Глава «Периоды» → новые формулировки раздела (интро в шаблоне по ab.is_period,
+    # заголовок описаний ниже). Наблюдение/Адаптация — прежний текст.
+    is_period = (b.get("params") or {}).get("chapter") == "period"
 
     segs = snap.get("segments_extended") or snap.get("segments") or []
     period = snap.get("period") or {}
@@ -7133,16 +7480,28 @@ def _format_segment_analysis_for_observation(b: dict, *, render_charts: bool = T
 
     # Широкая таблица сегментов (на всю ширину страницы)
     if segs:
-        lines.append(r"{\scriptsize \textbf{Табл.~3.4.}\ Сегменты режима.}")
+        lines.append(r"{\scriptsize \textbf{Табл.~3.4.}\ Характеристики выделенных режимов работы скважины.}")
         lines.append(r"\vspace{0.15em}")
         lines.append("")
+        # Item 3/9/10: № и Тип — узкие; Период — фикс. ширина (даты в одну строку);
+        # числовые столбцы — вправо (RaggedLeft X); заголовки — по центру (multicolumn).
+        # C{}/P{} из преамбулы вшивают \footnotesize → даты не влезли бы в 2.6см
+        # (нужен scriptsize). Поэтому фикс-колонки задаём явно с \scriptsize.
         lines.append(r"{\scriptsize")
-        lines.append(r"\begin{tabularx}{\textwidth}{|c|*{9}{>{\RaggedRight\arraybackslash}X|}}")
+        lines.append(
+            r"\begin{tabularx}{\textwidth}"
+            r"{|>{\centering\arraybackslash\scriptsize}m{0.45cm}"
+            r"|>{\RaggedRight\arraybackslash\scriptsize}m{1.5cm}"
+            r"|>{\centering\arraybackslash\scriptsize}m{2.6cm}"
+            r"|*{7}{>{\RaggedLeft\arraybackslash}X|}}"
+        )
         lines.append(r"\hline")
         lines.append(
-            r"\textbf{\#} & \textbf{Тип} & \textbf{Период} & \textbf{$Q$ ср} & "
-            r"\textbf{Тренд} & \textbf{$\Delta$\%} & \textbf{Раб\%} & "
-            r"\textbf{$P_у$} & \textbf{$P_{шл}$} & \textbf{$\Delta P$} \\"
+            r"\multicolumn{1}{|c|}{\textbf{\#}} & \multicolumn{1}{c|}{\textbf{Тип}} & "
+            r"\multicolumn{1}{c|}{\textbf{Период}} & \multicolumn{1}{c|}{\textbf{$Q$ ср}} & "
+            r"\multicolumn{1}{c|}{\textbf{Тренд}} & \multicolumn{1}{c|}{\textbf{$\Delta$\%}} & "
+            r"\multicolumn{1}{c|}{\textbf{Раб\%}} & \multicolumn{1}{c|}{\textbf{$P_{\text{у}}$}} & "
+            r"\multicolumn{1}{c|}{\textbf{$P_{\text{шл}}$}} & \multicolumn{1}{c|}{\textbf{$\Delta P$}} \\"
         )
         lines.append(r"\hline")
         for s in segs:
@@ -7170,18 +7529,24 @@ def _format_segment_analysis_for_observation(b: dict, *, render_charts: bool = T
         lines.append("")
 
     # Описание сегментов (тот же текст, что в HTML — interpretation.descriptions)
+    # ТЗ п.14: увеличен вертикальный интервал между описаниями (\smallskip → \medskip).
     if descriptions:
         lines.append(r"\vspace{0.3em}")
-        lines.append(r"{\footnotesize \textbf{Описание сегментов (%d):}\par" % len(descriptions))
+        _desc_title = ("Характеристика режимов работы по сегментам" if is_period
+                       else "Описание сегментов")
+        lines.append(r"{\footnotesize \textbf{%s (%d):}\par" % (_desc_title, len(descriptions)))
         for d in descriptions:
-            lines.append(r"\smallskip " + _tex_escape(str(d)) + r"\par")
+            lines.append(r"\medskip " + _tex_escape(str(d)) + r"\par")
         lines.append("}")
         lines.append("")
 
-    # Сводка
-    if summary:
+    # ТЗ п.8: общий вывод по сегментам (число, преобладающие типы, тенденции).
+    # Парность с HTML (_segSummaryText). interp.summary в текущей версии не
+    # генерируется → считаем из segs; если summary задан явно — используем его.
+    seg_sum = summary or _seg_summary_text(segs)
+    if seg_sum:
         lines.append(r"\vspace{0.2em}")
-        lines.append(r"{\footnotesize " + _tex_escape(summary) + "}")
+        lines.append(r"{\footnotesize \textbf{Вывод по сегментам:} " + _tex_escape(seg_sum) + "}")
 
     latex_content = "\n".join(lines)
 
@@ -7189,6 +7554,7 @@ def _format_segment_analysis_for_observation(b: dict, *, render_charts: bool = T
         "block_id": block_id,
         "title": _tex_escape(title),
         "kind": "segment_analysis",
+        "is_period": is_period,  # шаблон: новый интро раздела для главы «Периоды»
         "seg_chart_path": seg_chart_path,
         "latex_content": latex_content,
         "_chart_paths": [seg_chart_path] if seg_chart_path else [],
@@ -7246,6 +7612,203 @@ def _format_segment_comparison_for_observation(b: dict, *, render_charts: bool =
 # тыс.м³/сут. ОБЯЗАНЫ совпадать с порогами в chapter_render.js (инвариант PARITY).
 EFF_DQ_GOOD = 3.0   # ≥ — технологический эффект значительный, продолжить работы
 EFF_DQ_MIN = 1.0    # ≥ — эффект есть, но экономически нецелесообразно; |·|< — незначимый
+EFF_BORDER_TOL = 0.5  # допуск «на границе»: порог−допуск ≤ ΔQ(R) < порог → borderline
+EFF_CHOKE_MAX = 10.0  # мм: штуцер меньше — к borderline добавляется абзац об увеличении
+
+# Предварительное экспертное заключение об эффективности работ (рекомендательное).
+# ЗЕРКАЛО: backend/static/js/chapter_render.js (EFF_EXPERT_VERDICTS / EFF_EXTERNAL_NOTE /
+# _effAutoVerdict). Менять — в обоих местах (инвариант PARITY HTML/PDF).
+EFF_EXPERT_VERDICTS = {
+    "effective": {"title": "Работы эффективны", "text": (
+        "Работы демонстрируют устойчивую положительную эффективность. Полученный "
+        "технологический и экономический эффект подтверждает целесообразность дальнейшего "
+        "применения технологии. Рекомендуется продолжить работы в текущем режиме с "
+        "последующим мониторингом показателей.")},
+    "reduced": {"title": "Эффективность снижена", "text": (
+        "Наблюдается снижение эффективности проводимых мероприятий по сравнению с "
+        "предыдущими периодами. Целесообразно продолжить работы с анализом причин снижения "
+        "эффективности и рассмотрением возможности корректировки технологических параметров "
+        "(режимов дозирования, периодичности обработки, выбора реагента и др.). При "
+        "отсутствии положительной динамики по результатам последующего наблюдения может быть "
+        "рассмотрена корректировка либо временная приостановка работ.")},
+    "insufficient": {"title": "Недостаточная эффективность", "text": (
+        "Полученные результаты не позволяют подтвердить экономическую целесообразность "
+        "дальнейшего проведения работ в текущем режиме. Рекомендуется провести дополнительный "
+        "анализ причин низкой эффективности и рассмотреть возможность временной приостановки "
+        "работ по данной скважине с сохранением наблюдения за её эксплуатационными "
+        "показателями. Окончательное решение принимается ответственным специалистом.")},
+    "nodata": {"title": "Недостаточно данных", "text": (
+        "Имеющихся данных недостаточно для достоверной оценки эффективности технологии. "
+        "Рекомендуется продолжить наблюдение и выполнить повторную оценку после накопления "
+        "необходимого объёма статистических данных.")},
+    # Только глава «Отчёт за период»: факт на границе порога, но оптимум порог превышает.
+    # text/extra — шаблоны с подстановками {..} (см. _eff_fill_text).
+    "borderline": {"title": "Работы эффективны в оптимальном режиме", "text": (
+        "Достигнутый прирост дебита за период составил {dq_R} тыс.м³/сут при установленном "
+        "пороге значимости {thr} тыс.м³/сут, то есть находится непосредственно на границе "
+        "целевого показателя. При этом в рамках периода выделен оптимальный режим работы "
+        "({opt_from} — {opt_to}, {opt_days} сут.) с приростом {dq_opt} тыс.м³/сут, что "
+        "превышает установленный порог. Это указывает на наличие технологического потенциала: "
+        "при поддержании режима, соответствующего выделенному оптимальному интервалу, "
+        "эффективность работ достигает целевого уровня. Целесообразно продолжить работы с "
+        "ориентацией на параметры оптимального режима и последующим мониторингом показателей."),
+     "extra": (
+        "Дополнительно: при текущем диаметре штуцера {choke} мм и подтверждённом положительном "
+        "эффекте может быть рассмотрено увеличение диаметра штуцера при соответствующей "
+        "оптимизации режима дозирования реагента — с целью реализации выявленного потенциала "
+        "по дебиту. Решение принимается по согласованию с ответственным специалистом.")},
+}
+EFF_EXTERNAL_NOTE = (
+    "При оценке результатов необходимо учитывать влияние внешних производственных факторов, "
+    "которые могли временно повлиять на эксплуатационные показатели скважины и не связаны "
+    "непосредственно с эффективностью применяемой технологии. В связи с этим выводы по "
+    "отчётному периоду следует рассматривать с учётом указанных обстоятельств.")
+
+
+def _eff_fill_text(tpl: str, ctx: dict) -> str:
+    """Подстановка {ключей} в шаблон текста заключения. ЗЕРКАЛО _effFillText
+    (chapter_render.js) — обе стороны делают буквальную замену (PARITY)."""
+    out = str(tpl or "")
+    for k, v in ctx.items():
+        out = out.replace("{" + k + "}", str(v))
+    return out
+
+
+def _eff_g(v) -> str:
+    """Число без хвостовых нулей (3.0→«3», 12.5→«12.5») — пороги/штуцер/сутки.
+    ЗЕРКАЛО _effG (chapter_render.js)."""
+    if v is None:
+        return "—"
+    try:
+        return f"{float(v):g}"
+    except (TypeError, ValueError):
+        return str(v)
+
+
+def _eff_date(raw) -> str:
+    """ISO «2026-03-25T12:00» → «25-03-2026» (формат дат главы «Период»).
+    ЗЕРКАЛО _effDate (chapter_render.js)."""
+    s = str(raw or "")[:10]
+    parts = s.split("-")
+    return f"{parts[2]}-{parts[1]}-{parts[0]}" if len(parts) == 3 else (s or "—")
+
+
+def _eff_auto_verdict(dq, eff_dq_good: float, eff_dq_min: float,
+                      decline_pct=None, eff_decline_thr: float = 20.0,
+                      is_period: bool = False, dq_r=None,
+                      eff_border_tol: float = EFF_BORDER_TOL) -> str:
+    """Авто-выбор варианта заключения. ЗЕРКАЛО _effAutoVerdict (chapter_render.js).
+
+    dq = ΔQ оптимума (R★ − наблюдение); dq_r = ΔQ факта периода (R − наблюдение).
+    decline_pct = спад медианы Q текущего периода относительно этапа Адаптации
+    (%, положит = снижение); ≥ eff_decline_thr → «снижена» (приоритетно).
+    None — сравнения с адаптацией нет.
+
+    Глава «Отчёт за период» (is_period) — правило на ДВЕ дельты: факт (effective/
+    reduced) решает dq_r, оптимум добавляет вариант borderline «на границе».
+    Глава «Адаптация» (is_period=False) — прежнее правило по dq (не менять)."""
+    if not is_period:
+        if dq is None:
+            return "nodata"
+        if decline_pct is not None and decline_pct >= eff_decline_thr:
+            return "reduced"
+        if dq >= eff_dq_good:
+            return "effective"
+        if dq <= -eff_dq_min:
+            return "reduced"
+        return "insufficient"
+    if dq_r is None:
+        return "nodata"
+    if decline_pct is not None and decline_pct >= eff_decline_thr:
+        return "reduced"
+    if (dq is not None and dq >= eff_dq_good
+            and dq_r < eff_dq_good and dq_r >= eff_dq_good - eff_border_tol):
+        return "borderline"
+    if dq_r >= eff_dq_good:
+        return "effective"
+    if dq_r <= -eff_dq_min:
+        return "reduced"
+    return "insufficient"
+
+
+def _eff_compute_verdict(snap: dict, p: dict) -> dict:
+    """Полное вычисление экспертного заключения из снапшота + params: выбор варианта,
+    подстановки borderline, абзац о штуцере, свой текст (вместо/дополнительно).
+    ЗЕРКАЛО _effComputeVerdict (chapter_render.js). Менять — в обоих местах.
+    Возвращает {key, title, text, extra, custom} — текст ещё НЕ экранирован для LaTeX."""
+    snap = snap or {}
+    p = p or {}
+    opt = snap.get("optimal") or {}
+    obs = snap.get("observation") or {}
+    ad = snap.get("adaptation") or {}
+
+    def _num(key, default):
+        try:
+            v = p.get(key)
+            return float(v) if v is not None else default
+        except (TypeError, ValueError):
+            return default
+
+    is_period = (p.get("chapter") == "period")
+    thr = _num("eff_dq_good", EFF_DQ_GOOD)
+    dq_min = _num("eff_dq_min", EFF_DQ_MIN)
+    decline_thr = _num("eff_decline_pct", 20.0)
+    tol = _num("eff_border_tol", EFF_BORDER_TOL)
+    choke_max = _num("eff_choke_max", EFF_CHOKE_MAX)
+    # Обе дельты — из метрик снапшота (без досчётов из рядов).
+    dq = (opt.get("flow_median") - obs.get("flow_median")
+          if (opt.get("flow_median") is not None
+              and obs.get("flow_median") is not None) else None)
+    dq_r = (ad.get("flow_median") - obs.get("flow_median")
+            if (ad.get("flow_median") is not None
+                and obs.get("flow_median") is not None) else None)
+    ovr = p.get("eff_verdict")
+    key = (ovr if (ovr and ovr != "auto" and ovr in EFF_EXPERT_VERDICTS)
+           else _eff_auto_verdict(dq, thr, dq_min, _eff_decline_vs_adapt(snap),
+                                  decline_thr, is_period, dq_r, tol))
+    V = EFF_EXPERT_VERDICTS.get(key) or {}
+    title = V.get("title", "")
+    text = V.get("text", "")
+    extra = ""
+    if key == "borderline":
+        text = _eff_fill_text(text, {
+            "dq_R": _fmt_num(dq_r), "dq_opt": _fmt_num(dq), "thr": _eff_g(thr),
+            "opt_from": _eff_date(opt.get("date_from")),
+            "opt_to": _eff_date(opt.get("date_to")),
+            "opt_days": _eff_g(opt.get("duration_days")),
+        })
+        # choke_mm — из снапшота; в старых блоках нет → абзац не выводится
+        # (снапшот-frozen, без досчётов из choke_label).
+        choke = ad.get("choke_mm")
+        if (choke is not None and choke < choke_max
+                and dq_r is not None and dq_r > 0):
+            extra = _eff_fill_text(V.get("extra", ""), {"choke": _eff_g(choke)})
+    # Свой текст: 'replace' — вместо штатного, 'append' — дополнительным абзацем.
+    mode = p.get("eff_custom_mode") or "off"
+    ct = str(p.get("eff_custom_title") or "").strip()
+    cx = str(p.get("eff_custom_text") or "").strip()
+    custom = ""
+    if mode == "replace" and cx:
+        title = ct or title
+        text = cx
+        extra = ""
+    elif mode == "append" and cx:
+        custom = cx
+    return {"key": key, "title": title, "text": text, "extra": extra, "custom": custom}
+
+
+def _eff_decline_vs_adapt(snap: dict):
+    """Спад медианы Q текущего периода относительно этапа Адаптации (ист.), %.
+    ЗЕРКАЛО _effDeclineVsAdapt (chapter_render.js)."""
+    hist = snap.get("histAdaptation") or {}
+    ad = snap.get("adaptation") or {}
+    cur = ad.get("flow_median")
+    if cur is None:
+        cur = (snap.get("optimal") or {}).get("flow_median")
+    base = hist.get("flow_median")
+    if base is None or cur is None or not base:
+        return None
+    return (base - cur) / base * 100.0
 
 
 # PARITY с chapter_render.js PCMP_ROWS (9 строк) + PCMP_PURGE_ROWS (3 строки)
@@ -7260,7 +7823,7 @@ _PCMP_ROWS = [
     ("Вбросов реагента, шт", "reagent_count", 0),
     ("Расход реагента, л", "reagent_qty", 1),
 ]
-_PCMP_LOWER_BETTER = {"dp_median", "downtime_hours"}
+_PCMP_LOWER_BETTER = {"downtime_hours"}  # ΔP: рост=улучшение (ТЗ, глобально), убран отсюда
 
 _PCMP_PURGE_ROWS = [
     ("Продувок (детекция), шт", "purge_venting_count", 0),
@@ -7396,6 +7959,16 @@ def _format_period_block(b: dict, *, render_charts: bool = True, db=None, chart_
         # Тот же форматтер, что использует глава «Наблюдение» — логику не дублируем.
         return _format_segment_analysis_for_observation(b, render_charts=render_charts)
     if kind == "segment_comparison":
+        # «Сравнение участков» из cmp_segments.js сохраняется в формате wz3cmp_v1 —
+        # его понимает форматтер/шаблон adaptation_comparison (читает ab.segments), а
+        # render_segment_comparison (формат главы Наблюдение) даёт «0 сегментов» → пусто.
+        # HTML (_buildSegmentComparisonHtml) wz3cmp_v1 рендерит верно → PARITY требует
+        # того же в PDF. Формат наблюдения (RFC) идёт прежним путём.
+        _snap = b.get("data_snapshot") or {}
+        if _snap.get("_v") == "wz3cmp_v1":
+            _b = dict(b)
+            _b["kind"] = "adaptation_comparison"
+            return _format_adaptation_block(_b, render_charts=render_charts, db=db)
         return _format_segment_comparison_for_observation(b, render_charts=render_charts)
     if kind == "sensor_customer_comparison":
         return _format_sensor_customer_comparison(b, render_charts=render_charts, chart_dir=chart_dir)
@@ -7452,6 +8025,11 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None) ->
     kind = b.get("kind")
     snap = b.get("data_snapshot") or {}
     p = b.get("params") or {}
+    # Период vs адаптация: _format_period_block временно ставит kind=
+    # 'adaptation_period_analysis', поэтому здесь различаем по params.chapter
+    # (глава «Отчёт за период» → 'period'). Управляет только period-only правками
+    # (формат даты событий, карточки, вывод по продувкам). Адаптация не затрагивается.
+    is_period = (p.get("chapter") == "period")
 
     # Настраиваемые пороги оценки эффективности (из params; дефолты = модульные
     # константы EFF_DQ_GOOD/EFF_DQ_MIN — по умолчанию поведение прежнее).
@@ -7613,14 +8191,18 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None) ->
                         mm.append(f"медиана {_f(pad_med)}")
                     body += "Среднесуточный дебит периода: " + ", ".join(mm) + " тыс.м³/сут."
 
+                    # Абсолютная дельта (тыс.м³/сут) + % — ЗЕРКАЛО _mmDelta
+                    # (chapter_render.js). При нулевой базе % опускаем (деление на 0).
                     def _mm_delta(label, src_avg, src_med):
                         parts = []
                         if pad_avg is not None and src_avg is not None:
-                            pct = f" ({_sgn((pad_avg - src_avg) / src_avg * 100, 1)}%)" if src_avg else ""
-                            parts.append(f"среднее {_f(src_avg)}→{_f(pad_avg)}{pct}")
+                            pct = f", {_sgn((pad_avg - src_avg) / src_avg * 100, 1)}%" if src_avg else ""
+                            parts.append(f"среднее {_f(src_avg)}→{_f(pad_avg)} "
+                                         f"({_sgn(pad_avg - src_avg)} тыс.м³/сут{pct})")
                         if pad_med is not None and src_med is not None:
-                            pct = f" ({_sgn((pad_med - src_med) / src_med * 100, 1)}%)" if src_med else ""
-                            parts.append(f"медиана {_f(src_med)}→{_f(pad_med)}{pct}")
+                            pct = f", {_sgn((pad_med - src_med) / src_med * 100, 1)}%" if src_med else ""
+                            parts.append(f"медиана {_f(src_med)}→{_f(pad_med)} "
+                                         f"({_sgn(pad_med - src_med)} тыс.м³/сут{pct})")
                         return f"{label}: " + ", ".join(parts) if parts else None
 
                     dl = [_mm_delta("наблюдения (B2)", obs.get("flow_avg"), obs.get("flow_median"))]
@@ -7629,6 +8211,10 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None) ->
                                             b1.get("flow_median") if b1.get("flow_median") is not None else b1q))
                     if has_hist and eff_on("series_adapt"):
                         dl.append(_mm_delta("адаптации (ист.)", hist.get("flow_avg"), hist.get("flow_median")))
+                    # Выбранные предыдущие периоды (галочки «Предыдущие периоды») — по каждому.
+                    for pp in (snap.get("prevPeriods") or []):
+                        m = pp.get("metrics") or {}
+                        dl.append(_mm_delta(f"периода «{pp.get('label', '')}»", m.get("flow_avg"), m.get("flow_median")))
                     dlc = [x for x in dl if x]
                     if dlc:
                         body += " Изменение относительно " + "; относительно ".join(dlc) + "."
@@ -7682,7 +8268,7 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None) ->
                              f"по периоду ({_f(rq)} тыс.м³/сут) незначительно ({_sgn(pct_opt, 1)}%, "
                              f"в пределах порога ±{_f(stable_pct, 0)}%). Это указывает на устойчивый "
                              "режим работы скважины; подобранный режим дозирования реагента можно "
-                             "считать рабочим (требует подтверждения по журналу работ).")
+                             "считать рабочим.")
                 else:
                     obody = ("R★ — окно наилучшей фактической работы скважины"
                              + (f" (≈ {_f(opt_days, 0)} сут)" if opt_days is not None else "")
@@ -7704,6 +8290,16 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None) ->
                 + (". Технологический эффект значительный — рекомендуется продолжить работы."
                    if dq >= eff_dq_good else "."))})
         verdict = " ".join(p["body"] for p in verdict_parts)  # fallback-строка
+
+        # ── Предварительное экспертное заключение — единый источник
+        # _eff_compute_verdict (правило по ДВУМ дельтам, шаблон borderline, штуцер,
+        # свой текст). PARITY: _effComputeVerdict в chapter_render.js. ──
+        _eff_v = _eff_compute_verdict(snap, p)
+        _eff_vkey = _eff_v["key"]
+        _eff_expert_text = _eff_v["text"]
+        _eff_expert_extra = _eff_v["extra"]
+        _eff_expert_custom = _eff_v["custom"]
+        _eff_ext_on = p.get("eff_external_note") is True
 
         # ── Применяем настройки «что включать» (parity с HTML) ──
         show_b2 = eff_on("series_b2")
@@ -7750,27 +8346,67 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None) ->
         eff_show_table = eff_on("summary_table") and bool(eff_cols)
         eff_table_latex = ""
         if eff_show_table:
-            tl = [r"{\footnotesize"]
-            tl.append(r"\begin{tabularx}{\textwidth}{|X|" + "|".join(["c"] * len(eff_cols)) + "|}")
-            tl.append(r"\hline")
-            tl.append(r"\textbf{Показатель} & " + " & ".join(r"\textbf{%s}" % c[1] for c in eff_cols) + r" \\")
-            tl.append(r"\hline")
-            metric_rows = [
-                ("Дебит Q (медиана), тыс.м$^3$/сут", 2, 2),
-                ("Дебит Q (среднее), тыс.м$^3$/сут", 7, 2),
-                ("Перепад $\\Delta P$, кгс/см$^2$", 3, 2),
-                ("Нерабочее время, ч", 4, 1),
-                ("КИВ (рабочее время), \\%", 5, 1),
+            # Показатели: (label, индекс в кортеже eff_col, знаков после запятой).
+            _metric_defs = [
+                (r"Дебит $Q$ (медиана), тыс.м$^3$/сут", 2, 2),
+                (r"Дебит $Q$ (среднее), тыс.м$^3$/сут", 7, 2),
+                (r"Перепад $\Delta P$, кгс/см$^2$", 3, 2),
+                (r"Нерабочее время, ч", 4, 1),
+                (r"КИВ (рабочее время), \%", 5, 1),
             ]
-            for mlabel, idx, dec in metric_rows:
-                tl.append(mlabel + " & " + " & ".join(_fmt_num(c[idx], dec) for c in eff_cols) + r" \\")
+            _has_score = any(c[6] is not None for c in eff_cols)
+
+            def _mcell(c, idx, dec):
+                if idx == 6:
+                    return _fmt_num(c[6], 0) if c[6] is not None else "—"
+                return _fmt_num(c[idx], dec)
+
+            if is_period:
+                # ТЗ: транспонировано — строки = периоды, столбцы = показатели.
+                # Таблица растёт ВНИЗ при добавлении периодов; ширина фиксирована.
+                # PARITY с HTML (_buildAdaptationEffectivenessHtml, ветка isPeriod).
+                # Заголовки — 2-строчные (\shortstack), чтобы длинные метки не вылезали
+                # за узкие X-колонки (в multicolumn нет переноса).
+                cols = [
+                    (r"\shortstack{$Q$ медиана\\тыс.м$^3$/сут}", 2, 2),
+                    (r"\shortstack{$Q$ среднее\\тыс.м$^3$/сут}", 7, 2),
+                    (r"\shortstack{$\Delta P$\\кгс/см$^2$}", 3, 2),
+                    (r"\shortstack{Нерабочее\\время, ч}", 4, 1),
+                    (r"\shortstack{КИВ, \%}", 5, 1),
+                ]
+                if _has_score:
+                    cols.append((r"\shortstack{Score\\0--100}", 6, 0))
+                tl = [r"{\footnotesize"]
+                tl.append(r"\begin{tabularx}{\textwidth}"
+                          r"{|>{\RaggedRight\arraybackslash}p{2.6cm}|"
+                          + "".join([r">{\RaggedLeft\arraybackslash}X|"] * len(cols)) + "}")
                 tl.append(r"\hline")
-            if any(c[6] is not None for c in eff_cols):
-                tl.append("Score (0--100) & " + " & ".join(
-                    (_fmt_num(c[6], 0) if c[6] is not None else "—") for c in eff_cols) + r" \\")
+                tl.append(r"\rowcolor[HTML]{f3f4f6}")
+                tl.append(r"\multicolumn{1}{|c|}{\textbf{Период}} & " + " & ".join(
+                    r"\multicolumn{1}{c|}{\textbf{%s}}" % m[0] for m in cols) + r" \\")
                 tl.append(r"\hline")
-            tl.append(r"\end{tabularx}}")
-            eff_table_latex = "\n".join(tl)
+                for c in eff_cols:
+                    tl.append(r"\textbf{%s} & " % c[1]
+                              + " & ".join(_mcell(c, idx, dec) for (_l, idx, dec) in cols) + r" \\")
+                    tl.append(r"\hline")
+                tl.append(r"\end{tabularx}}")
+                eff_table_latex = "\n".join(tl)
+            else:
+                # Адаптация — прежняя раскладка (столбцы = периоды).
+                tl = [r"{\footnotesize"]
+                tl.append(r"\begin{tabularx}{\textwidth}{|X|" + "|".join(["c"] * len(eff_cols)) + "|}")
+                tl.append(r"\hline")
+                tl.append(r"\textbf{Показатель} & " + " & ".join(r"\textbf{%s}" % c[1] for c in eff_cols) + r" \\")
+                tl.append(r"\hline")
+                for mlabel, idx, dec in _metric_defs:
+                    tl.append(mlabel + " & " + " & ".join(_fmt_num(c[idx], dec) for c in eff_cols) + r" \\")
+                    tl.append(r"\hline")
+                if _has_score:
+                    tl.append("Score (0--100) & " + " & ".join(
+                        (_fmt_num(c[6], 0) if c[6] is not None else "—") for c in eff_cols) + r" \\")
+                    tl.append(r"\hline")
+                tl.append(r"\end{tabularx}}")
+                eff_table_latex = "\n".join(tl)
 
         has_eff = bool(oq is not None or opt.get("score") is not None)
         base.update({
@@ -7784,6 +8420,11 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None) ->
             "eff_table_latex":               eff_table_latex,
             "effectiveness_verdict":         _tex_escape(verdict) if verdict else "",
             "effectiveness_verdict_parts":   [{"lead": _tex_escape(vp["lead"]), "body": _tex_escape(vp["body"])} for vp in verdict_parts],
+            "effectiveness_expert_title":    _tex_escape(_eff_v["title"]),
+            "effectiveness_expert_text":     _tex_escape(_eff_expert_text),
+            "effectiveness_expert_extra":    _tex_escape(_eff_expert_extra) if _eff_expert_extra else "",
+            "effectiveness_expert_custom":   _tex_escape(_eff_expert_custom) if _eff_expert_custom else "",
+            "effectiveness_expert_note":     _tex_escape(EFF_EXTERNAL_NOTE) if _eff_ext_on else "",
             "effectiveness_recommendations": _tex_escape(recommend) if recommend else "",
             "has_effectiveness":             has_eff,
             # has_data — признак «уже отформатирован» для _maybe_format_adapt_block
@@ -7852,6 +8493,23 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None) ->
         sr = (_best_reagents[1] if len(_best_reagents) > 1
               else (_sorted_scores[1] if len(_sorted_scores) > 1 else None))
 
+        # НОВОЕ: раздельные топы по Реакции и Эффективности
+        top_by_reaction = snap.get("top_by_reaction") or []
+        top_by_effectiveness = snap.get("top_by_effectiveness") or []
+        # Fallback: вычисляем из scores_raw, если в снапшоте нет топов
+        if not top_by_effectiveness and isinstance(scores_raw, list):
+            _with_eff = [s for s in scores_raw if s.get("effectiveness_score") is not None]
+            if _with_eff:
+                top_by_effectiveness = sorted(
+                    _with_eff, key=lambda x: x.get("effectiveness_score") or 0, reverse=True
+                )[:2]
+        if not top_by_reaction and isinstance(scores_raw, list):
+            _with_react = [s for s in scores_raw if s.get("reaction_score") is not None]
+            if _with_react:
+                top_by_reaction = sorted(
+                    _with_react, key=lambda x: x.get("reaction_score") or 0, reverse=True
+                )[:2]
+
         # ─── Детальная таблица ИРВ (11 колонок × N строк) ───
         irv_detail_rows = []
         for it in irv_results:
@@ -7866,6 +8524,9 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None) ->
             qty_str = str(qty_val) if qty_val is not None else "—"
             if mc > 1:
                 qty_str += f" ({mc})"
+            # Флаг стабильного удержания
+            is_stable = ext.get("is_stable_hold", False)
+            stable_badge = r" \textcolor{green!55!black}{\textbf{🟢}}" if is_stable else ""
             irv_detail_rows.append({
                 "event_time":   _tex_escape(t),
                 "reagent":      _tex_escape(str(it.get("reagent") or "—")),
@@ -7876,7 +8537,7 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None) ->
                 "effect_h":     _fmt_num(m.get("effect_duration_hours"), 1),
                 "kiv_pct":      _fmt_num(m.get("utilisation_pct"), 1),
                 "q_cumulative": _fmt_num(m.get("q_cumulative"), 2),
-                "score":        irv_score_fmt,
+                "score":        irv_score_fmt + stable_badge,
                 "status":       _tex_escape(inv) if inv else r"\textcolor{green!55!black}{$\checkmark$}",
             })
 
@@ -7924,19 +8585,64 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None) ->
         # 6) Темп
         if rate_per_day > 0:
             narrative.append(_tex_escape(f"Темп: {rate_per_day:.2f} вбр./сут (≈ {rate_per_day*7:.1f} вбр./нед)."))
-        # 7) Лидер по Score
-        if isinstance(br, dict) and br.get("reagent"):
+        # 7) Лидеры по Эффективности и Реакции (НОВОЕ: раздельные топы)
+        if top_by_effectiveness:
+            e1 = top_by_effectiveness[0]
+            eff_score = e1.get("effectiveness_score")
+            eff_cat = e1.get("effectiveness_category") or ""
+            narrative.append(_tex_escape(f"По эффективности лидирует {e1.get('reagent')} ({round(eff_score) if eff_score is not None else '—'}%), «{eff_cat}»."))
+            if len(top_by_effectiveness) > 1:
+                e2 = top_by_effectiveness[1]
+                eff_score2 = e2.get("effectiveness_score")
+                narrative.append(_tex_escape(f"На втором месте — {e2.get('reagent')} ({round(eff_score2) if eff_score2 is not None else '—'}%)."))
+        if top_by_reaction:
+            r1 = top_by_reaction[0]
+            react_score = r1.get("reaction_score")
+            react_cat = r1.get("reaction_category") or ""
+            narrative.append(_tex_escape(f"По реакции на вброс лидирует {r1.get('reagent')} ({round(react_score) if react_score is not None else '—'}%), «{react_cat}»."))
+        # Fallback для старых снапшотов (без новых топов)
+        if not top_by_effectiveness and isinstance(br, dict) and br.get("reagent"):
             sc = br.get("score")
             sc_str = f"{sc*100:.0f}" if sc is not None else "—"
             lvl = br.get("level_name") or ""
-            narrative.append(_tex_escape(f"По эффективности (Score) лидирует {br.get('reagent')} ({sc_str} из 100), уровень «{lvl}»."))
-            if isinstance(sr, dict) and sr.get("reagent"):
-                sc2 = sr.get("score")
-                sc2_str = f"{sc2*100:.0f}" if sc2 is not None else "—"
-                lvl2 = sr.get("level_name") or ""
-                narrative.append(_tex_escape(f"На втором месте по эффективности — {sr.get('reagent')} ({sc2_str} из 100), уровень «{lvl2}»."))
+            narrative.append(_tex_escape(f"По эффективности лидирует {br.get('reagent')} (Score {sc_str}), «{lvl}»."))
 
-        # ─── Плитки (полные) ───
+        # ─── Плитки (НОВОЕ: раздельные топы по Эффективности и Реакции) ───
+        # Эффективность
+        if top_by_effectiveness:
+            eff1 = top_by_effectiveness[0]
+            eff1_name = _tex_escape(str(eff1.get("reagent") or "—"))
+            eff1_score = eff1.get("effectiveness_score")
+            eff1_score_fmt = f"{round(eff1_score)}\\%" if eff1_score is not None else "—"
+            eff1_cat = _tex_escape(str(eff1.get("effectiveness_category") or "—"))
+            eff2_name, eff2_score_fmt = "", ""
+            if len(top_by_effectiveness) > 1:
+                eff2 = top_by_effectiveness[1]
+                eff2_name = _tex_escape(str(eff2.get("reagent") or ""))
+                eff2_score = eff2.get("effectiveness_score")
+                eff2_score_fmt = f"{round(eff2_score)}\\%" if eff2_score is not None else ""
+        else:
+            eff1_name, eff1_score_fmt, eff1_cat = "—", "—", "—"
+            eff2_name, eff2_score_fmt = "", ""
+
+        # Реакция
+        if top_by_reaction:
+            react1 = top_by_reaction[0]
+            react1_name = _tex_escape(str(react1.get("reagent") or "—"))
+            react1_score = react1.get("reaction_score")
+            react1_score_fmt = f"{round(react1_score)}\\%" if react1_score is not None else "—"
+            react1_cat = _tex_escape(str(react1.get("reaction_category") or "—"))
+            react2_name, react2_score_fmt = "", ""
+            if len(top_by_reaction) > 1:
+                react2 = top_by_reaction[1]
+                react2_name = _tex_escape(str(react2.get("reagent") or ""))
+                react2_score = react2.get("reaction_score")
+                react2_score_fmt = f"{round(react2_score)}\\%" if react2_score is not None else ""
+        else:
+            react1_name, react1_score_fmt, react1_cat = "—", "—", "—"
+            react2_name, react2_score_fmt = "", ""
+
+        # Fallback для старых снапшотов
         if isinstance(br, dict):
             best_name = _tex_escape(str(br.get("reagent") or "—"))
             best_score = br.get("score")
@@ -7951,7 +8657,7 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None) ->
             best_q_per_unit = "—"
             best_effect_h = "—"
 
-        # ─── 2-е место (ТОП-2) — внутри плитки «ТОП-2», как в HTML-карте ───
+        # ─── 2-е место (ТОП-2) — старый формат для совместимости ───
         if isinstance(sr, dict):
             second_name = _tex_escape(str(sr.get("reagent") or "—"))
             _sr_score = sr.get("score")
@@ -8051,7 +8757,7 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None) ->
                 grp_long = [p for p in iv_score_pairs if p[0] > q2]
 
                 def _cat(v):
-                    return "хороший" if v >= 70 else "средний" if v >= 45 else "слабый"
+                    return "хороший" if v >= 70 else "средний" if v >= 45 else "неявный"
                 # Диапазоны словами (без math-mode → безопасно для xelatex)
                 groups = [g for g in (
                     {"name": "Короткие", "range": f"до {_fmt_h(q1)}", "sc": _avg_sc(grp_short), "n": len(grp_short)},
@@ -8098,6 +8804,19 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None) ->
             "injections_total":  total_inj,
             "merged_injections": merged_inj,
             "irv_count":         snap.get("irv_count") or len(irv_results),
+            # НОВОЕ: раздельные топы по Эффективности и Реакции
+            "eff1_name":         eff1_name,
+            "eff1_score":        eff1_score_fmt,
+            "eff1_cat":          eff1_cat,
+            "eff2_name":         eff2_name,
+            "eff2_score":        eff2_score_fmt,
+            "react1_name":       react1_name,
+            "react1_score":      react1_score_fmt,
+            "react1_cat":        react1_cat,
+            "react2_name":       react2_name,
+            "react2_score":      react2_score_fmt,
+            "has_new_tops":      bool(top_by_effectiveness or top_by_reaction),
+            # Fallback (старый формат)
             "best_reagent":      best_name,
             "best_score_fmt":    best_score_fmt,
             "best_level":        best_level,
@@ -8227,6 +8946,7 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None) ->
         "adapt_flow_median_fmt":   _fmt_num(adapt.get("flow_median"),     2),
         "adapt_flow_avg_fmt":      _fmt_num(adapt.get("flow_avg"),        2),
         "adapt_dp_median_fmt":     _fmt_num(adapt.get("dp_median"),       2),
+        "adapt_dp_avg_fmt":        _fmt_num(adapt.get("dp_avg"),          2),
         "adapt_p_tube_fmt":        _fmt_num(adapt.get("p_tube_median"),   2),
         "adapt_p_line_fmt":        _fmt_num(adapt.get("p_line_median"),   2),
         "adapt_utilization_fmt":   _fmt_num(adapt.get("utilization_pct"), 1),
@@ -8293,6 +9013,31 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None) ->
         "has_any_purge":         bool(_complete_rows or _other_rows),
     })
 
+    # ─── Аналитический вывод по продувкам (ТЗ п.6, только «Отчёт за период») ───
+    # Средние по полным циклам + доля простоя продувок + влияние на КИВ + потери газа.
+    _pc = len(_complete_rows)
+    _purge_dt_h = (_sum_v + _sum_b) / 60.0            # простой из-за продувок, ч
+    _tot_dt_h = adapt.get("downtime_hours") or 0.0    # общий простой скважины, ч
+    _dur_h = (adapt.get("duration_days") or 0) * 24.0
+    if not _dur_h:
+        _dur_h = (adapt.get("working_hours") or 0.0) + _tot_dt_h
+    _flow_med = adapt.get("flow_median")
+    _kiv_loss_pp = (_purge_dt_h / _dur_h * 100.0) if _dur_h else None          # п.п. КИВ
+    _purge_share = (_purge_dt_h / _tot_dt_h * 100.0) if _tot_dt_h else None    # % простоя
+    _prod_loss = (float(_flow_med) * _purge_dt_h / 24.0) if _flow_med else None  # недобор, тыс.м³
+    _gas_vent = adapt.get("purge_loss_total")         # стравлено в атмосферу, тыс.м³
+    base.update({
+        "purge_concl":            bool(_pc),
+        "purge_avg_venting_fmt":  _fmt_num(_sum_v / _pc, 1) if _pc else "—",
+        "purge_avg_buildup_fmt":  _fmt_num(_sum_b / _pc, 1) if _pc else "—",
+        "purge_avg_cycle_fmt":    _fmt_num((_sum_v + _sum_b) / _pc, 1) if _pc else "—",
+        "purge_downtime_h_fmt":   _fmt_num(_purge_dt_h, 1),
+        "purge_share_fmt":        _fmt_num(_purge_share, 1) if _purge_share is not None else "—",
+        "purge_kiv_loss_fmt":     _fmt_num(_kiv_loss_pp, 1) if _kiv_loss_pp is not None else "—",
+        "purge_prod_loss_fmt":    _fmt_num(_prod_loss, 1) if _prod_loss is not None else "—",
+        "purge_gas_vent_fmt":     _fmt_num(_gas_vent, 1) if _gas_vent is not None else "—",
+    })
+
     # ─── Богатая таблица сравнения B1·B2·R·R★ + дельты (3.2) ───
     # Парность с chapter_render.js / wz5RenderCompare — единая логика.
     _b1_qmed = b1.get("q_total_median") or b1.get("q_working_median") or b1.get("flow_median")
@@ -8316,7 +9061,8 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None) ->
         ("Продувок", "шт", None, obs.get("purge_count"), adapt.get("purge_count"), opt.get("purge_count")),
         ("Длительность", "сут", b1.get("days_count"), obs.get("duration_days"), adapt.get("duration_days"), opt.get("duration_days")),
     ]
-    _lower_better = {"ΔP медиана", "ΔP среднее", "Простой", "Продувок"}
+    # ΔP: РОСТ = улучшение (вспенивание/вынос воды) → НЕ в lower_better (ТЗ, глобально).
+    _lower_better = {"Простой", "Продувок"}
     def _cnum(v):
         try:
             return float(v) if v is not None else None
@@ -8333,21 +9079,122 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None) ->
         cls = "flat" if abs(pct) < 5 else ("pos" if better else "neg")
         s = "+" if diff >= 0 else ""
         return {"text": rf"{s}{diff:.2f} ({s}{pct:.1f}\%)", "cls": cls, "color": _cls_color[cls]}
+    # Выбор колонок (только глава «Период», kind == 'period_full_analysis'):
+    # params.parts.cmp_* — какие этапы и дельты показывать. Дельта скрывается, если
+    # выключена любая из её баз. Адаптация — все колонки (ключей нет → дефолт ВКЛ),
+    # раскладка прежняя. PARITY: _buildAdaptationPeriodAnalysisHtml (chapter_render.js).
+    _cmp_on = lambda k: _pp.get(k) is not False  # noqa: E731
+    _cmp_col_defs = [
+        ("cmp_b1",      r"\textbf{\shortstack{УзКорГаз\\(сводки)}}",       "R{1.5cm}", "b1"),
+        ("cmp_b2",      r"\textbf{Набл.}",                                 "R{1.3cm}", "b2"),
+        ("cmp_r",       r"\textbf{Адапт.}",                                "R{1.3cm}", "r"),
+        ("cmp_rstar",   r"\textbf{Оптим.}",
+         r">{\columncolor[HTML]{fef9e7}}R{1.3cm}", "rs"),
+        ("cmp_d_r_b2",  r"\textbf{\shortstack{$\Delta$ Адапт.\\/ Набл.}}",     "X", "d_r_b2"),
+        ("cmp_d_r_b1",  r"\textbf{\shortstack{$\Delta$ Адапт.\\/ УзКорГаз}}",  "X", "d_r_b1"),
+        ("cmp_d_rs_b2", r"\textbf{\shortstack{$\Delta$ Оптим.\\/ Набл.}}",     "X", "d_rs_b2"),
+    ]
+    _cmp_period_name = "Период"
+    # Доп. база «Этап Адаптация» (глава «Периоды»): snap.histAdaptation, snapshot-only.
+    _cmp_hist = (snap.get("histAdaptation") or {}) if is_period else {}
+    _has_cmp_hist = _cmp_hist.get("flow_median") is not None
+    if is_period:
+        # Глава «Периоды»: колонка «Адапт.» здесь — ТЕКУЩИЙ отчётный период
+        # (legacy-ключ 'adaptation' снапшота), а базы сравнения — этап Наблюдения
+        # и данные заказчика. Подписи — по смыслу: «<Месяц Год>» текущего периода
+        # и «Этап Наблюдение». PARITY: chapter_render.js (та же ветка isPeriod).
+        _ptitle = str(snap.get("periodTitle") or "").strip()
+        if _ptitle.lower().startswith("отчёт "):
+            _ptitle = _ptitle[6:].strip()
+        _cmp_period_name = _tex_escape(_ptitle) if _ptitle else "Период"
+        _pwords = [_tex_escape(w) for w in _ptitle.split()] or [_tex_escape("Период")]
+        _phdr = (r"\textbf{\shortstack{%s}}" % r"\\".join(_pwords)
+                 if len(_pwords) > 1 else r"\textbf{%s}" % _pwords[0])
+        _cmp_col_defs = (
+            [("cmp_b1",      r"\textbf{\shortstack{УзКорГаз\\(сводки)}}",       "R{1.5cm}", "b1"),
+             ("cmp_b2",      r"\textbf{\shortstack{Этап\\Наблюдение}}",         "R{1.8cm}", "b2")]
+            + ([("cmp_hist", r"\textbf{\shortstack{Этап\\Адаптация}}",          "R{1.8cm}", "hist")]
+               if _has_cmp_hist else [])
+            + [("cmp_r",     _phdr,                                             "R{1.6cm}", "r"),
+               ("cmp_rstar", r"\textbf{Оптим.}",
+                r">{\columncolor[HTML]{fef9e7}}R{1.3cm}", "rs"),
+               ("cmp_d_r_b2", r"\textbf{\shortstack{$\Delta$ Период\\/ Набл.}}",    "X", "d_r_b2")]
+            + ([("cmp_d_r_hist", r"\textbf{\shortstack{$\Delta$ Период\\/ Адапт.}}", "X", "d_r_hist")]
+               if _has_cmp_hist else [])
+            + [("cmp_d_r_b1",  r"\textbf{\shortstack{$\Delta$ Период\\/ УзКорГаз}}",  "X", "d_r_b1"),
+               ("cmp_d_rs_b2", r"\textbf{\shortstack{$\Delta$ Оптим.\\/ Набл.}}",     "X", "d_rs_b2")]
+        )
+    # Дельта требует обе свои базы включёнными.
+    _cmp_delta_bases = {
+        "cmp_d_r_b2":   ("cmp_r", "cmp_b2"),
+        "cmp_d_r_b1":   ("cmp_r", "cmp_b1"),
+        "cmp_d_r_hist": ("cmp_r", "cmp_hist"),
+        "cmp_d_rs_b2":  ("cmp_rstar", "cmp_b2"),
+    }
+    # Значения «Этап Адаптация» по метрикам (ключи = label строк). PARITY: JS hv.
+    _hist_by_lbl = {
+        "Q медиана": _cmp_hist.get("flow_median"), "Q среднее": _cmp_hist.get("flow_avg"),
+        "Q максимум": _cmp_hist.get("q_max"), "Q накопл.": _cmp_hist.get("flow_cumulative"),
+        "ΔP медиана": _cmp_hist.get("dp_median"), "ΔP среднее": _cmp_hist.get("dp_avg"),
+        "P трубное мед.": _cmp_hist.get("p_tube_median"),
+        "P линейное мед.": _cmp_hist.get("p_line_median"),
+        "КИВ": _cmp_hist.get("utilization_pct"), "Простой": _cmp_hist.get("downtime_hours"),
+        "Вбросов реагента": _cmp_hist.get("reagent_count"),
+        "Продувок": _cmp_hist.get("purge_count"),
+        "Длительность": _cmp_hist.get("duration_days"),
+    } if _has_cmp_hist else {}
+    _cmp_cols = [c for c in _cmp_col_defs
+                 if _cmp_on(c[0])
+                 and all(_cmp_on(b) for b in _cmp_delta_bases.get(c[0], ()))]
+
     _cmp_rich = []
     for d in _cmp_defs:
         if d[0] == "section":
             _cmp_rich.append({"section": _tex_escape(d[1])})
             continue
         _lbl, _unit, _b1v, _b2v, _rv, _rsv = d
-        _cmp_rich.append({
-            "label": _tex_escape(_lbl), "unit": _tex_escape(_unit),
+        _histv = _hist_by_lbl.get(_lbl)
+        _vals = {
             "b1": _fmt_num(_b1v, 2), "b2": _fmt_num(_b2v, 2),
             "r": _fmt_num(_rv, 2), "rs": _fmt_num(_rsv, 2),
+            "hist": _fmt_num(_histv, 2),
             "d_r_b2": _dcell(_rv, _b2v, _lbl),
             "d_r_b1": _dcell(_rv, _b1v, _lbl),
+            "d_r_hist": _dcell(_rv, _histv, _lbl),
             "d_rs_b2": _dcell(_rsv, _b2v, _lbl),
-        })
-    base.update({"cmp_rich": _cmp_rich, "has_cmp_rich": True})
+        }
+        # cells — только выбранные колонки (ветка периода в .tex); b1/b2/r/rs/d_* —
+        # прежние поля для ветки Адаптации (не трогаем).
+        _cells = []
+        for _key, _hdr, _spec, _field in _cmp_cols:
+            _v = _vals[_field]
+            _cells.append(_v if isinstance(_v, str)
+                          else r"\textcolor{%s}{%s}" % (_v["color"], _v["text"]))
+        _cmp_rich.append(dict(_vals, label=_tex_escape(_lbl),
+                              unit=_tex_escape(_unit), cells=_cells))
+
+    # Спека колонок: 1-я колонка — показатель; дельты — гибкие X. Если ни одной X
+    # (все дельты выключены), X делаем 1-й колонкой — tabularx требует хотя бы одну.
+    _has_x = any(c[2] == "X" for c in _cmp_cols)
+    _cmp_first = r"P{3.3cm}" if _has_x else r">{\RaggedRight\arraybackslash}X"
+    _cmp_specs = [(r">{\RaggedLeft\arraybackslash}X" if c[2] == "X" else c[2])
+                  for c in _cmp_cols]
+    # Галочка «Таблица сравнения» (parts.comparison_table) — PARITY с HTML: раньше PDF
+    # печатал таблицу всегда, игнорируя переключатель. Чиним ТОЛЬКО для периода;
+    # в Адаптации поведение прежнее (всегда показывать) — глава заморожена.
+    # Признак периода — is_period (params.chapter), а НЕ kind: _format_period_block
+    # зовёт этот форматтер с kind='adaptation_period_analysis' (period-вид
+    # восстанавливается только в base['kind'] для .tex-диспетчера).
+    base.update({
+        "cmp_rich": _cmp_rich,
+        "has_cmp_rich": ((_cmp_on("comparison_table") and bool(_cmp_cols))
+                         if is_period else True),
+        "cmp_headers": [c[1] for c in _cmp_cols],
+        "cmp_colspec": "|" + _cmp_first + "|" + "|".join(_cmp_specs) + "|",
+        "cmp_ncols": len(_cmp_cols) + 1,
+        "cmp_period_name": _cmp_period_name,
+        "cmp_has_hist": _has_cmp_hist,
+    })
 
     # ─── Стат-таблица (1.4): из chart_data, ПАРНОСТЬ с chapter_render.js ───
     # Активные точки: q>0 (отсев простоя/ложных нулей — инвариант проекта).
@@ -8507,7 +9354,7 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None) ->
         if ou is not None and bu is not None:
             lines.append(rf"Рабочее время (КИВ): B2 {_fmt_num(bu,1)}\% $\rightarrow$ R$^\star$ {_fmt_num(ou,1)}\% — отклонение {_fmt_signed(ou-bu,1)}~п.п.")
         if oq is not None and b1_flow is not None:
-            lines.append(rf"Сравнение с базой заказчика (B1): $Q$ {_fmt_num(b1_flow,2)} $\rightarrow$ {_fmt_num(oq,2)} — отклонение {_fmt_signed(oq-b1_flow,2)}~тыс.м$^3$/сут.")
+            lines.append(rf"Сравнение со сводками УзКорГаз (B1): $Q$ {_fmt_num(b1_flow,2)} $\rightarrow$ {_fmt_num(oq,2)} — отклонение {_fmt_signed(oq-b1_flow,2)}~тыс.м$^3$/сут.")
         verdict = ""
         if dq is not None:
             if dq >= eff_dq_good:
@@ -8539,17 +9386,34 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None) ->
     })
 
     # ─── Events (таблица событий) ───
+    # Формат даты: период (ТЗ п.5) → «ДД-ММ-ГГГГ ЧЧ:ММ»; адаптация → ISO как было.
+    def _ev_ts_fmt(raw):
+        s = str(raw or "—")[:16]
+        if is_period and "T" in s:
+            d, _, t = s.partition("T")
+            parts = d.split("-")
+            if len(parts) == 3:
+                return f"{parts[2]}-{parts[1]}-{parts[0]} {t}"
+            return d + " " + t
+        return s
     events_raw = adapt.get("events_for_chart") or []
+    # Приложение 1 (период) — ВСЕ события из БД, включая все фазы продувки
+    # (start/press/stop). Старые снапшоты без events_all → прежний отфильтрованный
+    # список (снапшот-frozen, без досчётов). Адаптация — как было.
+    # Счётчики плиток ниже считаются по events_raw: продувка = 1 цикл, не 3 фазы.
+    events_tbl = (adapt.get("events_all") or events_raw) if is_period else events_raw
     events_fmt = []
-    for ev in events_raw[:50]:  # лимит 50 событий для PDF
+    # Период: без обрезки (ТЗ «показать ВСЕ события», парность с HTML).
+    # Адаптация: прежний лимит 50 — не трогаем.
+    for ev in (events_tbl if is_period else events_tbl[:50]):
         ev_type = ev.get("type") or "—"
         # Логика типов и описаний:
         # - reagent → Тип: "Вброс реагента", Описание: название реагента
         # - other → Тип: "Прочее", Описание: description из события
-        # - purge → Тип: "Продувка", Описание: —
+        # - purge → Тип: "Продувка", Описание: фаза цикла (легаси без фазы → «—»)
         if ev_type == "purge":
             type_label = "Продувка"
-            descr = "—"
+            descr = PURGE_PHASE_RU.get(ev.get("phase") or "", "—")
         elif ev_type == "reagent":
             type_label = "Вброс реагента"
             descr = ev.get("reagent") or "—"
@@ -8560,23 +9424,25 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None) ->
             type_label = ev_type
             descr = ev.get("label") or "—"
         events_fmt.append({
-            "ts":          _tex_escape(str(ev.get("t") or ev.get("ts") or "—")[:16]),
+            "ts":          _tex_escape(_ev_ts_fmt(ev.get("t") or ev.get("ts"))),
             "type":        _tex_escape(str(type_label)),
             "label":       _tex_escape(str(descr)),  # без обрезки — парность с HTML
             "qty":         _fmt_num(ev.get("qty") or ev.get("amount"), 1) if ev.get("qty") or ev.get("amount") else "—",
             "p_tube":      _fmt_num(ev.get("p_tube"), 1) if ev.get("p_tube") is not None else "—",
             "p_line":      _fmt_num(ev.get("p_line"), 1) if ev.get("p_line") is not None else "—",
         })
+    # Счётчики плиток — по events_raw (отфильтрован): продувка = 1 цикл, не 3 фазы.
     reagent_events = [e for e in events_raw if e.get("type") == "reagent"]
     purge_events = [e for e in events_raw if e.get("type") == "purge"]
     base.update({
         "events":           events_fmt,
-        "events_count":     len(events_raw),
+        # Число строк В ТАБЛИЦЕ (период — полный журнал; адаптация — как было).
+        "events_count":     len(events_tbl),
         "reagent_count_ev": len(reagent_events),
         "reagent_qty_sum":  _fmt_num(adapt.get("reagent_qty"), 1) if adapt.get("reagent_qty") else "—",
         "purge_count_ev":   len(purge_events),
         "other_count_ev":   len(events_raw) - len(reagent_events) - len(purge_events),
-        "has_events":       bool(events_raw),
+        "has_events":       bool(events_tbl),
     })
 
     # ─── Segment analysis (сегментный анализ) ───
@@ -8616,6 +9482,10 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None) ->
         "has_segments":        bool(seg.get("changepoints") or seg.get("cp_marks") or interp),
         "segment_chart_path":  segment_chart_path,
     })
+
+    # ─── Extended metrics (из segment_analysis или adapt) ───
+    ext_met = seg.get("extended_metrics") or adapt.get("extended_metrics") or {}
+    base["extended_metrics"] = _format_extended_metrics(ext_met)
 
     base["has_data"] = bool(adapt or obs or cmp_)
     return base

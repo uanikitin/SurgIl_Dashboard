@@ -3695,8 +3695,13 @@
       const d = await r.json();
       const has = (d.blocks || []).some(b => b.kind === 'chapter_intro');
       if (has) return;
-      const defaultText = `Анализ исходных работ скважины №${wellNumber || '?'} ` +
-                          `на основании данных УзКорГаз.`;
+      const defaultText = `В разделе представлен анализ работы скважины №${wellNumber || '?'} ` +
+                          `по данным суточных сводок СП ООО «Uz-Kor Gas Chemical». ` +
+                          `Проведена оценка динамики основных эксплуатационных показателей, ` +
+                          `характерных диапазонов работы скважины, темпов их изменения и ` +
+                          `устойчивости режима. Полученные результаты используются для ` +
+                          `фиксации исходных параметров работы скважины и последующего ` +
+                          `сравнительного анализа.`;
       // sort_order = -1000 чтобы chapter_intro всегда был ПЕРВЫМ
       // (но пользователь может перетащить его в любое место drag-reorder'ом)
       const created = await fetch('/api/customer-daily/blocks', {
@@ -3995,7 +4000,7 @@
           <div class="cd-card-body" style="padding:8px 12px;">
             <label class="cd-card-note-label">📝 Текст вступления главы (попадёт в PDF)</label>
             <textarea class="cd-card-note atc-introtext" data-id="${b.id}" rows="4"
-                      placeholder="Например: «Анализ исходных работ скв. №128 на основании данных УзКорГаз»"
+                      placeholder="Например: «В разделе представлен анализ работы скважины №128 по данным суточных сводок СП ООО Uz-Kor Gas Chemical...»"
                       style="width:100%; padding:8px 10px; border:1px solid #d1d5db;
                              border-radius:4px; font-size:0.9rem; line-height:1.5; resize:vertical;
                              font-family:inherit;">${text.replace(/</g,'&lt;')}</textarea>

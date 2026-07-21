@@ -931,6 +931,11 @@
     let currentSelectionRange = null;  // текущий выделенный диапазон {startIdx, endIdx}
     let excludeSelectionRange = null;  // диапазон для исключения
 
+    // ═══ Гибридный режим: дельты поверх авто ═══
+    let overrideAddedCPs = [];    // индексы добавленных CP
+    let overrideRemovedCPs = [];  // индексы удалённых CP
+    let overrideLoaded = false;   // флаг загрузки override из БД
+
     // ═══ События скважины (формат как в app.py well_page) ═══
     let eventsData = { timeline_injections: [], timeline_events: [] };
     let showEvents = true;  // показывать события на графике
@@ -1107,6 +1112,8 @@
     function clearSavedEdits() {
       if (!confirm('Сбросить все редактирования и вернуться к автоматической разметке?')) return;
       localStorage.removeItem(STORAGE_KEY);
+      // Удаляем override из БД
+      deleteOverrideFromServer();
       // Восстанавливаем оригинальные данные
       segments = safeClone(originalSegments);
       changepoints = safeClone(originalChangepoints);
@@ -1114,6 +1121,8 @@
       excludeRanges = [];
       segmentComments = {};
       manualMode = false;
+      overrideAddedCPs = [];
+      overrideRemovedCPs = [];
       // Убираем галочку ручного режима
       const manualCheckbox = document.getElementById('manualMode');
       if (manualCheckbox) manualCheckbox.checked = false;
@@ -1126,6 +1135,85 @@
       const infoPanel = document.getElementById('info-panel');
       if (infoPanel) infoPanel.textContent = 'Кликните на сегмент в таблице для выбора';
       console.log('[SegmentEditor] Cleared saved edits');
+    }
+
+    // ═══ Гибридный режим: загрузка/сохранение дельт на сервер ═══
+    const OVERRIDE_PARAMS = {
+      well_id: {{ well_id|default(0) }},
+      date_from: '{{ date_from }}',
+      date_to: '{{ date_to }}'
+    };
+
+    async function loadOverrideFromServer() {
+      try {
+        const url = `/api/segment-demo/override?well_id=${OVERRIDE_PARAMS.well_id}&date_from=${OVERRIDE_PARAMS.date_from}&date_to=${OVERRIDE_PARAMS.date_to}`;
+        const resp = await fetch(url);
+        const data = await resp.json();
+        if (data.ok && data.exists) {
+          overrideAddedCPs = data.added || [];
+          overrideRemovedCPs = data.removed || [];
+          overrideLoaded = true;
+          console.log('[Override] Loaded from server:', overrideAddedCPs.length, 'added,', overrideRemovedCPs.length, 'removed');
+          applyOverrideToChangepoints();
+          return true;
+        }
+      } catch (e) {
+        console.error('[Override] Load error:', e);
+      }
+      return false;
+    }
+
+    async function saveOverrideToServer() {
+      try {
+        const resp = await fetch('/api/segment-demo/override', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            well_id: OVERRIDE_PARAMS.well_id,
+            date_from: OVERRIDE_PARAMS.date_from,
+            date_to: OVERRIDE_PARAMS.date_to,
+            added_changepoints: overrideAddedCPs,
+            removed_changepoints: overrideRemovedCPs
+          })
+        });
+        const data = await resp.json();
+        if (data.ok) {
+          console.log('[Override] Saved to server');
+        }
+      } catch (e) {
+        console.error('[Override] Save error:', e);
+      }
+    }
+
+    async function deleteOverrideFromServer() {
+      try {
+        const url = `/api/segment-demo/override?well_id=${OVERRIDE_PARAMS.well_id}&date_from=${OVERRIDE_PARAMS.date_from}&date_to=${OVERRIDE_PARAMS.date_to}`;
+        await fetch(url, { method: 'DELETE' });
+        overrideAddedCPs = [];
+        overrideRemovedCPs = [];
+        console.log('[Override] Deleted from server');
+      } catch (e) {
+        console.error('[Override] Delete error:', e);
+      }
+    }
+
+    function applyOverrideToChangepoints() {
+      // Применяем дельты к оригинальным changepoints
+      let cps = safeClone(originalChangepoints);
+
+      // Добавляем added
+      overrideAddedCPs.forEach(cp => {
+        if (!cps.includes(cp)) cps.push(cp);
+      });
+
+      // Убираем removed
+      cps = cps.filter(cp => !overrideRemovedCPs.includes(cp));
+
+      // Сортируем
+      cps.sort((a, b) => a - b);
+
+      changepoints = cps;
+      console.log('[Override] Applied:', changepoints.length, 'CPs');
     }
 
     // Загружаем сохранённые редактирования при старте
@@ -3345,6 +3433,29 @@
           updateTable();
           buildChart();
           saveEditsToStorage();
+
+          // ═══ Гибридный режим: обновляем дельты ═══
+          if (action === 'add') {
+            // Добавили CP — если он был в removed, убираем оттуда; иначе добавляем в added
+            const wasRemoved = overrideRemovedCPs.includes(idx);
+            if (wasRemoved) {
+              overrideRemovedCPs = overrideRemovedCPs.filter(cp => cp !== idx);
+            } else if (!originalChangepoints.includes(idx)) {
+              // Новый CP, которого не было в оригинале
+              if (!overrideAddedCPs.includes(idx)) overrideAddedCPs.push(idx);
+            }
+          } else if (action === 'remove') {
+            // Удалили CP — если он был в added, убираем оттуда; иначе добавляем в removed
+            const wasAdded = overrideAddedCPs.includes(idx);
+            if (wasAdded) {
+              overrideAddedCPs = overrideAddedCPs.filter(cp => cp !== idx);
+            } else if (originalChangepoints.includes(idx)) {
+              // Удаляем оригинальный CP
+              if (!overrideRemovedCPs.includes(idx)) overrideRemovedCPs.push(idx);
+            }
+          }
+          // Сохраняем на сервер
+          saveOverrideToServer();
         } else {
           alert('Ошибка: ' + result.error);
         }
@@ -4330,6 +4441,21 @@
     updateTable();  // обновляем таблицу с полными данными
     buildChart();
     loadEvents();  // загружаем события асинхронно
+
+    // Загружаем override (дельты) из БД и применяем
+    loadOverrideFromServer().then(hasOverride => {
+      if (hasOverride) {
+        // Пересчитываем сегменты по новым changepoints
+        updateTable();
+        buildChart();
+        const infoPanel = document.getElementById('info-panel');
+        if (infoPanel) {
+          infoPanel.innerHTML = '<span style="color:#8b5cf6;">🔄 Применены сохранённые правки сегментов</span>';
+        }
+        const resetBtn = document.getElementById('resetEditsBtn');
+        if (resetBtn) resetBtn.style.display = 'inline-block';
+      }
+    });
 
     // Показываем exclude-list если есть исключения
     if (excludeRanges.length > 0) {

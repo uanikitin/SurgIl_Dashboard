@@ -29,6 +29,7 @@ from sqlalchemy import text
 
 from backend.db import SessionLocal, engine as pg_engine
 from backend.deps import get_current_user
+from backend.models.segment_override import SegmentOverride
 from backend.services.timeseries_analyzer import (
     AnalyzerConfig,
     analyze_timeseries,
@@ -1210,3 +1211,118 @@ def api_events_debug(
     except Exception as e:
         log.exception("events-debug error")
         return {"ok": False, "error": str(e)}
+
+
+# ═══════════════════════════════════════════════════════════════════════
+#  Segment Override API — гибридный режим (авто + ручные дельты)
+# ═══════════════════════════════════════════════════════════════════════
+
+class SegmentOverrideRequest(BaseModel):
+    """Запрос на сохранение/обновление дельт сегментов."""
+    well_id: int
+    date_from: str  # YYYY-MM-DD
+    date_to: str    # YYYY-MM-DD
+    added_changepoints: List[int] = []    # индексы добавленных CP
+    removed_changepoints: List[int] = []  # индексы удалённых CP
+
+
+@router.get("/override")
+def get_segment_override(
+    well_id: int,
+    date_from: str,
+    date_to: str,
+    db: Session = Depends(get_db),
+):
+    """Получить сохранённые дельты для периода."""
+    try:
+        df = datetime.strptime(date_from, "%Y-%m-%d").date()
+        dt = datetime.strptime(date_to, "%Y-%m-%d").date()
+    except ValueError:
+        raise HTTPException(400, "Invalid date format")
+
+    override = db.query(SegmentOverride).filter(
+        SegmentOverride.well_id == well_id,
+        SegmentOverride.date_from == df,
+        SegmentOverride.date_to == dt,
+    ).first()
+
+    if not override:
+        return {"ok": True, "exists": False, "added": [], "removed": []}
+
+    return {
+        "ok": True,
+        "exists": True,
+        "added": override.added_changepoints or [],
+        "removed": override.removed_changepoints or [],
+        "updated_at": override.updated_at.isoformat() if override.updated_at else None,
+    }
+
+
+@router.post("/override")
+def save_segment_override(
+    req: SegmentOverrideRequest,
+    db: Session = Depends(get_db),
+):
+    """Сохранить дельты сегментов (добавленные/удалённые CP)."""
+    try:
+        df = datetime.strptime(req.date_from, "%Y-%m-%d").date()
+        dt = datetime.strptime(req.date_to, "%Y-%m-%d").date()
+    except ValueError:
+        raise HTTPException(400, "Invalid date format")
+
+    # Ищем существующую запись
+    override = db.query(SegmentOverride).filter(
+        SegmentOverride.well_id == req.well_id,
+        SegmentOverride.date_from == df,
+        SegmentOverride.date_to == dt,
+    ).first()
+
+    if override:
+        # Обновляем
+        override.added_changepoints = req.added_changepoints
+        override.removed_changepoints = req.removed_changepoints
+        override.updated_at = datetime.utcnow()
+    else:
+        # Создаём новую
+        override = SegmentOverride(
+            well_id=req.well_id,
+            date_from=df,
+            date_to=dt,
+            added_changepoints=req.added_changepoints,
+            removed_changepoints=req.removed_changepoints,
+        )
+        db.add(override)
+
+    db.commit()
+    db.refresh(override)
+
+    return {
+        "ok": True,
+        "id": override.id,
+        "added": override.added_changepoints,
+        "removed": override.removed_changepoints,
+    }
+
+
+@router.delete("/override")
+def delete_segment_override(
+    well_id: int,
+    date_from: str,
+    date_to: str,
+    db: Session = Depends(get_db),
+):
+    """Удалить сохранённые дельты (сбросить к авто)."""
+    try:
+        df = datetime.strptime(date_from, "%Y-%m-%d").date()
+        dt = datetime.strptime(date_to, "%Y-%m-%d").date()
+    except ValueError:
+        raise HTTPException(400, "Invalid date format")
+
+    deleted = db.query(SegmentOverride).filter(
+        SegmentOverride.well_id == well_id,
+        SegmentOverride.date_from == df,
+        SegmentOverride.date_to == dt,
+    ).delete()
+
+    db.commit()
+    return {"ok": True, "deleted": deleted}

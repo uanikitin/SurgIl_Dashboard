@@ -6591,6 +6591,13 @@ def _format_segment_block(
             "type_tex":      _tex_escape(_translate_segment_type(str(s.get("type") or "—"))),
         })
 
+    # ── Определяем: это данные LoRa (один Q) или заказчика (Q общ + Q раб) ──
+    # Если все q_working_fmt показывают "---" (None из _fmt_num) или равны q_total_fmt — это LoRa данные
+    is_lora_segments = all(
+        row.get("q_working_fmt") == "---" or row.get("q_working_fmt") == row.get("q_total_fmt")
+        for row in segments_rows
+    ) if segments_rows else True
+
     # ── Богатое «Описание сегментов» (HTML §6.4 эквивалент) ────
     # Использует cause / preshutdown_verdict / gradual_trend /
     # change_q_working_pct / mean_p_wellhead / mean_p_flowline /
@@ -6616,12 +6623,12 @@ def _format_segment_block(
         snap.get("cp_descriptions") or [],
     )
     cp_bullets = _build_cp_bullets(
-        snap.get("cp_marks") or [],
-        snap.get("segments_extended") or [],
+        snap.get("cp_marks") or snap.get("changepoints") or [],
+        snap.get("segments_extended") or snap.get("segments") or [],
     )
-    cp_rows = _build_cp_rows(
-        snap.get("cp_marks") or [],
-        snap.get("segments_extended") or [],
+    cp_rows, hide_source_column = _build_cp_rows(
+        snap.get("cp_marks") or snap.get("changepoints") or [],
+        snap.get("segments_extended") or snap.get("segments") or [],
     )
 
     # ── Dual comparison ───────────────────────────────────────
@@ -6668,6 +6675,7 @@ def _format_segment_block(
         "suffix_note_tex": _tex_escape(_suf) if _suf else "",
         "chart_q_path":   chart_q_path,
         "segments_rows":  segments_rows,
+        "is_lora_segments": is_lora_segments,  # True = данные LoRa (один Q), скрыть "Q раб"
         # HTML-эквивалент «Описание сегментов» (§6.4 — rich).
         "rich_segment_describes": rich_segment_describes,
         # HTML-эквивалент «Развёрнутые описания из алгоритма»
@@ -6677,6 +6685,7 @@ def _format_segment_block(
         "cp_descriptions_lines": cp_descriptions_lines,
         "cp_bullets":     cp_bullets,
         "cp_rows":        cp_rows,
+        "hide_source_column": hide_source_column,  # скрыть колонку "Метка" если все CP одного типа
         "dual_summary_tex": dual_summary_tex,
         "parts":          parts,
         # Расширенные метрики (Stability Score, Recovery Index, Mode Distribution и др.)
@@ -6940,12 +6949,15 @@ def _build_cp_bullets(cp_marks: list, segments_extended: list) -> list[str]:
     return out
 
 
-def _build_cp_rows(cp_marks: list, segments_extended: list) -> list[dict]:
+def _build_cp_rows(cp_marks: list, segments_extended: list) -> tuple[list[dict], bool]:
     """Структурные строки точек перелома для ТАБЛИЦЫ (PDF + HTML-парность).
 
     Тип впадина/вершина определяется по знаку тренда ДО и ПОСЛЕ перелома:
     рост→спад = вершина (пик), спад→рост = впадина; монотонно = рост/спад.
     Стрелки — math-символы LaTeX (рендерятся в любом шрифте).
+
+    Возвращает:
+        (rows, hide_source_column) — hide_source_column=True если все CP одного типа.
     """
     from backend.services.daily_report_service import _tex_escape
     seg_by_start = {s.get("start_idx"): s for s in segments_extended}
@@ -6954,6 +6966,7 @@ def _build_cp_rows(cp_marks: list, segments_extended: list) -> list[dict]:
         "only_working": "только Q раб",
     }
     rows: list[dict] = []
+    sources_seen: set[str] = set()
     prev_q = None
     for cp in cp_marks:
         seg = seg_by_start.get(cp.get("idx"))
@@ -6970,17 +6983,21 @@ def _build_cp_rows(cp_marks: list, segments_extended: list) -> list[dict]:
             arrow, typ = r"$\nearrow$", "рост"
         else:
             arrow, typ = r"$\searrow$", "спад"
+        source_key = cp.get("source") or "only_total"
+        sources_seen.add(source_key)
         rows.append({
             "date": _tex_escape(cp.get("date") or ""),
             "tag": _tex_escape(cp.get("tag") or ""),
             "q": _tex_escape(f"{_fmt_signed(q_pct, 0)}%") if q_pct is not None else "---",
             "dp": _tex_escape(f"{_fmt_signed(dp_pct, 0)}%") if dp_pct is not None else "---",
             "arrow": arrow, "type": typ,
-            "source": _tex_escape(src_map.get(cp.get("source") or "only_total", "")),
+            "source": _tex_escape(src_map.get(source_key, "")),
         })
         if cur is not None:
             prev_q = cur
-    return rows
+    # Скрываем колонку "Метка", если все CP одного типа (<=1 уникальный source)
+    hide_source_column = len(sources_seen) <= 1
+    return rows, hide_source_column
 
 
 def _format_observation_block(b: dict, *, render_charts: bool = True) -> dict:
@@ -8354,11 +8371,7 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None) ->
                 (r"Нерабочее время, ч", 4, 1),
                 (r"КИВ (рабочее время), \%", 5, 1),
             ]
-            _has_score = any(c[6] is not None for c in eff_cols)
-
             def _mcell(c, idx, dec):
-                if idx == 6:
-                    return _fmt_num(c[6], 0) if c[6] is not None else "—"
                 return _fmt_num(c[idx], dec)
 
             if is_period:
@@ -8374,8 +8387,6 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None) ->
                     (r"\shortstack{Нерабочее\\время, ч}", 4, 1),
                     (r"\shortstack{КИВ, \%}", 5, 1),
                 ]
-                if _has_score:
-                    cols.append((r"\shortstack{Score\\0--100}", 6, 0))
                 tl = [r"{\footnotesize"]
                 tl.append(r"\begin{tabularx}{\textwidth}"
                           r"{|>{\RaggedRight\arraybackslash}p{2.6cm}|"
@@ -8400,10 +8411,6 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None) ->
                 tl.append(r"\hline")
                 for mlabel, idx, dec in _metric_defs:
                     tl.append(mlabel + " & " + " & ".join(_fmt_num(c[idx], dec) for c in eff_cols) + r" \\")
-                    tl.append(r"\hline")
-                if _has_score:
-                    tl.append("Score (0--100) & " + " & ".join(
-                        (_fmt_num(c[6], 0) if c[6] is not None else "—") for c in eff_cols) + r" \\")
                     tl.append(r"\hline")
                 tl.append(r"\end{tabularx}}")
                 eff_table_latex = "\n".join(tl)
@@ -8482,6 +8489,9 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None) ->
                     "level_name":      _tex_escape(str(s.get("level_name") or "—")),
                     "degradation_fmt": _tex_escape(deg_fmt),
                     "flags":           ", ".join(_tex_escape(str(f)) for f in flags) if flags else "",
+                    # НОВОЕ: раздельные категории реакции и эффективности
+                    "reaction_cat":      _tex_escape(str(s.get("reaction_category") or "")),
+                    "effectiveness_cat": _tex_escape(str(s.get("effectiveness_category") or "")),
                 })
 
         # ─── ТОП-2: 2-е место по Score (парность с HTML) ───

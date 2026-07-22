@@ -163,3 +163,11 @@ period_report id: 43,44(Март),45(Апр),46(Май),47(Февр),48(Июнь
 - Титул полного отчёта в стиле СФ, период-отчёты со своим «УТВЕРЖДАЮ»+печать (`cover.report_no`, `cover.signatory_*`, `cover.seal_path`).
 - Колонка «Этап Адаптация» в таблице сравнения периода (`_has_cmp_hist`, `_hist_by_lbl`, `cmp_d_r_hist`) — есть только если `snap.histAdaptation.flow_median` не None.
 - Смок-тест `test_period_cache_invalid_on_report_no_shift` в test_chapter_pdf_cache.py.
+
+---
+
+## Session Closed
+**Closed at:** 2026-07-22
+**Commit:** 238fb27
+**Session status:** Handed off to next session
+**Примечание:** коммит-снапшот включает накопленный WIP ветки (33 tracked-файла), не только правки этой сессии — чисто отделить нельзя, файлы были грязными до сессии.

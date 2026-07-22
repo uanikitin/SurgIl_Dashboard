@@ -170,6 +170,38 @@ def apply_masks(
             elif method == "exclude":
                 df.loc[time_mask, affected] = np.nan
 
+            elif method == "zero_flow":
+                # Дебит = 0: ставим p_tube = p_line (нет перепада → нет потока)
+                # Используем среднее значение p_line за период маски
+                mean_line = df.loc[time_mask, "p_line"].median()
+                if pd.notna(mean_line) and mean_line > 0:
+                    df.loc[time_mask, "p_tube"] = mean_line
+                    df.loc[time_mask, "p_line"] = mean_line
+                    log.info(
+                        "mask %s: zero_flow → p_tube=p_line=%.2f for %d points",
+                        mask["id"], mean_line, n_affected,
+                    )
+                else:
+                    # Если p_line тоже некорректен — обнуляем оба
+                    df.loc[time_mask, "p_tube"] = 0.0
+                    df.loc[time_mask, "p_line"] = 0.0
+                    log.info(
+                        "mask %s: zero_flow → p_tube=p_line=0 for %d points (no valid p_line)",
+                        mask["id"], n_affected,
+                    )
+
+            elif method == "zero_all":
+                # Простой / ГДИС: все давления = 0 (скважина не работает)
+                df.loc[time_mask, affected] = 0.0
+                log.info(
+                    "mask %s: zero_all → %s=0 for %d points",
+                    mask["id"], affected, n_affected,
+                )
+
+            elif method == "note":
+                # Только метка — данные не изменяются
+                log.debug("mask %s: note (no data change)", mask["id"])
+
             log.debug(
                 "mask %s: method=%s sensor=%s %d points",
                 mask["id"], method, affected, n_affected,

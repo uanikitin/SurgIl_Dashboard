@@ -1355,11 +1355,17 @@ CV = σ/среднее — мера регулярности дозирован�
 \BLOCK{ if ab.effectiveness_expert_note }
 \vspace{0.35em}{\itshape \VAR{ab.effectiveness_expert_note}}\par
 \BLOCK{ endif }
+\BLOCK{ if ab.effectiveness_supply_note }
+\vspace{0.35em}{\color{orange!70!black}\itshape \VAR{ab.effectiveness_supply_note}}\par
+\BLOCK{ endif }
 \BLOCK{ endif }
 \end{tcolorbox}
 \BLOCK{ elif ab.effectiveness_verdict }
 \begin{tcolorbox}[colback=yellow!12, colframe=yellow!60!orange, boxrule=0.5pt]
 \footnotesize \textbf{Заключение:} \VAR{ab.effectiveness_verdict}
+\BLOCK{ if ab.effectiveness_supply_note }
+\vspace{0.35em}{\color{orange!70!black}\itshape \VAR{ab.effectiveness_supply_note}}\par
+\BLOCK{ endif }
 \end{tcolorbox}
 \BLOCK{ endif }
 %# Рекомендации (ручные, params.recommendation)

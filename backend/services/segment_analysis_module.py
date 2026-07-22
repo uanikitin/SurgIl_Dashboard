@@ -1546,6 +1546,7 @@ def _segment_analysis(df: pd.DataFrame) -> dict:
         "segments": [
             {
                 "num": i + 1,
+                "start_idx": s["start_idx"],  # для сопоставления с changepoints
                 "start": pd.Timestamp(s["start_date"]).strftime("%d.%m.%Y"),
                 "end": pd.Timestamp(s["end_date"]).strftime("%d.%m.%Y"),
                 "days": s["days"],
@@ -1553,6 +1554,10 @@ def _segment_analysis(df: pd.DataFrame) -> dict:
                 "mean_q_working": round(s["mean_q_working"], 2),
                 "slope": round(s["slope"], 3) if not np.isnan(s["slope"]) else None,
                 "change_pct": round(s["change_q_pct"], 1) if s["change_q_pct"] is not None else None,
+                "change_dp_pct": (round(s["change_dp_pct"], 1)
+                                  if s.get("change_dp_pct") is not None
+                                  and np.isfinite(s.get("change_dp_pct", float("nan")))
+                                  else None),
                 "mean_shutdown": round(s["mean_shutdown"], 0),
                 "working_pct": round(s["working_pct"], 1),
                 "mean_dp": round(s["mean_dp"], 2) if np.isfinite(s["mean_dp"]) else None,

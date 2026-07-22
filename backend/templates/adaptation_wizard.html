@@ -1368,10 +1368,10 @@
       1: { title: 'Скважина', sub: 'описание объекта',
            include: true,  status: 'todo', data: { work_start: '', desc: '' },
            group: 'main', displayOrder: 1 },
-      2: { title: 'Заказчик (B1)', sub: 'исходные данные',
+      2: { title: 'УзКорГаз (B1)', sub: 'исходные данные',
            include: false, status: 'todo', data: { periods: [] },
            group: 'main', displayOrder: 2 },
-      3: { title: 'Наблюдение (B2)', sub: 'наши данные до работ',
+      3: { title: 'Наблюдение (B2)', sub: 'данные датчиков LoRa до работ',
            include: true,  status: 'todo', data: {},
            group: 'main', displayOrder: 3 },
       5: { title: 'Адаптация', sub: 'этап + оптимум R★',
@@ -1384,7 +1384,7 @@
            include: true,  status: 'todo', data: {},
            group: 'main', displayOrder: 6 },
       // Вспомогательные шаги (group: 'aux')
-      4: { title: 'Кросс-валидация', sub: 'наши ↔ заказчик',
+      4: { title: 'Кросс-валидация', sub: 'наши ↔ УзКорГаз',
            include: false, status: 'todo', data: {},
            group: 'aux' },
       6: { title: 'Сводное сравнение', sub: 'B1/B2/R/R★',
@@ -1415,16 +1415,16 @@
     { key: 'well_construction_table',    chapter: '§1 Технические данные', label: 'Конструкция скважины', source: 0 },
     { key: 'well_perforation_table',     chapter: '§1 Технические данные', label: 'Интервалы перфорации', source: 0 },
     { key: 'equipment_acts_table',       chapter: '§1 Технические данные', label: 'Установленное оборудование', source: 0 },
-    // ── §2 Заказчик ──
-    { key: 'customer_chapter_intro',     chapter: '§2 Заказчик', label: 'Вступление главы заказчика', source: 2 },
-    { key: 'customer_period_intro',      chapter: '§2 Заказчик', label: 'Описание периода', source: 2 },
-    { key: 'customer_pressures_chart',   chapter: '§2 Заказчик', label: 'График давлений за период', source: 2 },
-    { key: 'customer_dp_chart',          chapter: '§2 Заказчик', label: 'График ΔP за период', source: 2 },
-    { key: 'customer_flow_dt_chart',     chapter: '§2 Заказчик', label: 'График Q + простой за период', source: 2 },
-    { key: 'customer_monthly_chart',     chapter: '§2 Заказчик', label: 'Помесячная агрегация Q', source: 2 },
-    { key: 'customer_describe_table',    chapter: '§2 Заказчик', label: 'Описательная статистика периода', source: 2 },
-    { key: 'customer_monthly_table',     chapter: '§2 Заказчик', label: 'Помесячные тренды', source: 2 },
-    { key: 'customer_monthly_descriptions', chapter: '§2 Заказчик', label: 'Помесячный анализ (текстом)', source: 2 },
+    // ── §2 УзКорГаз ──
+    { key: 'customer_chapter_intro',     chapter: '§2 УзКорГаз', label: 'Вступление главы УзКорГаз', source: 2 },
+    { key: 'customer_period_intro',      chapter: '§2 УзКорГаз', label: 'Описание периода', source: 2 },
+    { key: 'customer_pressures_chart',   chapter: '§2 УзКорГаз', label: 'График давлений за период', source: 2 },
+    { key: 'customer_dp_chart',          chapter: '§2 УзКорГаз', label: 'График ΔP за период', source: 2 },
+    { key: 'customer_flow_dt_chart',     chapter: '§2 УзКорГаз', label: 'График Q + простой за период', source: 2 },
+    { key: 'customer_monthly_chart',     chapter: '§2 УзКорГаз', label: 'Помесячная агрегация Q', source: 2 },
+    { key: 'customer_describe_table',    chapter: '§2 УзКорГаз', label: 'Описательная статистика периода', source: 2 },
+    { key: 'customer_monthly_table',     chapter: '§2 УзКорГаз', label: 'Помесячные тренды', source: 2 },
+    { key: 'customer_monthly_descriptions', chapter: '§2 УзКорГаз', label: 'Помесячный анализ (текстом)', source: 2 },
     // ── §3 Наблюдение ──
     { key: 'obs_intro_text',             chapter: '§3 Наблюдение', label: 'Вступление этапа наблюдения', source: 3 },
     { key: 'obs_sensors_table',          chapter: '§3 Наблюдение', label: 'Установленные датчики давления', source: 3 },
@@ -1433,7 +1433,7 @@
     { key: 'obs_events_reagents_table',  chapter: '§3 Наблюдение', label: 'События и реагенты наблюдения', source: 3 },
     { key: 'obs_narrative',              chapter: '§3 Наблюдение', label: 'Нарратив этапа наблюдения', source: 3 },
     { key: 'obs_combined_chart',         chapter: '§3 Наблюдение', label: 'Комбографик наблюдения (P/ΔP/Q)', source: 3 },
-    { key: 'obs_vs_baseline_table',      chapter: '§3 Наблюдение', label: 'Сравнение наблюдения с baseline заказчика', source: 3 },
+    { key: 'obs_vs_baseline_table',      chapter: '§3 Наблюдение', label: 'Сравнение наблюдения с baseline УзКорГаз', source: 3 },
     { key: 'obs_vs_baseline_narrative',  chapter: '§3 Наблюдение', label: 'Нарратив сравнения vs baseline', source: 3 },
     { key: 'obs_formulas_and_methods',   chapter: '§3 Наблюдение', label: 'Формулы и методика расчётов', source: 3 },
     // ── §4 Адаптация ──
@@ -1466,7 +1466,7 @@
     const avail = {};
     const hasWell = !!state.well;
 
-    // §2 Заказчик — зависит от шага 2
+    // §2 УзКорГаз — зависит от шага 2
     const s2 = state.steps[2];
     const hasCustomer = s2.include && ((s2.data.periods || []).length > 0 || s2.data.from);
 
@@ -1998,7 +1998,7 @@
       ? `/customer-daily?embedded=1&well=${wn}`
       : '/customer-daily?embedded=1';
     main.innerHTML = `
-      <h2 class="wz-step-title"><span class="step-num">2</span>Анализ исходных данных (B1, заказчик)</h2>
+      <h2 class="wz-step-title"><span class="step-num">2</span>Анализ исходных данных (B1, сводки УзКорГаз)</h2>
 
       <div style="background: #fff3cd; border-left: 4px solid #f57f17; padding: 0.7rem 0.9rem; border-radius: 5px; margin-bottom: 1rem; font-size: 0.86rem; line-height: 1.5;">
         <b>📌 Зачем эта глава:</b> показать заказчику историю работы скважины
@@ -2055,7 +2055,7 @@
     // Кеш: не перезагружаем тот же период
     if (d.lastOurResult && d.lastOurResult._from === from && d.lastOurResult._to === to) return;
     const status = $('wz2-overlay-status');
-    if (status) status.textContent = '⏳ Загружаю наши данные…';
+    if (status) status.textContent = '⏳ Загружаю данные LoRa…';
     try {
       const r = await fetch(
         `/api/adaptation-report/our-segment?well_id=${state.well.id}` +
@@ -2185,17 +2185,17 @@
     const d = tl2State.data || {};
     const parts = [];
 
-    // Бар данных заказчика
+    // Бар данных сводок УзКорГаз
     if (d.customer_data?.first_date && d.customer_data?.last_date) {
       const a = _tl2Pct(_tl2Parse(d.customer_data.first_date));
       const b = _tl2Pct(_tl2Parse(d.customer_data.last_date));
       parts.push(
         `<div class="tl2-bar tl2-bar-customer" style="left:${a}%; width:${Math.max(b-a,0.3)}%;"
               title="well_daily: ${d.customer_data.first_date} — ${d.customer_data.last_date} (${d.customer_data.days_count} дн.)"></div>` +
-        `<div class="tl2-bar-label" style="top:38px;">Заказчик</div>`
+        `<div class="tl2-bar-label" style="top:38px;">УзКорГаз</div>`
       );
     } else {
-      parts.push(`<div class="tl2-bar-label" style="top:38px; color:#9ca3af;">Заказчик: нет данных</div>`);
+      parts.push(`<div class="tl2-bar-label" style="top:38px; color:#9ca3af;">УзКорГаз: нет данных</div>`);
     }
     // Бар наших датчиков
     if (d.our_data?.first_date && d.our_data?.last_date) {
@@ -2468,10 +2468,10 @@
 
     // 1) Давления (устье/затрубное/шлейф/статич) — наши P трубное/линейное накладываем как доп. трейсы
     const presTraces = [
-      {x: c.dates, y: c.p_wellhead, name: 'Заказчик: устье',     mode:'lines+markers', marker:{size:4}, line:{width:1.4, color:'#1d4ed8'}},
-      {x: c.dates, y: c.p_annular,  name: 'Заказчик: затрубное', mode:'lines+markers', marker:{size:4}, line:{width:1.4}},
-      {x: c.dates, y: c.p_flowline, name: 'Заказчик: шлейф',     mode:'lines+markers', marker:{size:4}, line:{width:1.4, color:'#16a34a'}},
-      {x: c.dates, y: c.p_static,   name: 'Заказчик: статич.',   mode:'lines+markers', marker:{size:4}, line:{width:1.4}},
+      {x: c.dates, y: c.p_wellhead, name: 'УзКорГаз: устье',     mode:'lines+markers', marker:{size:4}, line:{width:1.4, color:'#1d4ed8'}},
+      {x: c.dates, y: c.p_annular,  name: 'УзКорГаз: затрубное', mode:'lines+markers', marker:{size:4}, line:{width:1.4}},
+      {x: c.dates, y: c.p_flowline, name: 'УзКорГаз: шлейф',     mode:'lines+markers', marker:{size:4}, line:{width:1.4, color:'#16a34a'}},
+      {x: c.dates, y: c.p_static,   name: 'УзКорГаз: статич.',   mode:'lines+markers', marker:{size:4}, line:{width:1.4}},
     ];
     if (ourCd) {
       presTraces.push({x: ourTs, y: ourCd.map(p => p.p_tube), name:'Наши: P трубное (час)',
@@ -2487,7 +2487,7 @@
 
     // 2) ΔP — наша почасовая ΔP накладывается на ΔP заказчика
     const dpTraces = [
-      {x: c.dates, y: c.dp, name: 'Заказчик: ΔP', mode:'lines+markers',
+      {x: c.dates, y: c.dp, name: 'УзКорГаз: ΔP', mode:'lines+markers',
        marker:{size:5, color:'#dc2626'}, line:{color:'#dc2626', width:1.6}},
     ];
     if (ourCd) {
@@ -2506,10 +2506,10 @@
 
     // 3) Дебиты + простой — наш почасовой Q накладываем
     const ratesTraces = [
-      {x: c.dates, y: c.q_gas_total,   name:'Заказчик: Q общий',
+      {x: c.dates, y: c.q_gas_total,   name:'УзКорГаз: Q общий',
        mode:'lines+markers', marker:{size:5, color:'#1d4ed8'},
        line:{color:'#1d4ed8', width:1.5}, yaxis:'y'},
-      {x: c.dates, y: c.q_gas_working, name:'Заказчик: Q рабочий',
+      {x: c.dates, y: c.q_gas_working, name:'УзКорГаз: Q рабочий',
        mode:'lines+markers', marker:{size:5, color:'#16a34a'},
        line:{color:'#16a34a', width:1.5}, yaxis:'y'},
       {x: c.dates, y: c.shutdown_min,  name:'Простой, мин',
@@ -2736,10 +2736,10 @@
            <div>Базовый период наблюдения ещё не утверждён.<br>
                 Выберите период на шкале, проанализируйте, затем зафиксируйте через
                 «Утвердить как baseline B2» ниже.</div>`
-        : `<div class="wz3bl-tile-title" style="color:#6b7280;">📊 B1 — данные заказчика (UzKorGaz)</div>
+        : `<div class="wz3bl-tile-title" style="color:#6b7280;">📊 B1 — данные сводок УзКорГаз</div>
            <div>B1 не утверждён.<br>
-                Сделайте это на шаге 2 (B1 Заказчик) — кнопка «Утвердить как B1»
-                на странице с данными заказчика.</div>`;
+                Сделайте это на шаге 2 (B1 УзКорГаз) — кнопка «Утвердить как B1»
+                на странице с данными сводок УзКорГаз.</div>`;
       return;
     }
     box.className = `wz3bl-tile ${kind}`;
@@ -2750,7 +2750,7 @@
     const sdH   = sdMin ? (sdMin / 60).toFixed(1) : '0';
     const title = isB2
       ? '🌱 B2 — этап наблюдения (UniTool)'
-      : '📊 B1 — данные заказчика (UzKorGaz)';
+      : '📊 B1 — данные сводок УзКорГаз';
     // Ссылка для просмотра всех графиков и таблиц этого baseline
     const wn = state.well?.number ? encodeURIComponent(String(state.well.number)) : '';
     const previewUrl = wn
@@ -2872,7 +2872,7 @@
     const fmt  = (v, d=2) => v == null || isNaN(v) ? '—' : Number(v).toFixed(d);
     const title = isB2
       ? '🌱 B2 — этап наблюдения (UniTool/LoRa)'
-      : '📊 B1 — данные заказчика (UzKorGaz)';
+      : '📊 B1 — данные сводок УзКорГаз';
     $('wz3-bl-preview-title').textContent = title + ' · «' + (bl.name || '') + '»';
     $('wz3-bl-preview-meta').innerHTML =
       `${bl.period_from} → ${bl.period_to} · <b>${bl.days_count}</b> сут.` +
@@ -3183,7 +3183,7 @@
       ['chart_timeseries',         '📈 График Q + ΔP (временной ряд)'],
       ['chart_compare_b1',         '📊 График сравнения с B1'],
       ['comparison_with_b1',       '⚖️ Сравнение с baseline (B1)'],
-      ['comparison_with_customer', '📊 Сравнение с заказчиком'],
+      ['comparison_with_customer', '📊 Сравнение со сводками УзКорГаз'],
       ['diagnostics',              '🔍 Диагностика'],
       ['daily_table',              '📋 Суточная таблица'],
       ['flags',                    '⚠️ Флаги'],
@@ -4777,11 +4777,11 @@
     };
 
     main.innerHTML = `
-      <h2 class="wz-step-title"><span class="step-num">3</span>Этап наблюдения (B2, наши данные)</h2>
+      <h2 class="wz-step-title"><span class="step-num">3</span>Этап наблюдения (B2, данные датчиков LoRa)</h2>
 
       <div style="background: #fff3cd; border-left: 4px solid #f57f17; padding: 0.7rem 0.9rem; border-radius: 5px; margin-bottom: 1rem; font-size: 0.86rem; line-height: 1.5;">
         <b>📌 Зачем эта глава:</b> на наших датчиках (минутная/часовая дискретность,
-        точнее данных заказчика) фиксируем <b>базовые параметры</b> до начала работ.
+        точнее данных сводок УзКорГаз) фиксируем <b>базовые параметры</b> до начала работ.
         Можно <b>менять длительность периода</b> и видеть как меняются базовые значения
         (Q, ΔP, КИВ). Когда нашли «правильное» окно — нажмите «Зафиксировать как baseline B2».
         <br><br>
@@ -5047,7 +5047,7 @@
           </button>
           <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.84rem;">
             <input type="checkbox" id="wz3cmp-overlay-cust"> Наложить данные UzKorGaz
-            (суточные сводки заказчика)
+            (суточные сводки УзКорГаз)
           </label>
           <span id="wz3cmp-source-status" style="font-size:0.78rem; color:#6b7280;
                 margin-left:auto;"></span>
@@ -5226,7 +5226,20 @@
           <div class="wz-step-hint" style="margin-bottom:12px; color:#475569; font-size:0.85rem;">
             Автоматическое определение сегментов (стабильный/рост/падение) на выбранном периоде.
             Результаты с графиком и таблицей можно сохранить в отчёт «Наблюдение».
-            <br><small style="color:#9ca3af;">Источник: наши данные LoRa (Q дебит, тыс.м³/сут)</small>
+            <br><small style="color:#9ca3af;">Источник: данные датчиков LoRa (Q дебит, тыс.м³/сут)</small>
+          </div>
+
+          <!-- Настройки блоков сегментного анализа -->
+          <div style="display:flex; gap:16px; align-items:center; margin-bottom:12px; padding:8px 12px; background:#f1f5f9; border-radius:6px; flex-wrap:wrap;">
+            <span style="font-size:0.85rem; font-weight:500; color:#374151;">Включить в отчёт:</span>
+            <label style="display:flex; align-items:center; gap:6px; font-size:0.85rem; cursor:pointer;">
+              <input type="checkbox" id="obs-seg-include-brief" checked style="cursor:pointer;">
+              📋 Краткий анализ
+            </label>
+            <label style="display:flex; align-items:center; gap:6px; font-size:0.85rem; cursor:pointer;">
+              <input type="checkbox" id="obs-seg-include-full" checked style="cursor:pointer;">
+              📊 Полный анализ (график + таблица)
+            </label>
           </div>
 
           <div class="obs-seg-period-row" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
@@ -5248,32 +5261,6 @@
               🔬 Полный анализ
             </button>
             <span id="obs-seg-status" style="font-size:0.82rem; margin-left:8px;"></span>
-          </div>
-
-          <!-- Результат расчёта -->
-          <div id="obs-seg-result" class="obs-seg-result" style="display:none;">
-            <div id="obs-seg-chart" class="obs-seg-chart"></div>
-            <div id="obs-seg-table"></div>
-          </div>
-
-          <!-- Блок сохранения -->
-          <div id="obs-seg-save-block" class="obs-seg-save-block" style="display:none;">
-            <h5>💾 Сохранить анализ в отчёт «Наблюдение»</h5>
-            <div class="obs-seg-save-row">
-              <label style="font-size:0.84rem;">Название:</label>
-              <input type="text" id="obs-seg-save-title" placeholder="Напр.: «Сегментный анализ первого месяца»">
-            </div>
-            <div class="obs-seg-save-row">
-              <label style="font-size:0.84rem;">Комментарий:</label>
-              <textarea id="obs-seg-save-comment" rows="2" placeholder="Необязательно"></textarea>
-            </div>
-            <div style="display:flex; gap:8px; align-items:center;">
-              <button type="button" id="obs-seg-save-btn"
-                      style="padding:7px 16px; background:#16a34a; color:#fff; border:none; border-radius:5px; font-size:0.85rem; font-weight:500; cursor:pointer;">
-                💾 Сохранить в отчёт
-              </button>
-              <span id="obs-seg-save-status" style="font-size:0.82rem;"></span>
-            </div>
           </div>
 
           <!-- Сохранённые блоки сегментного анализа -->
@@ -5481,18 +5468,10 @@
           container: '#obs-seg-container',
           periodFrom: '#obs-seg-from',
           periodTo: '#obs-seg-to',
-          calcBtn: '#obs-seg-calc-btn',
-          saveBtn: '#obs-seg-save-btn',
           status: '#obs-seg-status',
-          chartContainer: '#obs-seg-chart',
-          segmentsTable: '#obs-seg-table',
-          resultContainer: '#obs-seg-result',
-          saveBlock: '#obs-seg-save-block',
-          saveTitle: '#obs-seg-save-title',
-          saveComment: '#obs-seg-save-comment',
-          saveStatus: '#obs-seg-save-status',
           blocksPanel: '#obs-seg-blocks-panel',
           blocksGrid: '#obs-seg-blocks-grid',
+          fullAnalysisBtn: '#obs-seg-full-btn',
         },
         onBlockSaved: (block) => {
           // Обновить правую панель превью главы
@@ -7416,16 +7395,16 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       <h2 class="wz-step-title"><span class="step-num">4</span>Кросс-валидация B1 ↔ B2</h2>
 
       <div style="background: #fff3cd; border-left: 4px solid #f57f17; padding: 0.7rem 0.9rem; border-radius: 5px; margin-bottom: 1rem; font-size: 0.86rem; line-height: 1.5;">
-        <b>📌 Зачем:</b> убедиться что наши данные и данные заказчика согласуются.
-        Если на период наблюдения <b>есть данные заказчика</b> — накладываем (Часть 1).
+        <b>📌 Зачем:</b> убедиться что данные датчиков LoRa и данные сводок УзКорГаз согласуются.
+        Если на период наблюдения <b>есть данные сводок УзКорГаз</b> — накладываем (Часть 1).
         Если нет, или период наблюдения слишком короткий — выбираем <b>отдельный
-        базовый период по данным заказчика</b> (Часть 2).
+        базовый период по данным сводок УзКорГаз</b> (Часть 2).
       </div>
 
       <!-- Часть 1: B2 + auto overlay (если есть пересечение) -->
       <div id="wz4-section-overlap"></div>
 
-      <!-- Часть 2: Базовый период по данным заказчика (если хотим/нужно) -->
+      <!-- Часть 2: Базовый период по данным сводок УзКорГаз (если хотим/нужно) -->
       <div id="wz4-section-baseline"></div>
 
       <div class="wz-section">
@@ -7457,7 +7436,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     box.innerHTML = `<div class="wz-section">
       <h3>Часть 1. Наложение на период этапа наблюдения (B2)</h3>
       <div style="font-size:0.82rem; color:#666; margin-bottom:0.4rem;">
-        Период этапа B2: <b>${dFrom}</b> → <b>${dTo}</b>. Сравниваем с данными заказчика на этот же диапазон.
+        Период этапа B2: <b>${dFrom}</b> → <b>${dTo}</b>. Сравниваем с данными сводок УзКорГаз на этот же диапазон.
       </div>
       <div id="wz4-overlap-status"></div>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.6rem;">
@@ -7483,9 +7462,9 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
 
     if (custData && custData.ok && custData.rows > 0 && custData.chart) {
       const cd = custData.chart;
-      qTraces.push({x: cd.dates, y: cd.q_gas_working, name:'Заказчик Q раб (день)', mode:'lines+markers', line:{color:'#1d4ed8',width:1.5,dash:'dot'}, marker:{size:6}});
-      qTraces.push({x: cd.dates, y: cd.q_gas_total, name:'Заказчик Q общ (день)', mode:'lines+markers', line:{color:'#7c3aed',width:1.5,dash:'dot'}, marker:{size:6}});
-      dpTraces.push({x: cd.dates, y: cd.dp, name:'Заказчик ΔP (день)', mode:'lines+markers', line:{color:'#dc2626',width:1.5,dash:'dot'}, marker:{size:6}});
+      qTraces.push({x: cd.dates, y: cd.q_gas_working, name:'УзКорГаз Q раб (день)', mode:'lines+markers', line:{color:'#1d4ed8',width:1.5,dash:'dot'}, marker:{size:6}});
+      qTraces.push({x: cd.dates, y: cd.q_gas_total, name:'УзКорГаз Q общ (день)', mode:'lines+markers', line:{color:'#7c3aed',width:1.5,dash:'dot'}, marker:{size:6}});
+      dpTraces.push({x: cd.dates, y: cd.dp, name:'УзКорГаз ΔP (день)', mode:'lines+markers', line:{color:'#dc2626',width:1.5,dash:'dot'}, marker:{size:6}});
 
       // Подробная посуточная таблица сравнения
       wz4RenderDailyComparisonTable(obs.chart_data, cd);
@@ -7505,10 +7484,10 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       $('wz4-overlap-stats').innerHTML = `
         <div class="wz-preview-card">
           <span class="wz-preview-stat">B2 Q ср: <b>${fmt(b2QMean)}</b></span>
-          <span class="wz-preview-stat">Заказчик Q ср: <b>${fmt(cuQMean)}</b></span>
+          <span class="wz-preview-stat">УзКорГаз Q ср: <b>${fmt(cuQMean)}</b></span>
           <span class="wz-preview-stat">Δ Q: <b>${fmtDelta(dQ, cuQMean)}</b></span>
           <span class="wz-preview-stat">B2 ΔP ср: <b>${fmt(b2DpMean)}</b></span>
-          <span class="wz-preview-stat">Заказчик ΔP ср: <b>${fmt(cuDpMean)}</b></span>
+          <span class="wz-preview-stat">УзКорГаз ΔP ср: <b>${fmt(cuDpMean)}</b></span>
           <span class="wz-preview-stat">Δ ΔP: <b>${fmtDelta(dDp, cuDpMean)}</b></span>
         </div>
         <div class="wz-info" style="margin-top:0.4rem;">
@@ -7517,17 +7496,17 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
             : '⚠ Существенное расхождение между источниками.'}
         </div>
       `;
-      $('wz4-overlap-status').innerHTML = `<div class="wz-info">✓ Найдено ${cd.dates.length} дней данных заказчика в этом периоде. Подробное сравнение ниже.</div>`;
+      $('wz4-overlap-status').innerHTML = `<div class="wz-info">✓ Найдено ${cd.dates.length} дней данных сводок УзКорГаз в этом периоде. Подробное сравнение ниже.</div>`;
     } else {
-      $('wz4-overlap-status').innerHTML = `<div class="wz-warn">⚠ За период наблюдения нет данных заказчика в well_daily. Используйте Часть 2 ниже — выберите отдельный базовый период.</div>`;
+      $('wz4-overlap-status').innerHTML = `<div class="wz-warn">⚠ За период наблюдения нет данных сводок УзКорГаз в well_daily. Используйте Часть 2 ниже — выберите отдельный базовый период.</div>`;
       $('wz4-overlap-stats').innerHTML = '';
       $('wz4-overlap-table').innerHTML = '';
     }
 
     Plotly.newPlot('wz4-overlap-q', qTraces,
-      {...WZ2_PLOTLY_LAYOUT, title:'Q: наши (час) ↔ заказчик (день)', yaxis:{title:'тыс.м³/сут'}}, WZ2_PLOTLY_CONFIG);
+      {...WZ2_PLOTLY_LAYOUT, title:'Q: наши (час) ↔ УзКорГаз (день)', yaxis:{title:'тыс.м³/сут'}}, WZ2_PLOTLY_CONFIG);
     Plotly.newPlot('wz4-overlap-dp', dpTraces,
-      {...WZ2_PLOTLY_LAYOUT, title:'ΔP: наши (час) ↔ заказчик (день)', yaxis:{title:'кгс/см²'}}, WZ2_PLOTLY_CONFIG);
+      {...WZ2_PLOTLY_LAYOUT, title:'ΔP: наши (час) ↔ УзКорГаз (день)', yaxis:{title:'кгс/см²'}}, WZ2_PLOTLY_CONFIG);
   }
 
   // Посуточная таблица: B2 (агрегировано до дня) vs Заказчик
@@ -7560,7 +7539,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
 
     const allDays = [...new Set([...Object.keys(byDay), ...Object.keys(cust)])].sort();
 
-    let html = '<h4 style="margin:0 0 0.4rem;">Посуточное сравнение (B2 → агрегация по дням ↔ Заказчик)</h4>';
+    let html = '<h4 style="margin:0 0 0.4rem;">Посуточное сравнение (B2 → агрегация по дням ↔ УзКорГаз)</h4>';
     html += `<div style="font-size:0.78rem; color:#666; margin-bottom:0.3rem;">
       Сравниваем эквивалентные суточные значения. B2-часовые данные агрегированы как среднее за сутки.
     </div>`;
@@ -7573,9 +7552,9 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       '<th>Простой</th>' +
       '</tr><tr style="font-size:0.72rem; color:#888;">' +
       '<th></th>' +
-      '<th>B2 (день)</th><th>Заказчик</th><th></th>' +
-      '<th>B2 (день)</th><th>Заказчик</th><th></th>' +
-      '<th>заказчик, мин</th>' +
+      '<th>B2 (день)</th><th>УзКорГаз</th><th></th>' +
+      '<th>B2 (день)</th><th>УзКорГаз</th><th></th>' +
+      '<th>УзКорГаз, мин</th>' +
       '</tr></thead><tbody>';
     for (const d of allDays) {
       const b = byDay[d];
@@ -7614,7 +7593,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
   async function wz4RenderBaselineSection() {
     const box = $('wz4-section-baseline');
     box.innerHTML = `<div class="wz-section" style="background:#fafafa;">
-      <h3>Часть 2. Базовый период по данным заказчика</h3>
+      <h3>Часть 2. Базовый период по данным сводок УзКорГаз</h3>
       <div style="font-size:0.82rem; color:#666; margin-bottom:0.6rem;">
         Кликните по точке на обзорном графике — это «якорь».
         Затем выберите длительность и направление, добавьте кандидата.
@@ -7622,7 +7601,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
         (после масок) и числовое сравнение.
       </div>
 
-      <div id="wz4-overview-loading" style="font-size:0.85rem; color:#888;">⏳ Загружаю данные заказчика…</div>
+      <div id="wz4-overview-loading" style="font-size:0.85rem; color:#888;">⏳ Загружаю данные сводок УзКорГаз…</div>
       <div id="wz4-overview-q" style="height:220px; display:none;"></div>
       <div id="wz4-overview-dp" style="height:200px; display:none; margin-top:0.4rem;"></div>
 
@@ -7816,7 +7795,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       if (cd.dates[i] >= range.from && cd.dates[i] <= range.to) idxs.push(i);
     }
     if (!idxs.length) {
-      alert('В выбранном диапазоне нет данных заказчика.');
+      alert('В выбранном диапазоне нет данных сводок УзКорГаз.');
       return;
     }
     const slice = (arr) => idxs.map(i => arr[i]);
@@ -7947,15 +7926,15 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
 
     const custQ = {
       x: custDays, y: cust.q_gas_working, customdata: cust.dates,
-      mode: 'lines+markers', name: 'Заказчик',
+      mode: 'lines+markers', name: 'УзКорГаз',
       line: {color: '#1976D2', width: 2}, marker: {size: 7, symbol: 'circle'},
-      hovertemplate: '<b>Заказчик</b><br>сутки %{x:.0f} (%{customdata}): %{y:.2f}<extra></extra>',
+      hovertemplate: '<b>УзКорГаз</b><br>сутки %{x:.0f} (%{customdata}): %{y:.2f}<extra></extra>',
     };
     const custDp = {
       x: custDays, y: cust.dp, customdata: cust.dates,
-      mode: 'lines+markers', name: 'Заказчик',
+      mode: 'lines+markers', name: 'УзКорГаз',
       line: {color: '#9c27b0', width: 2}, marker: {size: 7, symbol: 'circle'},
-      hovertemplate: '<b>Заказчик</b><br>сутки %{x:.0f} (%{customdata}): %{y:.2f}<extra></extra>',
+      hovertemplate: '<b>УзКорГаз</b><br>сутки %{x:.0f} (%{customdata}): %{y:.2f}<extra></extra>',
     };
 
     const tracesQ = [custQ];
@@ -7990,8 +7969,8 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       legend: {orientation: 'h', y: 1.18, x: 0, font: {size: 10}},
     });
     const cfg = {responsive: true, displayModeBar: false};
-    Plotly.newPlot(`wz4-cand-chart-q-${c.id}`,  tracesQ,  layout('Q рабочий — заказчик ↔ наши (общая шкала: сутки)', 'Q раб'), cfg);
-    Plotly.newPlot(`wz4-cand-chart-dp-${c.id}`, tracesDp, layout('ΔP — заказчик ↔ наши (общая шкала: сутки)',        'ΔP'),    cfg);
+    Plotly.newPlot(`wz4-cand-chart-q-${c.id}`,  tracesQ,  layout('Q рабочий — УзКорГаз ↔ наши (общая шкала: сутки)', 'Q раб'), cfg);
+    Plotly.newPlot(`wz4-cand-chart-dp-${c.id}`, tracesDp, layout('ΔP — УзКорГаз ↔ наши (общая шкала: сутки)',        'ΔP'),    cfg);
 
     // Бар-чарты сравнения параметров (5 мини-графиков в ряд)
     const csForBars = wz4CustStats(cust);
@@ -8013,7 +7992,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       </tr>`;
     };
     let thtml = `<table class="wz-table" style="font-size:0.82rem;"><thead><tr>
-      <th>Параметр</th><th>Заказчик</th><th>Наши</th><th>Δ% (наши↔заказчик)</th>
+      <th>Параметр</th><th>УзКорГаз</th><th>Наши</th><th>Δ% (наши↔УзКорГаз)</th>
     </tr></thead><tbody>`;
     thtml += row('Q раб, мед, тыс.м³/сут', cs.q_work_median, ourS ? ourS.flow_median : null);
     thtml += row('Q раб, ср, тыс.м³/сут',  cs.q_work_mean,   ourS ? ourS.flow_avg : null);
@@ -8024,12 +8003,12 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       thtml += `<tr><td>КИВ (наши)</td><td>—</td><td>${ourS.utilization_pct === null ? '—' : ourS.utilization_pct.toFixed(1) + '%'}</td><td>—</td></tr>`;
       thtml += `<tr><td>Простой, ч (наши)</td><td>—</td><td>${ourS.downtime_hours || 0}</td><td>—</td></tr>`;
     }
-    thtml += `<tr><td>Простой, мин (заказчик)</td><td>${cs.shutdown_min_total}</td><td>—</td><td>—</td></tr>`;
+    thtml += `<tr><td>Простой, мин (УзКорГаз)</td><td>${cs.shutdown_min_total}</td><td>—</td><td>—</td></tr>`;
     thtml += '</tbody></table>';
     if (c.ourLoading) {
-      thtml = '<div style="font-size:0.82rem; color:#888; margin-bottom:0.3rem;">⏳ Загружаем наши данные за этот период…</div>' + thtml;
+      thtml = '<div style="font-size:0.82rem; color:#888; margin-bottom:0.3rem;">⏳ Загружаем данные LoRa за этот период…</div>' + thtml;
     } else if (!our || !our.ok) {
-      thtml = `<div style="font-size:0.82rem; color:#c62828; margin-bottom:0.3rem;">⚠ Не удалось загрузить наши данные за этот период${our && our.error ? ': ' + our.error : ''}.</div>` + thtml;
+      thtml = `<div style="font-size:0.82rem; color:#c62828; margin-bottom:0.3rem;">⚠ Не удалось загрузить данные LoRa за этот период${our && our.error ? ': ' + our.error : ''}.</div>` + thtml;
     }
     tbox.innerHTML = thtml;
   }
@@ -8057,7 +8036,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       const fmt2 = v => v === null ? '—' : v.toFixed(2);
       const trace = {
         type: 'bar',
-        x: ['Заказчик', 'Наши'],
+        x: ['УзКорГаз', 'Наши'],
         y: [custVal, ourVal],
         marker: {color: ['#1976D2', '#FB8C00']},
         text: [fmt2(custVal), fmt2(ourVal)],
@@ -8086,7 +8065,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
   window.wz4ApproveB1 = async function(id) {
     const cand = (state.steps[4].data.candidates || []).find(c => c.id === id);
     if (!cand) return;
-    const defaultName = `B1 Заказчик ${cand.from} — ${cand.to}`;
+    const defaultName = `B1 УзКорГаз ${cand.from} — ${cand.to}`;
     const name = prompt('Название baseline B1:', defaultName);
     if (!name) return;
     const notes = prompt('Заметки (опционально):') || '';
@@ -8537,7 +8516,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
 
       <div style="background:#fff3cd; border-left:4px solid #f57f17; padding:0.7rem 0.9rem; border-radius:5px; margin-bottom:1rem; font-size:0.86rem; line-height:1.5;">
         <b>📌 Зачем эта глава:</b> измеренные показатели за период адаптации
-        сравниваются с <b>B2</b> (наш baseline наблюдения) и <b>B1</b> (baseline заказчика).
+        сравниваются с <b>B2</b> (наш baseline наблюдения) и <b>B1</b> (baseline УзКорГаз).
         Так мы доказываем, что реагенты дают эффект <b>относительно того, что было до работ</b>,
         а не сравниваем «адаптация сама с собой». Внутри ищется <b>R★</b> — окно с лучшим
         стабильным режимом, которое сохраняется отдельно для рекомендации.
@@ -8696,44 +8675,12 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
               <span id="adapt-seg-sensitivity-val" style="font-size:0.82rem; color:#6b7280; min-width:20px;">5</span>
             </span>
 
-            <button type="button" id="adapt-seg-calc-btn"
-                    style="padding:7px 16px; background:#16a34a; color:#fff; border:none; border-radius:5px; font-size:0.85rem; font-weight:500; cursor:pointer;">
-              ▶ Рассчитать
-            </button>
             <button type="button" id="adapt-seg-full-btn"
-                    style="padding:7px 16px; background:#059669; color:#fff; border:none; border-radius:5px; font-size:0.85rem; font-weight:500; cursor:pointer; margin-left:8px;"
+                    style="padding:7px 16px; background:#059669; color:#fff; border:none; border-radius:5px; font-size:0.85rem; font-weight:500; cursor:pointer;"
                     title="Открыть полный анализ с редактированием, сравнением и ручным режимом">
               🔬 Полный анализ
             </button>
             <span id="adapt-seg-status" style="font-size:0.82rem; margin-left:8px;"></span>
-          </div>
-
-          <!-- Результат расчёта -->
-          <div id="adapt-seg-result" class="adapt-seg-result" style="display:none;">
-            <div id="adapt-seg-chart" class="adapt-seg-chart"></div>
-            <div id="adapt-seg-table"></div>
-          </div>
-
-          <!-- Блок сохранения -->
-          <div id="adapt-seg-save-block" class="adapt-seg-save-block" style="display:none;">
-            <h5 style="margin:12px 0 8px; color:#166534;">💾 Сохранить анализ в отчёт «Адаптация»</h5>
-            <div class="adapt-seg-save-row" style="margin-bottom:6px;">
-              <label style="font-size:0.84rem;">Название:</label>
-              <input type="text" id="adapt-seg-save-title" placeholder="Напр.: «Сегментный анализ адаптации»"
-                     style="width:100%; padding:6px 10px; border:1px solid #86efac; border-radius:5px; font-size:0.85rem;">
-            </div>
-            <div class="adapt-seg-save-row" style="margin-bottom:8px;">
-              <label style="font-size:0.84rem;">Комментарий:</label>
-              <textarea id="adapt-seg-save-comment" rows="2" placeholder="Необязательно"
-                        style="width:100%; padding:6px 10px; border:1px solid #86efac; border-radius:5px; font-size:0.85rem;"></textarea>
-            </div>
-            <div style="display:flex; gap:8px; align-items:center;">
-              <button type="button" id="adapt-seg-save-btn"
-                      style="padding:7px 16px; background:#16a34a; color:#fff; border:none; border-radius:5px; font-size:0.85rem; font-weight:500; cursor:pointer;">
-                💾 Сохранить в отчёт
-              </button>
-              <span id="adapt-seg-save-status" style="font-size:0.82rem;"></span>
-            </div>
           </div>
 
           <!-- Сохранённые блоки сегментного анализа -->
@@ -9029,7 +8976,8 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
         chapter_filter:   'adaptation',  // legacy fallback (используется только без block_filter)
         // ЕДИНЫЙ предикат отбора — тот же, что у левого списка блоков.
         // Гарантирует «блоки = разделы отчёта»: левый список и HTML идентичны.
-        block_filter:     wz5IsAdaptationBlock,
+        // Изоляция периодов: показываем только блоки ТЕКУЩЕГО периода адаптации.
+        block_filter:     wz5IsCurrentPeriodBlock,
         client_render:    true,
         preview_endpoint: '/api/customer-daily/blocks',
         pdf_endpoint:     '/api/adaptation-report/preview-pdf',
@@ -9088,20 +9036,25 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
         getPeriodFrom: () => document.getElementById('adapt-seg-from')?.value || null,
         getPeriodTo: () => document.getElementById('adapt-seg-to')?.value || null,
         getSensitivity: () => parseInt(document.getElementById('adapt-seg-sensitivity')?.value || '5', 10),
+        // Baseline из шага 3 (observation) для Quality Score
+        getBaseline: () => {
+          const s3 = state.steps[3]?.data?.lastResult;
+          if (!s3?.observation) return null;
+          const obs = s3.observation;
+          const stats = window.wz3ComputeBaselineStats?.(obs);
+          if (!stats) return null;
+          return {
+            dp_median: stats.dp_median,
+            dp_avg: stats.dp_mean,
+            q_median: stats.q_total_median,
+            q_avg: stats.q_total_mean,
+          };
+        },
         selectors: {
           container: '#adapt-seg-container',
           periodFrom: '#adapt-seg-from',
           periodTo: '#adapt-seg-to',
-          calcBtn: '#adapt-seg-calc-btn',
-          saveBtn: '#adapt-seg-save-btn',
           status: '#adapt-seg-status',
-          chartContainer: '#adapt-seg-chart',
-          segmentsTable: '#adapt-seg-table',
-          resultContainer: '#adapt-seg-result',
-          saveBlock: '#adapt-seg-save-block',
-          saveTitle: '#adapt-seg-save-title',
-          saveComment: '#adapt-seg-save-comment',
-          saveStatus: '#adapt-seg-save-status',
           blocksPanel: '#adapt-seg-blocks-panel',
           blocksGrid: '#adapt-seg-blocks-grid',
           fullAnalysisBtn: '#adapt-seg-full-btn',
@@ -9206,7 +9159,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     const tiles = [
       {
         icon: '🔬', title: 'Полный анализ адаптации',
-        desc: 'Сравнение R / R★ с B2 (наблюдение) и B1 (заказчик) за период. Внутри — окно R★ и сводка ИРВ.',
+        desc: 'Сравнение R / R★ с B2 (наблюдение) и B1 (сводки УзКорГаз) за период. Внутри — окно R★ и сводка ИРВ.',
         onClick: openFull,
         children: [
           { icon: '⭐', label: 'Окно R★', enabled: hasResult, onClick: openFull,
@@ -9673,7 +9626,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
         ['КИВ, %', fmt(b2.utilization_pct, 1)],
         ['Вбросов', b2.reagent_count ?? '—'],
       ]);
-    if (b1) html += card('b1', 'B1 · Заказчик',
+    if (b1) html += card('b1', 'B1 · Сводки УзКорГаз',
       `${b1.period_from} → ${b1.period_to} · ${b1.days_count || '—'} сут.`,
       [
         ['Q мед', fmt(b1.q_total_median ?? b1.q_working_median)],
@@ -9749,7 +9702,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
         <table class="wz5cmp-table">
           <thead><tr>
             <th>Показатель</th>
-            <th class="col-b1">B1<br><span style="font-weight:400;">заказчик</span></th>
+            <th class="col-b1">B1<br><span style="font-weight:400;">сводки УзКорГаз</span></th>
             <th class="col-b2">B2<br><span style="font-weight:400;">наблюдение</span></th>
             <th class="col-r">R<br><span style="font-weight:400;">адаптация</span></th>
             <th class="col-rstar">R★<br><span style="font-weight:400;">оптимум</span></th>
@@ -9821,7 +9774,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
                  </ul>
                </div>`;
     }
-    if (!b1) html += `<div class="wz5-warn">B1 не закреплён. Зайдите в шаг 2 «Заказчик» и закрепите базовый период, чтобы видеть сравнение с данными заказчика.</div>`;
+    if (!b1) html += `<div class="wz5-warn">B1 не закреплён. Зайдите в шаг 2 «УзКорГаз (B1)» и закрепите базовый период, чтобы видеть сравнение с данными сводок УзКорГаз.</div>`;
     if (!b2) html += `<div class="wz5-warn">B2 не рассчитан. Зайдите в шаг 3 «Наблюдение» и зафиксируйте baseline.</div>`;
 
     html += '</div>';
@@ -10504,7 +10457,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
           const grpLong = ivScorePairs.filter(p => p.h > q2);
           const avgSc = (arr) => arr.length ? Math.round(arr.reduce((s, p) => s + p.sc, 0) / arr.length) : null;
           const scShort = avgSc(grpShort), scMid = avgSc(grpMid), scLong = avgSc(grpLong);
-          const catLbl = (sc) => sc >= 70 ? 'хороший' : sc >= 45 ? 'средний' : 'слабый';
+          const catLbl = (sc) => sc >= 70 ? 'хороший' : sc >= 45 ? 'средний' : 'неявный';
           const catClr = (sc) => sc >= 70 ? '#16a34a' : sc >= 45 ? '#ca8a04' : '#dc2626';
           const groups = [
             { name: 'короткие', range: `≤${fmtH(q1)}`, sc: scShort, n: grpShort.length },
@@ -11109,6 +11062,26 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     return false;
   }
 
+  // Изоляция периодов: блок принадлежит ТЕКУЩЕМУ периоду адаптации,
+  // если его date_from/date_to совпадают с выбранным в state.steps[5].data.
+  // Это предотвращает смешение блоков из разных периодов (напр., март и май).
+  function wz5IsCurrentPeriodBlock(b) {
+    // Сначала проверяем, что блок вообще принадлежит Адаптации
+    if (!wz5IsAdaptationBlock(b)) return false;
+    // Текущий период из state
+    const d = state.steps[5]?.data;
+    if (!d || !d.from || !d.to) return true;  // Если период не выбран — показываем всё
+    // Даты блока (из params)
+    const bFrom = (b.params?.date_from || '').slice(0, 10);
+    const bTo = (b.params?.date_to || '').slice(0, 10);
+    // Блоки без дат (legacy) или с частичным совпадением — показываем
+    if (!bFrom && !bTo) return true;
+    // Сравниваем только дату (без времени)
+    const sFrom = (d.from || '').slice(0, 10);
+    const sTo = (d.to || '').slice(0, 10);
+    return bFrom === sFrom && bTo === sTo;
+  }
+
   // Реестр артефактов блока (что попадает в отчёт). Зеркало PART_LABELS
   // в chapter_render.js — рендер главы уважает params.parts (default = true).
   const ADAPT_PART_LABELS = {
@@ -11166,6 +11139,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       ['cp_descriptions',  '🔻 События переломов'],
       ['descriptions',     '📝 Описание сегментов (кратко)'],
       ['detailed',         '📑 Развёрнутое описание (подробно)'],
+      ['extended_metrics', '📊 Расширенный анализ'],
       ['description',      '✏️ Комментарий'],
     ],
     segment_comparison: [
@@ -11258,8 +11232,9 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       const kindsParam = ADAPT_UNIQUE_KINDS.concat(ADAPT_SHARED_KINDS).join(',');
       const r = await fetch('/api/customer-daily/blocks?well_id=' + state.well.id + '&kinds=' + kindsParam);
       const j = await r.json();
-      // ТОТ ЖЕ предикат, что у правого HTML-превью → списки идентичны.
-      let blocks = (j.blocks || []).filter(wz5IsAdaptationBlock);
+      // Изоляция периодов: показываем только блоки ТЕКУЩЕГО периода адаптации.
+      // wz5IsCurrentPeriodBlock проверяет: kind + chapter + совпадение дат.
+      let blocks = (j.blocks || []).filter(wz5IsCurrentPeriodBlock);
       if (cnt) cnt.textContent = blocks.length ? `(${blocks.length})` : '';
       // Кнопка «Удалить все блоки» — видна только при наличии блоков; удаляет ровно
       // показанные (изоляция главы «Адаптация» соблюдена — другие главы не трогаем).
@@ -11480,7 +11455,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
 
     let html = `<table class="wz-table"><thead><tr>
       <th>Показатель</th>
-      <th>B1<br><span style="font-weight:400; color:#888;">заказчик</span></th>
+      <th>B1<br><span style="font-weight:400; color:#888;">сводки УзКорГаз</span></th>
       <th>B2<br><span style="font-weight:400; color:#888;">наблюдение</span></th>
       <th>R<br><span style="font-weight:400; color:#888;">адаптация</span></th>
       <th style="background:#e8f5e9;">R★<br><span style="font-weight:400; color:#888;">оптимум</span></th>
@@ -11513,7 +11488,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     if (opt && b1 && opt.flow_median && b1.q_total_avg) {
       const d = opt.flow_median - b1.q_total_avg;
       const p = d / b1.q_total_avg * 100;
-      conclusions += `<li>В сравнении с данными заказчика (B1): ${d >= 0 ? '+' : ''}${d.toFixed(2)} тыс.м³/сут (${p >= 0 ? '+' : ''}${p.toFixed(1)}%).</li>`;
+      conclusions += `<li>В сравнении с данными сводок УзКорГаз (B1): ${d >= 0 ? '+' : ''}${d.toFixed(2)} тыс.м³/сут (${p >= 0 ? '+' : ''}${p.toFixed(1)}%).</li>`;
       // Ожидаемая доп. добыча
       if (d > 0) {
         const month = d * 30;
@@ -11529,7 +11504,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
   // ═══ STEP 7: Сборка ═══
   // Конфигурация 4 главных разделов (упрощённый UI)
   const WZ7_CHAPTERS = [
-    { id: 'customer',    icon: '📋', title: 'Заказчик',    sources: [2], color: '#fef3c7' },
+    { id: 'customer',    icon: '📋', title: 'УзКорГаз',    sources: [2], color: '#fef3c7' },
     { id: 'observation', icon: '👁',  title: 'Наблюдение', sources: [3], color: '#dbeafe' },
     { id: 'adaptation',  icon: '⚙️', title: 'Адаптация',   sources: [5, 6], color: '#dcfce7' },
   ];
@@ -11647,6 +11622,11 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       <div class="wz-section" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:16px;">
         <button id="wz-generate" class="wz-btn wz-btn-success">📄 Сформировать PDF</button>
         <button id="wz-generate-html" class="wz-btn wz-btn-primary">🌐 Предпросмотр HTML</button>
+        <label style="font-size:0.82rem; color:#374151; display:flex; align-items:center; gap:6px; cursor:pointer;"
+               title="Главы, чей PDF уже собран и не устарел, подключаются готовыми — быстрее. Снимите галочку для полной пересборки всех глав.">
+          <input type="checkbox" id="wz-use-cached-chapters" checked>
+          Использовать сохранённые PDF глав
+        </label>
         <span id="wz-generate-info" style="font-size:0.82rem; color:#6b7280;"></span>
       </div>
 
@@ -11947,8 +11927,8 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       }
       const kindLabel = {
         baseline:                   '🟦 B1 baseline',
-        period_analysis:            '📊 Период (заказчик)',
-        comparison:                 '🔁 Сравнение (заказчик)',
+        period_analysis:            '📊 Период (УзКорГаз)',
+        comparison:                 '🔁 Сравнение (УзКорГаз)',
         adaptation_period_analysis: '📈 Период (адаптация)',
         adaptation_comparison:      '🔁 Сравнение (адаптация)',
         optimal_window:             '⭐ R★ окно',
@@ -12145,8 +12125,9 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     sectionsAtomic['customer_data'] = !!chapters.customer;
     sectionsAtomic['observation'] = !!chapters.observation;
     sectionsAtomic['adaptation'] = !!chapters.adaptation;
-    // charts_compare и comparison — подразделы главы Адаптация (§5, §6)
-    sectionsAtomic['charts_compare'] = !!chapters.adaptation;
+    // comparison — подраздел главы Адаптация (§5). «Графики этапов (сравнение)»
+    // убраны из сборки как артефакт старой версии (ТЗ 2026-07-21).
+    sectionsAtomic['charts_compare'] = false;
     sectionsAtomic['comparison'] = !!chapters.adaptation;
     // well_info (§1 Техданные) — всегда включена
     sectionsAtomic['well_info'] = true;
@@ -12171,6 +12152,9 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       period_report_ids: _selPeriodIds,
       only_chapter,
       only_block_id,
+      // Кэш PDF глав (только для полной сборки, only_chapter=null на backend
+      // это игнорирует) — чекбокс рядом с кнопкой «Сформировать PDF» на Step 7.
+      use_cached_chapters: document.getElementById('wz-use-cached-chapters')?.checked !== false,
     };
     return { ok: true, body };
   }
@@ -12303,9 +12287,33 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       const blob = await r.blob();
       const url = URL.createObjectURL(blob);
       box.innerHTML = `<iframe class="wz-pdf-iframe" src="${url}"></iframe>`;
+      _wzShowCacheInfo(r.headers);
     } catch (e) {
       box.innerHTML = `<div class="wz-error">${e.message}</div>`;
     }
+  }
+
+  // Показать, какие главы/периоды взяты из кэша, а какие пересобраны заново
+  // (заголовки X-Chapters-Cache/X-Chapters-Rebuilt/X-Periods-Cache/
+  // X-Periods-Rebuilt — см. _build_full_report_cached). Пусто/нет заголовков
+  // (обычная сборка без кэша) — ничего не показываем.
+  function _wzShowCacheInfo(headers) {
+    const info = $('wz-generate-info');
+    if (!info) return;
+    const fromCache = (headers.get('X-Chapters-Cache') || '').split(',').filter(Boolean);
+    const rebuilt = (headers.get('X-Chapters-Rebuilt') || '').split(',').filter(Boolean);
+    const periodsCache = (headers.get('X-Periods-Cache') || '').split(',').filter(Boolean);
+    const periodsRebuilt = (headers.get('X-Periods-Rebuilt') || '').split(',').filter(Boolean);
+    if (!fromCache.length && !rebuilt.length && !periodsCache.length && !periodsRebuilt.length) {
+      info.textContent = '';
+      return;
+    }
+    const parts = [];
+    if (fromCache.length) parts.push(`из кэша: ${fromCache.join(', ')}`);
+    if (rebuilt.length) parts.push(`пересобрано: ${rebuilt.join(', ')}`);
+    if (periodsCache.length) parts.push(`периоды из кэша: ${periodsCache.join(', ')}`);
+    if (periodsRebuilt.length) parts.push(`периоды пересобраны: ${periodsRebuilt.join(', ')}`);
+    info.textContent = parts.join(' · ');
   }
 
   // ═══ HTML Preview ═══
@@ -12809,22 +12817,12 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
                     <span id="pr-seg-sensitivity-val" style="font-size:0.82rem; color:#6b7280; min-width:20px;">5</span>
                   </span>
 
-                  <button type="button" id="pr-seg-calc-btn"
-                          style="padding:7px 16px; background:#16a34a; color:#fff; border:none; border-radius:5px; font-size:0.85rem; font-weight:500; cursor:pointer;">
-                    ▶ Рассчитать
-                  </button>
                   <button type="button" id="pr-seg-full-btn"
-                          style="padding:7px 16px; background:#059669; color:#fff; border:none; border-radius:5px; font-size:0.85rem; font-weight:500; cursor:pointer; margin-left:8px;"
+                          style="padding:7px 16px; background:#059669; color:#fff; border:none; border-radius:5px; font-size:0.85rem; font-weight:500; cursor:pointer;"
                           title="Открыть полный анализ с редактированием, сравнением и ручным режимом">
                     🔬 Полный анализ
                   </button>
                   <span id="pr-seg-status" style="font-size:0.82rem; margin-left:8px;"></span>
-                </div>
-
-                <!-- Результат расчёта -->
-                <div id="pr-seg-result" class="adapt-seg-result" style="display:none;">
-                  <div id="pr-seg-chart" class="adapt-seg-chart"></div>
-                  <div id="pr-seg-table"></div>
                 </div>
               </div>
             </div>
@@ -12839,7 +12837,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
               </h4>
               <div class="wz-step-hint" style="margin-bottom:10px; color:#3730a3; font-size:0.85rem;">
                 Текущий период сравнивается с выбранными источниками. Отметь галочками, с чем сравнить
-                (наблюдение, адаптация, оптимум, заказчик, другие сохранённые периоды) → «Построить».
+                (наблюдение, адаптация, оптимум, УзКорГаз, другие сохранённые периоды) → «Построить».
                 Сначала запусти «📊 Анализ периода» — из него берутся метрики текущего периода.
               </div>
               <div id="pr-cmp-sources" style="display:flex; flex-direction:column; gap:6px; margin-bottom:10px;">
@@ -13004,12 +13002,8 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
           container: '#pr-seg-container',
           periodFrom: '#pr-seg-from',
           periodTo: '#pr-seg-to',
-          calcBtn: '#pr-seg-calc-btn',
           fullAnalysisBtn: '#pr-seg-full-btn',
           status: '#pr-seg-status',
-          chartContainer: '#pr-seg-chart',
-          segmentsTable: '#pr-seg-table',
-          resultContainer: '#pr-seg-result',
         },
         onBlockSaved: (block) => {
           console.log('[Step8] Segment block saved:', block);
@@ -13276,8 +13270,19 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
 
   // Реестр частей блоков периода (что попадёт в отчёт). period_full_analysis —
   // те же части, что adaptation_period_analysis; общие виды берём из ADAPT_PART_LABELS.
+  // ПЛЮС выбор колонок таблицы сравнения — ТОЛЬКО для периода, поэтому отдельный
+  // массив (concat), а не ссылка на массив Адаптации.
+  // Зеркало: CMP_COL_PARTS в chapter_render.js.
   const PERIOD_PART_LABELS = {
-    period_full_analysis: ADAPT_PART_LABELS.adaptation_period_analysis,
+    period_full_analysis: ADAPT_PART_LABELS.adaptation_period_analysis.concat([
+      ['cmp_b1',      '🏢 Колонка «УзКорГаз (сводки)»'],
+      ['cmp_b2',      '🔭 Колонка «Набл.»'],
+      ['cmp_r',       '🧪 Колонка «Адапт.»'],
+      ['cmp_rstar',   '⭐ Колонка «Оптим.»'],
+      ['cmp_d_r_b2',  '📊 Дельта «Адапт. / Набл.»'],
+      ['cmp_d_r_b1',  '📊 Дельта «Адапт. / УзКорГаз»'],
+      ['cmp_d_rs_b2', '📊 Дельта «Оптим. / Набл.»'],
+    ]),
     period_comparison: [
       ['intro',          '📝 Введение'],
       ['summary_table',  '📋 Таблица сравнения метрик'],
@@ -13729,13 +13734,13 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       secSegment.style.outlineOffset = '2px';
       setTimeout(() => { secSegment.style.outline = 'none'; }, 1500);
     }
-    // Запускаем расчёт через виджет
-    if (window._prSegmentWidget && typeof window._prSegmentWidget.calculate === 'function') {
-      window._prSegmentWidget.calculate();
+    // Открываем полный анализ через виджет (авто-расчёт убран)
+    if (window._prSegmentWidget && typeof window._prSegmentWidget.openFullAnalysis === 'function') {
+      window._prSegmentWidget.openFullAnalysis();
     } else {
-      // Fallback: кликаем по кнопке расчёта
-      const calcBtn = $('pr-seg-calc-btn');
-      if (calcBtn) calcBtn.click();
+      // Fallback: кликаем по кнопке полного анализа
+      const fullBtn = $('pr-seg-full-btn');
+      if (fullBtn) fullBtn.click();
     }
   }
 
@@ -13842,7 +13847,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
         const baselines = j.baselines || [];
         console.log('[PR-Eff] Loaded', baselines.length, 'baselines');
 
-        // B1 = customer (данные заказчика)
+        // B1 = customer (данные сводок УзКорГаз)
         const b1 = _prPickPinnedB1(baselines);
         if (b1) {
           b1Data = b1;
@@ -13874,6 +13879,16 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     if (el._effVerdict == null) el._effVerdict = 'auto';   // экспертное заключение: авто|1 из 4
     if (el._effExtNote == null) el._effExtNote = false;    // комментарий о внешних факторах
     if (el._effDeclinePct == null) el._effDeclinePct = 20; // спад Q vs Адаптация → «снижена», %
+    if (el._effBorderTol == null) el._effBorderTol = 0.5;  // допуск «на границе» → borderline
+    if (el._effChokeMax == null) el._effChokeMax = 10;     // штуцер < порога → абзац об увеличении
+    if (el._effCustomMode == null) el._effCustomMode = 'off';  // свой текст: off|replace|append
+    if (el._effCustomTitle == null) el._effCustomTitle = '';
+    if (el._effCustomText == null) el._effCustomText = '';
+    if (el._effSupplyOn == null) el._effSupplyOn = false;      // примечание о задержке поставки реагентов
+    if (el._effSupplyText == null) el._effSupplyText = '';     // текст примечания (редактируемый)
+    // Экранирование для подстановки в value=""/textarea (локально — как escHtml в _prLoadAttachedBlocks).
+    const _effEsc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     // Очищаем название периода от слова "Отчёт/Отчет"
     const rawTitle = (_prCurrentReport && _prCurrentReport.title) || 'Текущий период';
     const periodTitle = rawTitle.replace(/^Отч[её]т\s*/i, '').trim() || rawTitle;
@@ -13912,7 +13927,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     const hasB2Data = normB2 && normB2.flow_median != null;
     const histAdapt = r.histAdaptation;
     const hasAdaptData = histAdapt && histAdapt.flow_median != null;
-    const b1Warning = !hasB1Data ? '<div style="color:#dc2626;font-size:0.75rem;margin-top:4px;">⚠️ B1 не найден — создайте baseline заказчика</div>' : '';
+    const b1Warning = !hasB1Data ? '<div style="color:#dc2626;font-size:0.75rem;margin-top:4px;">⚠️ B1 не найден — создайте baseline УзКорГаз</div>' : '';
     const b2Warning = !hasB2Data ? '<div style="color:#dc2626;font-size:0.75rem;margin-top:4px;">⚠️ B2 не найден — создайте baseline наблюдения</div>' : '';
     const adaptWarning = !hasAdaptData ? '<div style="color:#dc2626;font-size:0.75rem;margin-top:4px;">⚠️ Адаптация не найдена — нет сохранённого блока Адаптации</div>' : '';
 
@@ -13981,19 +13996,55 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
           <input type="number" id="pr-eff-decline" min="0" max="100" step="1" value="${el._effDeclinePct}" style="width:4rem;padding:2px 6px;border:1px solid #fde68a;border-radius:5px;">
           <span style="color:#92702a;font-size:0.75rem;">— если медиана Q периода ниже адаптации на ≥ порога → «эффективность снижена»</span>
         </div>
+        <div style="margin-top:6px;font-size:0.82rem;color:#854d0e;">Допуск «на границе», тыс.м³/сут:
+          <input type="number" id="pr-eff-border-tol" min="0" step="0.1" value="${el._effBorderTol}" style="width:4rem;padding:2px 6px;border:1px solid #fde68a;border-radius:5px;">
+          <span style="color:#92702a;font-size:0.75rem;">— если факт (R − наблюдение) не дотянул до «значит.» в пределах допуска, а оптимум порог превысил → «эффективны в оптимальном режиме»</span>
+        </div>
+        <div style="margin-top:6px;font-size:0.82rem;color:#854d0e;">Порог штуцера, мм:
+          <input type="number" id="pr-eff-choke-max" min="0" step="1" value="${el._effChokeMax}" style="width:4rem;padding:2px 6px;border:1px solid #fde68a;border-radius:5px;">
+          <span style="color:#92702a;font-size:0.75rem;">— штуцер меньше порога → к заключению «на границе» добавляется абзац о возможном увеличении диаметра</span>
+        </div>
         <div style="margin-top:6px;font-size:0.82rem;color:#854d0e;">Экспертное заключение:
           <select id="pr-eff-verdict" style="padding:2px 6px;border:1px solid #fde68a;border-radius:5px;">
             <option value="auto"${el._effVerdict === 'auto' ? ' selected' : ''}>Авто (по порогам)</option>
             <option value="effective"${el._effVerdict === 'effective' ? ' selected' : ''}>Работы эффективны</option>
+            <option value="borderline"${el._effVerdict === 'borderline' ? ' selected' : ''}>Работы эффективны в оптимальном режиме</option>
             <option value="reduced"${el._effVerdict === 'reduced' ? ' selected' : ''}>Эффективность снижена</option>
             <option value="insufficient"${el._effVerdict === 'insufficient' ? ' selected' : ''}>Недостаточная эффективность</option>
             <option value="nodata"${el._effVerdict === 'nodata' ? ' selected' : ''}>Недостаточно данных</option>
           </select>
           <span style="color:#92702a;font-size:0.75rem;">— предварительная рекомендация; можно переопределить вручную</span>
         </div>
+        <div style="margin-top:6px;font-size:0.82rem;color:#854d0e;">Свой текст заключения:
+          <select id="pr-eff-custom-mode" style="padding:2px 6px;border:1px solid #fde68a;border-radius:5px;">
+            <option value="off"${el._effCustomMode === 'off' ? ' selected' : ''}>Выкл (только штатный)</option>
+            <option value="replace"${el._effCustomMode === 'replace' ? ' selected' : ''}>Вместо штатного</option>
+            <option value="append"${el._effCustomMode === 'append' ? ' selected' : ''}>Дополнительно (абзацем после)</option>
+          </select>
+          <span style="color:#92702a;font-size:0.75rem;">— «вместо» заменяет заголовок и текст; «дополнительно» оставляет штатный вывод и добавляет свой абзац</span>
+        </div>
+        <div id="pr-eff-custom-box" style="display:${el._effCustomMode === 'off' ? 'none' : 'block'};margin-top:6px;padding:6px 8px;background:#fffbeb;border:1px dashed #d97706;border-radius:6px;">
+          <div id="pr-eff-custom-title-row" style="font-size:0.82rem;color:#854d0e;display:${el._effCustomMode === 'replace' ? 'block' : 'none'};">Заголовок:
+            <input type="text" id="pr-eff-custom-title" value="${_effEsc(el._effCustomTitle)}" placeholder="напр. Работы эффективны в оптимальном режиме" style="width:100%;padding:3px 6px;border:1px solid #fde68a;border-radius:5px;margin-top:3px;">
+          </div>
+          <div style="font-size:0.82rem;color:#854d0e;margin-top:5px;">Текст:
+            <textarea id="pr-eff-custom-text" rows="5" placeholder="Свой текст заключения" style="width:100%;padding:3px 6px;border:1px solid #fde68a;border-radius:5px;margin-top:3px;font-family:inherit;font-size:0.82rem;">${_effEsc(el._effCustomText)}</textarea>
+          </div>
+          <button id="pr-eff-custom-fill" class="wz-btn" style="margin-top:5px;font-size:0.78rem;">📋 Подставить текущий текст (для правки)</button>
+          <span style="color:#92702a;font-size:0.75rem;margin-left:6px;">— вставит текст выбранного варианта, дальше правьте вручную</span>
+        </div>
         <div style="margin-top:6px;font-size:0.82rem;color:#854d0e;">
           <label style="cursor:pointer;"><input type="checkbox" id="pr-eff-extnote"${el._effExtNote ? ' checked' : ''}> Комментарий о внешних факторах</label>
           <span style="color:#92702a;font-size:0.75rem;">— добавить оговорку о влиянии внешних производственных факторов (простои ДКС, ремонт, отсутствие реагента и др.)</span>
+        </div>
+        <div style="margin-top:6px;font-size:0.82rem;color:#854d0e;">
+          <label style="cursor:pointer;"><input type="checkbox" id="pr-eff-supply"${el._effSupplyOn ? ' checked' : ''}> Примечание о задержке поставки реагентов</label>
+          <span style="color:#92702a;font-size:0.75rem;">— добавить комментарий о снижении эффективности из-за задержки поставки</span>
+        </div>
+        <div id="pr-eff-supply-box" style="display:${el._effSupplyOn ? 'block' : 'none'};margin-top:6px;padding:6px 8px;background:#fef3c7;border:1px dashed #f59e0b;border-radius:6px;">
+          <div style="font-size:0.82rem;color:#854d0e;">Текст примечания:
+            <textarea id="pr-eff-supply-text" rows="4" placeholder="Текст о задержке поставки реагентов" style="width:100%;padding:3px 6px;border:1px solid #fde68a;border-radius:5px;margin-top:3px;font-family:inherit;font-size:0.82rem;">${el._effSupplyText || window.EFF_SUPPLY_DELAY_NOTE || 'Наблюдается снижение эффективности проводимых мероприятий по сравнению с предыдущими периодами, обусловленное вынужденным ограничением дозирования вследствие задержки поставки химических реагентов. Для восстановления достигнутых показателей эффективности целесообразно возобновить работы по дозированию в полном объёме после поступления реагентов на склад.'}</textarea>
+          </div>
         </div>
       </div>
       <div id="pr-eff-preview"></div>
@@ -14004,7 +14055,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     </div>`;
     const renderPrev = () => {
       const blk = { id: 'preff', kind: 'adaptation_effectiveness', in_report: true,
-        title: 'Оценка эффективности', params: { chapter: 'period', stable_pct: el._effStablePct, eff_dq_good: el._effDqGood, eff_dq_min: el._effDqMin, eff_decline_pct: el._effDeclinePct, eff_verdict: el._effVerdict, eff_external_note: el._effExtNote, parts: Object.assign({}, parts) },
+        title: 'Оценка эффективности', params: { chapter: 'period', stable_pct: el._effStablePct, eff_dq_good: el._effDqGood, eff_dq_min: el._effDqMin, eff_decline_pct: el._effDeclinePct, eff_border_tol: el._effBorderTol, eff_choke_max: el._effChokeMax, eff_verdict: el._effVerdict, eff_custom_mode: el._effCustomMode, eff_custom_title: el._effCustomTitle, eff_custom_text: el._effCustomText, eff_external_note: el._effExtNote, eff_supply_delay_on: el._effSupplyOn, eff_supply_delay_text: el._effSupplyText, parts: Object.assign({}, parts) },
         data_snapshot: snap };
       try { if (window.renderChapter) window.renderChapter([blk], { containerId: 'pr-eff-preview', chapterTitle: 'Превью' }); } catch (e) { /* no-op */ }
     };
@@ -14022,8 +14073,51 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     $('pr-eff-dq-good')?.addEventListener('change', (e) => { el._effDqGood = parseFloat(e.target.value); if (isNaN(el._effDqGood)) el._effDqGood = 3; renderPrev(); });
     $('pr-eff-dq-min')?.addEventListener('change', (e) => { el._effDqMin = parseFloat(e.target.value); if (isNaN(el._effDqMin)) el._effDqMin = 1; renderPrev(); });
     $('pr-eff-decline')?.addEventListener('change', (e) => { el._effDeclinePct = parseFloat(e.target.value); if (isNaN(el._effDeclinePct)) el._effDeclinePct = 20; renderPrev(); });
+    $('pr-eff-border-tol')?.addEventListener('change', (e) => { el._effBorderTol = parseFloat(e.target.value); if (isNaN(el._effBorderTol)) el._effBorderTol = 0.5; renderPrev(); });
+    $('pr-eff-choke-max')?.addEventListener('change', (e) => { el._effChokeMax = parseFloat(e.target.value); if (isNaN(el._effChokeMax)) el._effChokeMax = 10; renderPrev(); });
+    $('pr-eff-custom-mode')?.addEventListener('change', (e) => {
+      el._effCustomMode = e.target.value || 'off';
+      const box = $('pr-eff-custom-box'); if (box) box.style.display = el._effCustomMode === 'off' ? 'none' : 'block';
+      const tr = $('pr-eff-custom-title-row'); if (tr) tr.style.display = el._effCustomMode === 'replace' ? 'block' : 'none';
+      // Автозаполнение текста при переключении на replace/append, если textarea пустой
+      if ((el._effCustomMode === 'replace' || el._effCustomMode === 'append') && !el._effCustomText && window.effComputeVerdict) {
+        const v = window.effComputeVerdict(snap, { chapter: 'period', stable_pct: el._effStablePct,
+          eff_dq_good: el._effDqGood, eff_dq_min: el._effDqMin, eff_decline_pct: el._effDeclinePct,
+          eff_border_tol: el._effBorderTol, eff_choke_max: el._effChokeMax, eff_verdict: el._effVerdict });
+        el._effCustomTitle = v.title || '';
+        el._effCustomText = [v.text, v.extra].filter(Boolean).join('\n\n');
+        const ti = $('pr-eff-custom-title'); if (ti) ti.value = el._effCustomTitle;
+        const tx = $('pr-eff-custom-text'); if (tx) tx.value = el._effCustomText;
+      }
+      renderPrev();
+    });
+    $('pr-eff-custom-title')?.addEventListener('input', (e) => { el._effCustomTitle = e.target.value; renderPrev(); });
+    $('pr-eff-custom-text')?.addEventListener('input', (e) => { el._effCustomText = e.target.value; renderPrev(); });
+    // «Подставить текущий текст» — берём ТОТ ЖЕ вычисленный вердикт, что рисует превью
+    // (window.effComputeVerdict из chapter_render.js), без дублирования правила.
+    $('pr-eff-custom-fill')?.addEventListener('click', () => {
+      if (!window.effComputeVerdict) return;
+      const v = window.effComputeVerdict(snap, { chapter: 'period', stable_pct: el._effStablePct,
+        eff_dq_good: el._effDqGood, eff_dq_min: el._effDqMin, eff_decline_pct: el._effDeclinePct,
+        eff_border_tol: el._effBorderTol, eff_choke_max: el._effChokeMax, eff_verdict: el._effVerdict });
+      el._effCustomTitle = v.title || '';
+      el._effCustomText = [v.text, v.extra].filter(Boolean).join('\n\n');
+      const ti = $('pr-eff-custom-title'); if (ti) ti.value = el._effCustomTitle;
+      const tx = $('pr-eff-custom-text'); if (tx) tx.value = el._effCustomText;
+      renderPrev();
+    });
     $('pr-eff-verdict')?.addEventListener('change', (e) => { el._effVerdict = e.target.value || 'auto'; renderPrev(); });
     $('pr-eff-extnote')?.addEventListener('change', (e) => { el._effExtNote = e.target.checked; renderPrev(); });
+    $('pr-eff-supply')?.addEventListener('change', (e) => {
+      el._effSupplyOn = e.target.checked;
+      const box = $('pr-eff-supply-box'); if (box) box.style.display = el._effSupplyOn ? 'block' : 'none';
+      // При первом включении — подставить дефолтный текст, если пусто
+      if (el._effSupplyOn && !el._effSupplyText) {
+        el._effSupplyText = window.EFF_SUPPLY_DELAY_NOTE || $('pr-eff-supply-text')?.value || '';
+      }
+      renderPrev();
+    });
+    $('pr-eff-supply-text')?.addEventListener('input', (e) => { el._effSupplyText = e.target.value; renderPrev(); });
     el.querySelectorAll('[data-preff-part]').forEach(cb =>
       cb.addEventListener('change', () => { parts[cb.getAttribute('data-preff-part')] = cb.checked; renderPrev(); }));
     el.querySelectorAll('[data-prev-key]').forEach(cb =>
@@ -14040,7 +14134,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
           body: JSON.stringify({
             well_id: state.well.id, kind: 'adaptation_effectiveness',
             title: `Оценка эффективности — ${_prCurrentReport.title || ''}`,
-            params: { chapter: 'period', stable_pct: el._effStablePct, eff_dq_good: el._effDqGood, eff_dq_min: el._effDqMin, eff_decline_pct: el._effDeclinePct, eff_verdict: el._effVerdict, eff_external_note: el._effExtNote, period_report_id: _prCurrentReport.id, date_from: _prCurrentReport.period_start, date_to: _prCurrentReport.period_end, parts: Object.assign({}, parts) },
+            params: { chapter: 'period', stable_pct: el._effStablePct, eff_dq_good: el._effDqGood, eff_dq_min: el._effDqMin, eff_decline_pct: el._effDeclinePct, eff_border_tol: el._effBorderTol, eff_choke_max: el._effChokeMax, eff_verdict: el._effVerdict, eff_custom_mode: el._effCustomMode, eff_custom_title: el._effCustomTitle, eff_custom_text: el._effCustomText, eff_external_note: el._effExtNote, eff_supply_delay_on: el._effSupplyOn, eff_supply_delay_text: el._effSupplyText, period_report_id: _prCurrentReport.id, date_from: _prCurrentReport.period_start, date_to: _prCurrentReport.period_end, parts: Object.assign({}, parts) },
             data_snapshot: snap, in_report: true,
           }),
         });
@@ -14183,7 +14277,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     if (adaptObj) push('adapt_hist', 'Адаптация (исторический этап)', adaptObj);
     if (histOptObj) push('opt_hist', 'R★ (исторический этап)', histOptObj);
     if (b1Obj && _prHasMetrics(_prMetricsFromObj(b1Obj))) {
-      out.push({ key: 'b1', label: 'УзКорГаз (B1)', sublabel: 'данные заказчика', metrics: _prMetricsFromObj(b1Obj) });
+      out.push({ key: 'b1', label: 'УзКорГаз (B1)', sublabel: 'данные сводок УзКорГаз', metrics: _prMetricsFromObj(b1Obj) });
       console.log('[PR-CmpSources] Added: b1 УзКорГаз (B1)');
     }
 
@@ -14297,7 +14391,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
   // В базе customer_baseline.source принимает значения: 'customer' или 'observation'
   function _prPickPinnedB1(baselines) {
     if (!baselines || !baselines.length) return null;
-    // Фильтруем только customer baselines (данные заказчика из well_daily)
+    // Фильтруем только customer baselines (данные сводок УзКорГаз из well_daily)
     const customerBl = baselines.filter(b => b.source === 'customer');
     if (!customerBl.length) {
       console.log('[PR] _prPickPinnedB1: no customer baselines found');
@@ -14426,7 +14520,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
         ['КИВ, %', fmt(b2.utilization_pct, 1)],
         ['Вбросов', b2.reagent_count ?? '—'],
       ]);
-    if (b1) html += card('b1', 'B1 · Заказчик',
+    if (b1) html += card('b1', 'B1 · Сводки УзКорГаз',
       `${b1.period_from} → ${b1.period_to} · ${b1.days_count || '—'} сут.`,
       [
         ['Q мед', fmt(b1.q_total_median ?? b1.q_working_median)],
@@ -14506,7 +14600,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
         <table class="wz5cmp-table">
           <thead><tr>
             <th>Показатель</th>
-            <th class="col-b1">B1<br><span style="font-weight:400;">заказчик</span></th>
+            <th class="col-b1">B1<br><span style="font-weight:400;">сводки УзКорГаз</span></th>
             <th class="col-b2">B2<br><span style="font-weight:400;">наблюдение</span></th>
             <th class="col-r">R<br><span style="font-weight:400;">${escapeHtmlW7(periodTitle)}</span></th>
             <th class="col-rstar">R★<br><span style="font-weight:400;">оптимум</span></th>
@@ -14578,7 +14672,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
                  </ul>
                </div>`;
     }
-    if (!b1) html += `<div class="wz5-warn">B1 не закреплён. Зайдите в шаг 2 «Заказчик» и закрепите базовый период, чтобы видеть сравнение с данными заказчика.</div>`;
+    if (!b1) html += `<div class="wz5-warn">B1 не закреплён. Зайдите в шаг 2 «УзКорГаз (B1)» и закрепите базовый период, чтобы видеть сравнение с данными сводок УзКорГаз.</div>`;
     if (!b2) html += `<div class="wz5-warn">B2 не рассчитан. Зайдите в шаг 3 «Наблюдение» и зафиксируйте baseline.</div>`;
 
     html += '</div>';
@@ -15469,7 +15563,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
           const grpLong = ivScorePairs.filter(p => p.h > q2);
           const avgSc = (arr) => arr.length ? Math.round(arr.reduce((s, p) => s + p.sc, 0) / arr.length) : null;
           const scShort = avgSc(grpShort), scMid = avgSc(grpMid), scLong = avgSc(grpLong);
-          const catLbl = (sc) => sc >= 70 ? 'хороший' : sc >= 45 ? 'средний' : 'слабый';
+          const catLbl = (sc) => sc >= 70 ? 'хороший' : sc >= 45 ? 'средний' : 'неявный';
           const catClr = (sc) => sc >= 70 ? '#16a34a' : sc >= 45 ? '#ca8a04' : '#dc2626';
           // Найти лучшую группу
           const groups = [
@@ -16017,15 +16111,20 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       let html = '';
       for (const rpt of reports) {
         const period = `${rpt.period_start} — ${rpt.period_end}`;
+        const approved = rpt.status === 'approved';
+        const statusBadge = approved
+          ? '<span style="font-size:0.7rem; color:#166534; background:#dcfce7; border-radius:4px; padding:1px 6px;">✅ утверждён</span>'
+          : '<span style="font-size:0.7rem; color:#92400e; background:#fef3c7; border-radius:4px; padding:1px 6px;">черновик</span>';
         html += `
           <div class="pr-report-item" data-id="${rpt.id}" style="
             padding:0.6rem; border:1px solid #e5e7eb; border-radius:6px;
             margin-bottom:0.4rem; cursor:pointer; transition:background 0.15s;
           " onmouseover="this.style.background='#f1f5f9'" onmouseout="this.style.background='#fff'">
-            <div style="font-weight:500; color:#1e293b; font-size:0.9rem;">${rpt.title}</div>
+            <div style="font-weight:500; color:#1e293b; font-size:0.9rem;">${rpt.title} ${statusBadge}</div>
             <div style="font-size:0.78rem; color:#64748b;">${period} · ${rpt.blocks_count} блоков</div>
             <div style="display:flex; gap:0.3rem; margin-top:0.4rem;">
               <button class="pr-edit-btn wz-btn wz-btn-outline" data-id="${rpt.id}" style="font-size:0.7rem; padding:2px 8px;">✏️ Открыть</button>
+              ${approved ? '' : `<button class="pr-approve-btn wz-btn wz-btn-outline" data-id="${rpt.id}" style="font-size:0.7rem; padding:2px 8px; color:#166534;">✅ Утвердить</button>`}
               <button class="pr-delete-btn wz-btn wz-btn-outline" data-id="${rpt.id}" style="font-size:0.7rem; padding:2px 8px; color:#dc2626;">🗑️</button>
             </div>
           </div>
@@ -16046,9 +16145,27 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
           _prDeleteReport(parseInt(btn.dataset.id));
         });
       });
+      box.querySelectorAll('.pr-approve-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          _prApproveReport(parseInt(btn.dataset.id));
+        });
+      });
     } catch (e) {
       console.warn('_prLoadReports', e);
       box.innerHTML = '<div class="wz-placeholder" style="color:#ef4444;">Ошибка загрузки</div>';
+    }
+  }
+
+  async function _prApproveReport(reportId) {
+    if (!confirm('Утвердить отчёт? Статус изменится на «утверждён».')) return;
+    try {
+      const r = await fetch(`/api/period-report/${reportId}/approve`, { method: 'POST' });
+      if (!r.ok) throw new Error(await r.text());
+      _prLoadReports(state.well?.id);
+    } catch (e) {
+      console.warn('_prApproveReport', e);
+      alert('Ошибка утверждения: ' + e.message);
     }
   }
 

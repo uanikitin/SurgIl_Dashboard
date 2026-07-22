@@ -7680,6 +7680,11 @@ EFF_EXTERNAL_NOTE = (
     "которые могли временно повлиять на эксплуатационные показатели скважины и не связаны "
     "непосредственно с эффективностью применяемой технологии. В связи с этим выводы по "
     "отчётному периоду следует рассматривать с учётом указанных обстоятельств.")
+EFF_SUPPLY_DELAY_NOTE = (
+    "Наблюдается снижение эффективности проводимых мероприятий по сравнению с предыдущими "
+    "периодами, обусловленное вынужденным ограничением дозирования вследствие задержки поставки "
+    "химических реагентов. Для восстановления достигнутых показателей эффективности целесообразно "
+    "возобновить работы по дозированию в полном объёме после поступления реагентов на склад.")
 
 
 def _eff_fill_text(tpl: str, ctx: dict) -> str:
@@ -8317,6 +8322,8 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None) ->
         _eff_expert_extra = _eff_v["extra"]
         _eff_expert_custom = _eff_v["custom"]
         _eff_ext_on = p.get("eff_external_note") is True
+        _eff_supply_on = p.get("eff_supply_delay_on") is True
+        _eff_supply_text = p.get("eff_supply_delay_text") or EFF_SUPPLY_DELAY_NOTE
 
         # ── Применяем настройки «что включать» (parity с HTML) ──
         show_b2 = eff_on("series_b2")
@@ -8432,6 +8439,7 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None) ->
             "effectiveness_expert_extra":    _tex_escape(_eff_expert_extra) if _eff_expert_extra else "",
             "effectiveness_expert_custom":   _tex_escape(_eff_expert_custom) if _eff_expert_custom else "",
             "effectiveness_expert_note":     _tex_escape(EFF_EXTERNAL_NOTE) if _eff_ext_on else "",
+            "effectiveness_supply_note":     _tex_escape(_eff_supply_text) if _eff_supply_on else "",
             "effectiveness_recommendations": _tex_escape(recommend) if recommend else "",
             "has_effectiveness":             has_eff,
             # has_data — признак «уже отформатирован» для _maybe_format_adapt_block

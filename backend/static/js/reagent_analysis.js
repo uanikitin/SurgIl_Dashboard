@@ -128,36 +128,82 @@
         document.getElementById('ra-choke').textContent =
             data.choke_mm != null ? data.choke_mm.toFixed(1) : 'н/д';
 
-        // ТОП-2 реагента: 1-е и 2-е место по Score (best_reagents / fallback scores[1]).
-        const _top = (Array.isArray(data.best_reagents) && data.best_reagents.length)
-            ? data.best_reagents.slice()
-            : (data.best_reagent ? [data.best_reagent] : []);
-        if (_top.length < 2 && data.scores && data.scores.length > 1 && _top[0]) {
-            const _s2 = data.scores.find(s => s.reagent !== _top[0].reagent);
-            if (_s2) _top[1] = _s2;
+        // НОВОЕ: раздельные топы по Эффективности и Реакции
+        // Сначала пробуем из ответа, затем вычисляем из scores
+        let topEff = Array.isArray(data.top_by_effectiveness) ? data.top_by_effectiveness : [];
+        let topReact = Array.isArray(data.top_by_reaction) ? data.top_by_reaction : [];
+        const _scores = Array.isArray(data.scores) ? data.scores : [];
+        // Fallback: вычисляем из scores
+        if (!topEff.length && _scores.some(s => s.effectiveness_score != null)) {
+            topEff = _scores.slice()
+                .filter(s => s.effectiveness_score != null)
+                .sort((a, b) => (b.effectiveness_score || 0) - (a.effectiveness_score || 0))
+                .slice(0, 2);
         }
-        if (_top[0]) {
-            const b = _top[0];
-            document.getElementById('ra-best-name').textContent = '1. ' + b.reagent;
-            const parts = [];
-            if (b.median_q_per_unit != null) parts.push(b.median_q_per_unit.toFixed(2) + ' тыс. м\u00B3/шт');
-            if (b.median_effect_hours != null) parts.push('эффект ' + b.median_effect_hours.toFixed(1) + ' ч');
-            parts.push('Score ' + b.score.toFixed(2));
-            document.getElementById('ra-best-detail').textContent = parts.join(' | ');
+        if (!topReact.length && _scores.some(s => s.reaction_score != null)) {
+            topReact = _scores.slice()
+                .filter(s => s.reaction_score != null)
+                .sort((a, b) => (b.reaction_score || 0) - (a.reaction_score || 0))
+                .slice(0, 2);
         }
+
+        const bestNameEl = document.getElementById('ra-best-name');
+        const bestDetEl = document.getElementById('ra-best-detail');
         const secName = document.getElementById('ra-second-name');
         const secDet = document.getElementById('ra-second-detail');
-        if (_top[1]) {
-            const b2 = _top[1];
-            const parts2 = [];
-            if (b2.median_q_per_unit != null) parts2.push(b2.median_q_per_unit.toFixed(2) + ' тыс. м³/шт');
-            if (b2.median_effect_hours != null) parts2.push('эффект ' + b2.median_effect_hours.toFixed(1) + ' ч');
-            parts2.push('Score ' + b2.score.toFixed(2));
-            secName.textContent = '2. ' + b2.reagent;
-            secDet.textContent = parts2.join(' | ');
-            secName.style.display = ''; secDet.style.display = '';
-        } else {
+
+        if (topEff.length || topReact.length) {
+            // Новый формат: раздельные топы
+            let lines = [];
+            if (topEff[0]) {
+                const e1 = topEff[0];
+                lines.push(`ЭФФЕКТ.: 1. ${e1.reagent} ${e1.effectiveness_score != null ? Math.round(e1.effectiveness_score) + '%' : ''} «${e1.effectiveness_category || ''}»`);
+                if (topEff[1]) {
+                    const e2 = topEff[1];
+                    lines.push(`         2. ${e2.reagent} ${e2.effectiveness_score != null ? Math.round(e2.effectiveness_score) + '%' : ''}`);
+                }
+            }
+            if (topReact[0]) {
+                const r1 = topReact[0];
+                lines.push(`РЕАКЦИЯ: 1. ${r1.reagent} ${r1.reaction_score != null ? Math.round(r1.reaction_score) + '%' : ''} «${r1.reaction_category || ''}»`);
+                if (topReact[1]) {
+                    const r2 = topReact[1];
+                    lines.push(`         2. ${r2.reagent} ${r2.reaction_score != null ? Math.round(r2.reaction_score) + '%' : ''}`);
+                }
+            }
+            bestNameEl.textContent = 'Лидеры';
+            bestDetEl.innerHTML = lines.map(l => `<div style="font-size:0.85rem;">${l}</div>`).join('');
             secName.style.display = 'none'; secDet.style.display = 'none';
+        } else {
+            // Fallback: старый формат (best_reagent)
+            const _top = (Array.isArray(data.best_reagents) && data.best_reagents.length)
+                ? data.best_reagents.slice()
+                : (data.best_reagent ? [data.best_reagent] : []);
+            if (_top.length < 2 && data.scores && data.scores.length > 1 && _top[0]) {
+                const _s2 = data.scores.find(s => s.reagent !== _top[0].reagent);
+                if (_s2) _top[1] = _s2;
+            }
+            if (_top[0]) {
+                const b = _top[0];
+                bestNameEl.textContent = '1. ' + b.reagent;
+                const parts = [];
+                if (b.median_q_per_unit != null) parts.push(b.median_q_per_unit.toFixed(2) + ' тыс. м³/шт');
+                if (b.median_effect_hours != null) parts.push('эффект ' + b.median_effect_hours.toFixed(1) + ' ч');
+                parts.push('Score ' + b.score.toFixed(2));
+                bestDetEl.textContent = parts.join(' | ');
+            }
+            if (_top[1]) {
+                const b2 = _top[1];
+                const parts2 = [];
+                if (b2.median_q_per_unit != null) parts2.push(b2.median_q_per_unit.toFixed(2) + ' тыс. м³/шт');
+                if (b2.median_effect_hours != null) parts2.push('эффект ' + b2.median_effect_hours.toFixed(1) + ' ч');
+                parts2.push('Score ' + b2.score.toFixed(2));
+                secName.textContent = '2. ' + b2.reagent;
+                secDet.textContent = parts2.join(' | ');
+                secName.style.display = ''; secDet.style.display = '';
+            } else {
+                secName.style.display = 'none'; secDet.style.display = 'none';
+            }
         }
 
         // Well id раньше — нужен клику по столбику для открытия модалки

@@ -141,14 +141,25 @@ def compute_full_flow(
         ms = datetime.fromisoformat(dt_start_iso) if isinstance(dt_start_iso, str) else dt_start_iso
         me = datetime.fromisoformat(dt_end_iso) if isinstance(dt_end_iso, str) else dt_end_iso
         masks = load_active_masks(well_id, ms, me)
+        log.info(
+            "[full_pipeline] well=%d period=%s..%s loaded %d masks",
+            well_id, ms.isoformat()[:16], me.isoformat()[:16], len(masks),
+        )
         if masks:
+            for m in masks:
+                log.info(
+                    "  mask id=%s method=%s sensor=%s period=%s..%s",
+                    m["id"], m["correction_method"], m["affected_sensor"],
+                    m["dt_start"].isoformat()[:16] if m["dt_start"] else "?",
+                    m["dt_end"].isoformat()[:16] if m["dt_end"] else "?",
+                )
             df, _mc = _apply_masks(df, masks)
             log.info(
-                "[full_pipeline] well=%d applied %d pressure masks, %d points",
+                "[full_pipeline] well=%d applied %d pressure masks, %d points corrected",
                 well_id, len(masks), _mc,
             )
     except Exception as e:
-        log.warning("[full_pipeline] failed to apply pressure masks: %s", e)
+        log.warning("[full_pipeline] failed to apply pressure masks: %s", e, exc_info=True)
 
     # 4. UTC → Кунград (+5h) для отображения и согласования с events
     df.index = df.index + timedelta(hours=5)
@@ -230,12 +241,19 @@ def build_chart_payload(
         }
     step = max(1, len(df) // max_points)
     chart_df = df.iloc[::step]
+
+    def _safe_list(series, decimals: int) -> list:
+        """Конвертировать Series в list, заменяя NaN на None для JSON."""
+        rounded = series.round(decimals)
+        # NaN → None для JSON-совместимости (allow_nan=False в FastAPI)
+        return [None if pd.isna(v) else v for v in rounded]
+
     return {
         "timestamps": chart_df.index.strftime("%Y-%m-%dT%H:%M:%S").tolist(),
-        "flow_rate": chart_df["flow_rate"].round(3).tolist(),
-        "cumulative_flow": chart_df["cumulative_flow"].round(3).tolist(),
-        "p_tube": chart_df["p_tube"].round(2).tolist(),
-        "p_line": chart_df["p_line"].round(2).tolist(),
+        "flow_rate": _safe_list(chart_df["flow_rate"], 3),
+        "cumulative_flow": _safe_list(chart_df["cumulative_flow"], 3),
+        "p_tube": _safe_list(chart_df["p_tube"], 2),
+        "p_line": _safe_list(chart_df["p_line"], 2),
     }
 
 

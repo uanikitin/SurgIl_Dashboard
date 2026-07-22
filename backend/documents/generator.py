@@ -541,25 +541,65 @@ class DocumentGenerator:
     def generate_pdf_from_docx(self, document: Document) -> str:
         """PDF финансового акта = конвертация того же .docx через LibreOffice
         (гарантирует идентичность .docx и PDF — инвариант PARITY)."""
+        import shutil
+        import time
+        import fcntl
+
         docx_rel = self.generate_docx(document)
         docx_path = (Path("backend/static") / docx_rel).resolve()
         pdf_dir = self.output_dir / "pdf"
         pdf_dir.mkdir(exist_ok=True)
-        # изолированный профиль: конвертация не падает, даже если LibreOffice уже открыт
-        # (или запущены параллельные headless-конвертации)
-        profile = (self.output_dir / "temp" / f"lo_{document.doc_number.replace('/', '-')}").resolve()
-        result = subprocess.run(
-            [self._find_soffice(), "-env:UserInstallation=file://" + str(profile),
-             "--headless", "--convert-to", "pdf",
-             "--outdir", str(pdf_dir.resolve()), str(docx_path)],
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120,
-        )
         pdf_path = pdf_dir / f"{docx_path.stem}.pdf"
-        if not pdf_path.exists():
-            err = result.stderr.decode("utf-8", "ignore")
-            raise RuntimeError(f"LibreOffice не создал PDF: {err}")
-        document.pdf_filename = f"generated/pdf/{pdf_path.name}"
-        return document.pdf_filename
+
+        # Глобальный лок для сериализации доступа к LibreOffice
+        lock_file = self.output_dir / "temp" / "libreoffice.lock"
+        lock_file.parent.mkdir(parents=True, exist_ok=True)
+
+        max_retries = 3
+        last_err = ""
+
+        with open(lock_file, "w") as lf:
+            fcntl.flock(lf, fcntl.LOCK_EX)  # Ждём эксклюзивный доступ
+            try:
+                for attempt in range(max_retries):
+                    # Убиваем ВСЕ headless процессы soffice перед каждой попыткой
+                    subprocess.run(["pkill", "-9", "-f", "soffice.*headless"],
+                                   capture_output=True, timeout=5)
+                    time.sleep(0.5)
+
+                    # Удаляем старый PDF если есть
+                    if pdf_path.exists():
+                        pdf_path.unlink()
+
+                    # Уникальный профиль
+                    profile = (self.output_dir / "temp" / f"lo_{attempt}").resolve()
+                    if profile.exists():
+                        shutil.rmtree(profile, ignore_errors=True)
+                    profile.mkdir(parents=True, exist_ok=True)
+
+                    result = subprocess.run(
+                        [self._find_soffice(),
+                         f"-env:UserInstallation=file://{profile}",
+                         "--headless", "--convert-to", "pdf",
+                         "--outdir", str(pdf_dir.resolve()), str(docx_path)],
+                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60,
+                    )
+
+                    # Даём время на запись файла
+                    time.sleep(0.3)
+
+                    if pdf_path.exists():
+                        document.pdf_filename = f"generated/pdf/{pdf_path.name}"
+                        shutil.rmtree(profile, ignore_errors=True)
+                        return document.pdf_filename
+
+                    last_err = result.stderr.decode("utf-8", "ignore")
+                    if attempt < max_retries - 1:
+                        time.sleep(1)
+
+                raise RuntimeError(f"LibreOffice не создал PDF после {max_retries} попыток: {last_err}")
+            finally:
+                fcntl.flock(lf, fcntl.LOCK_UN)
 
     def generate_invoice_pdf(self, document: Document) -> str:
         """PDF счёта-фактуры через xelatex/longtable.

@@ -79,16 +79,17 @@ class PressureMask(Base):
         CheckConstraint(
             "correction_method IN ("
             "'median_1d', 'median_3d', 'delta_reconstruct', 'delta_noise', "
-            "'interpolate', 'interpolate_noise', 'exclude', 'zero_flow'"
+            "'interpolate', 'interpolate_noise', 'exclude', 'zero_flow', "
+            "'bridge_median', 'seasonal_reconstruct', 'zero_all', 'note'"
             ")",
-            name="chk_mask_method_v2",
+            name="chk_mask_method_v4",
         ),
         CheckConstraint(
             "problem_type IN ("
             "'hydrate', 'comm_loss', 'sensor_fault', 'manual', 'degradation', 'purge', "
-            "'pipeline_maintenance', 'gsp_switch', 'well_shutdown'"
+            "'pipeline_maintenance', 'gsp_switch', 'well_shutdown', 'gdis'"
             ")",
-            name="chk_mask_problem_type_v2",
+            name="chk_mask_problem_type_v3",
         ),
         CheckConstraint("dt_end > dt_start", name="chk_mask_range"),
         Index("ix_pressure_mask_range", "well_id", "dt_start", "dt_end"),

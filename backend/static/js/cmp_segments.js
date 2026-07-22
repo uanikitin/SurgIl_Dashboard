@@ -341,6 +341,7 @@
       id, source, color,
       from: fStr, to: tStr, days,
       label: `${source === 'customer' ? 'UzKorGaz' : 'UniTool'} ${fStr}…${tStr} (${days} сут)`,
+      customLabel: '',  // Пользовательская подпись (например "Наблюдение", "Адаптация")
       data: null, loading: true,
     };
     ctx.segments.push(seg);
@@ -420,6 +421,13 @@
                   title="Удалить сегмент">✕</button>
         </div>
         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <label style="font-size:0.78rem; color:#374151;">Подпись:</label>
+          <input type="text" data-seg-label="${s.id}" value="${s.customLabel || ''}"
+                 placeholder="напр. Наблюдение, Адаптация..."
+                 style="padding:2px 6px; border:1px solid #d1d5db; border-radius:3px;
+                        font-size:0.78rem; width:14rem;">
+        </div>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:4px;">
           <label style="font-size:0.78rem; color:#374151;">Начало:</label>
           <input type="datetime-local" data-seg-from="${s.id}" value="${fromTs.slice(0,16)}"
                  step="60"
@@ -438,9 +446,6 @@
             <option value="our_pressure" ${s.source === 'our_pressure' ? 'selected' : ''}>UniTool (LoRa)</option>
             <option value="customer"     ${s.source === 'customer'     ? 'selected' : ''}>UzKorGaz</option>
           </select>
-          <span style="font-size:0.74rem; color:#6b7280;">
-            (изменения применятся при потере фокуса)
-          </span>
         </div>
       `;
       box.appendChild(card);
@@ -448,6 +453,12 @@
     // Bind remove + edit
     box.querySelectorAll('[data-seg-remove]').forEach(btn => {
       btn.addEventListener('click', () => _wz3cmpRemoveSegment(btn.dataset.segRemove, ctx));
+    });
+    box.querySelectorAll('[data-seg-label]').forEach(inp => {
+      inp.addEventListener('input', () => {
+        const seg = ctx.segments.find(s => s.id === inp.dataset.segLabel);
+        if (seg) seg.customLabel = inp.value;
+      });
     });
     box.querySelectorAll('[data-seg-from]').forEach(inp => {
       inp.addEventListener('change', () => {
@@ -1022,6 +1033,7 @@
         letter: String.fromCharCode(65 + sd.i),
         source: sd.s.source,
         color:  sd.s.color,
+        customLabel: sd.s.customLabel || '',  // Пользовательская подпись
         from_ts: sd.s.fromTs || (sd.s.from + 'T00:00:00'),
         to_ts:   sd.s.toTs   || (sd.s.to   + 'T23:59:59'),
         from:    sd.s.from,
@@ -1039,6 +1051,59 @@
         curve_y:       yCurve,
       };
     });
+    // ─── Загружаем полную кривую для каждого источника (весь диапазон) ───
+    if (status) { status.textContent = '⏳ Загружаю полную кривую…'; status.style.color = '#92400e'; }
+    const fullCurves = {};
+    // Группируем сегменты по источнику
+    const bySource = {};
+    segs.forEach(seg => {
+      if (!bySource[seg.source]) bySource[seg.source] = { minDate: seg.from, maxDate: seg.to };
+      else {
+        if (seg.from < bySource[seg.source].minDate) bySource[seg.source].minDate = seg.from;
+        if (seg.to   > bySource[seg.source].maxDate) bySource[seg.source].maxDate = seg.to;
+      }
+    });
+    // Для каждого источника загружаем полный диапазон
+    const metric = ctx.lastState.metric;
+    for (const [src, range] of Object.entries(bySource)) {
+      try {
+        const data = await _wz3cmpFetchSegment(src, range.minDate, range.maxDate, ctx);
+        if (!data) continue;
+        // UniTool: { ts, dp, q, p_tube, p_line }
+        // Customer: { dates, dp, q_gas_total, ... }
+        const isUniTool = !!data.ts;
+        let xs = isUniTool ? data.ts : data.dates;
+        let ys;
+        if (isUniTool) {
+          // Для Q берём flow_rate, если пусто — fallback на dp
+          if (metric === 'q') {
+            ys = (data.q && data.q.length && data.q.some(v => v != null)) ? data.q : data.dp;
+          } else if (metric === 'dp') {
+            ys = data.dp;
+          } else {
+            ys = data.p_tube;
+          }
+        } else {
+          ys = metric === 'q' ? data.q_gas_total : metric === 'dp' ? data.dp : data.p_wellhead;
+        }
+        if (!xs || !xs.length || !ys || !ys.length) continue;
+        // Downsample до 1200 точек
+        const MAX_FULL = 1200;
+        if (xs.length > MAX_FULL) {
+          const step = xs.length / MAX_FULL;
+          const xx = [], yy = [];
+          for (let k = 0; k < MAX_FULL; k++) {
+            const idx = Math.floor(k * step);
+            if (idx < xs.length) { xx.push(xs[idx]); yy.push(+(ys[idx] || 0).toFixed(3)); }
+          }
+          xs = xx; ys = yy;
+        } else {
+          ys = ys.map(y => +(y || 0).toFixed(3));
+        }
+        fullCurves[src] = { dates: xs, values: ys, from: range.minDate, to: range.maxDate };
+      } catch (e) { /* ignore */ }
+    }
+
     const snap = {
       _v: 'wz3cmp_v1',
       kind_detail: 'segments_comparison',
@@ -1047,23 +1112,32 @@
       method: ctx.lastState.method,
       toggles: ctx.lastState.toggles,
       segments: segs,
+      full_curves: fullCurves,  // полная кривая по каждому источнику
     };
 
     if (status) { status.textContent = '⏳ Сохраняю…'; status.style.color = '#92400e'; }
     try {
+      // Собираем params с учётом изоляции по chapter и period_report_id (для Периодов)
+      const blockParams = {
+        kind_detail: 'segments_comparison',
+        metric: ctx.lastState.metric,
+        method: ctx.lastState.method,
+        segments_count: segs.length,
+        stage: ctx.stageLabel,
+      };
+      // chapter для изоляции блоков по главе (period/observation/adaptation)
+      if (ctx.chapter) blockParams.chapter = ctx.chapter;
+      // period_report_id для изоляции блоков по отчёту (Периоды)
+      const prId = typeof ctx.getPeriodReportId === 'function' ? ctx.getPeriodReportId() : null;
+      if (prId) blockParams.period_report_id = prId;
+
       const r = await fetch('/api/customer-daily/blocks', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           well_id: ctx.getWellId(),
           kind: ctx.attachedKind || 'comparison',  // 'comparison' для шага 3, 'adaptation_comparison' для шага 5
           title: title,
-          params: {
-            kind_detail: 'segments_comparison',
-            metric: ctx.lastState.metric,
-            method: ctx.lastState.method,
-            segments_count: segs.length,
-            stage: ctx.stageLabel,
-          },
+          params: blockParams,
           data_snapshot: snap,
           comment: desc,
           in_report: true,

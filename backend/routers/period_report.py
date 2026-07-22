@@ -17,7 +17,7 @@ import logging
 from datetime import date
 from typing import Any, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status as http_status
+from fastapi import APIRouter, Depends, HTTPException, Request, status as http_status
 from pydantic import BaseModel, Field
 from sqlalchemy import desc
 from sqlalchemy.orm import Session
@@ -162,6 +162,24 @@ def update_report(report_id: int, body: PeriodReportUpdate, db: Session = Depend
     db.commit()
     db.refresh(report)
     log.info(f"Updated PeriodReport id={report_id}")
+    return report
+
+
+@router.post("/{report_id}/approve", response_model=PeriodReportOut)
+def approve_report(report_id: int, request: Request, db: Session = Depends(get_db)):
+    """Утвердить отчёт (status='approved'). Только админ (ТЗ doc_control §5.1).
+
+    blocks_snapshot не трогается — отдельное явное действие вместо общего PUT.
+    """
+    if not request.session.get("is_admin", False):
+        raise HTTPException(403, "Только для администратора")
+    report = db.query(PeriodReport).filter(PeriodReport.id == report_id).first()
+    if not report:
+        raise HTTPException(404, f"PeriodReport {report_id} not found")
+    report.status = "approved"
+    db.commit()
+    db.refresh(report)
+    log.info(f"Approved PeriodReport id={report_id} by user_id={request.session.get('user_id')}")
     return report
 
 

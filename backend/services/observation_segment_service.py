@@ -260,6 +260,7 @@ def compute_segment_preview(
     # Для расчёта статистик используем оригинальный agg_df (B2: work_df временный)
     segments = _build_segments_from_changepoints(agg_df, cps, aggregation)
     segments = _compute_segment_trends(segments, agg_df, aggregation)
+    segments = _compute_segment_changes(segments)  # change_pct, change_dp_pct
 
     # ── Обогащение changepoints magnitude/confidence ─────────────────────
     cps_enriched = _enrich_changepoints(
@@ -792,6 +793,52 @@ def _compute_segment_trends(
                 seg["direction"] = "rising"
             else:
                 seg["direction"] = "falling"
+
+        result.append(seg)
+
+    return result
+
+
+def _compute_segment_changes(segments: list[dict]) -> list[dict]:
+    """
+    Вычисляет change_pct (изменение Q) и change_dp_pct (изменение ΔP)
+    между соседними сегментами.
+
+    change_pct = (curr.mean_q - prev.mean_q) / |prev.mean_q| * 100
+    change_dp_pct = (curr.mean_dp - prev.mean_dp) / |prev.mean_dp| * 100
+
+    Для первого сегмента change_pct = change_dp_pct = None.
+    """
+    if not segments:
+        return []
+
+    result = []
+    for i, seg in enumerate(segments):
+        seg = dict(seg)  # копия
+
+        if i == 0:
+            seg["change_pct"] = None
+            seg["change_dp_pct"] = None
+        else:
+            prev = segments[i - 1]
+
+            # change_pct (Q)
+            curr_q = seg.get("mean_q")
+            prev_q = prev.get("mean_q")
+            if (curr_q is not None and prev_q is not None
+                    and np.isfinite(curr_q) and np.isfinite(prev_q) and prev_q != 0):
+                seg["change_pct"] = round((curr_q - prev_q) / abs(prev_q) * 100, 1)
+            else:
+                seg["change_pct"] = None
+
+            # change_dp_pct (ΔP)
+            curr_dp = seg.get("mean_dp")
+            prev_dp = prev.get("mean_dp")
+            if (curr_dp is not None and prev_dp is not None
+                    and np.isfinite(curr_dp) and np.isfinite(prev_dp) and prev_dp != 0):
+                seg["change_dp_pct"] = round((curr_dp - prev_dp) / abs(prev_dp) * 100, 1)
+            else:
+                seg["change_dp_pct"] = None
 
         result.append(seg)
 

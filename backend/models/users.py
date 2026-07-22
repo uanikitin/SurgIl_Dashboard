@@ -44,6 +44,9 @@ class DashboardUser(Base):
     can_view_map = Column(Boolean, nullable=False, server_default="0")
     can_send_telegram = Column(Boolean, nullable=False, server_default="0")
 
+    # персональный второй пароль для /doc-control (NULL = не задан)
+    doc_control_password_hash = Column(String(255), nullable=True)
+
     created_at = Column(DateTime, default=datetime.utcnow)
     last_login_at = Column(DateTime, nullable=True)
 

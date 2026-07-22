@@ -1702,7 +1702,7 @@
         <span style="color:#0ea5e9;">📊 base заказч.</span>
       </label>
       <label class="dp-baseline-toggle" data-src="observation"
-             title="Базовая линия ΔP по этапу наблюдения (наши данные LoRa)"
+             title="Базовая линия ΔP по этапу наблюдения (данные датчиков LoRa)"
              style="display:none; font-size:12px; color:#6b7280; font-weight:500; align-items:center; gap:4px; cursor:pointer;">
         <input type="checkbox" style="accent-color:#ea580c;">
         <span style="color:#ea580c;">📊 base набл.</span>
@@ -2746,9 +2746,9 @@
           <b>Затухание</b> &mdash; наклон линейного тренда &Delta;P после пика (кгс/см&sup2;/ч). Отрицательный = давление падает.<br>
           <b>Эффект</b> &mdash; сколько часов &Delta;P держится выше порога (Baseline + 0.3 кгс/см&sup2;). От первого превышения до первого падения.<br>
           <b>Q/шт</b> &mdash; накопленный дебит за ИРВ делённый на количество реагента. Чем больше, тем эффективнее.<br>
-          <b>M5 (%)</b> &mdash; доля рабочих минут в ИРВ. Если &lt; 50% &mdash; слишком много простоев, ИРВ исключается из Score.<br>
-          <b>Score</b> &mdash; 0&hellip;1, рассчитывается как: медиана(Q/шт)&times;0.5 + норм(&Delta;P прирост)&times;0.3 + норм(Эффект)&times;0.2<br>
-          <b>Уровень</b> &mdash; шкала: Высокая (&ge;0.80), Хорошая (&ge;0.60), Средняя (&ge;0.40), Слабая (&ge;0.20), Не работает (&lt;0.20)<br>
+          <b>M5 (%)</b> &mdash; доля рабочих минут в ИРВ. Если &lt; 50% &mdash; слишком много простоев, ИРВ исключается из оценки.<br>
+          <b>Реакция</b> &mdash; насколько выражен немедленный отклик на вброс (пик &Delta;P, скорость роста). Шкала: выраженная / умеренная / слабо выраженная. На устоявшемся режиме умеренная реакция — норма.<br>
+          <b>Эффективность</b> &mdash; способность удерживать &Delta;P высоко относительно уровня наблюдения/адаптации. Шкала: высокая / хорошая / средняя / низкая. Главный показатель!<br>
           <b>Overlay</b> &mdash; все кривые &Delta;P одного реагента наложены на одну ось (X = часы от вброса). Видно типичный паттерн.<br>
           <b>Сегменты (рост/плато/спад)</b> &mdash; при клике на строку ИРВ показывается график &Delta;P с цветными зонами.
           Зелёная = рост (наклон &gt; +0.1), синяя = плато (|наклон| &le; 0.1), красная = спад (&lt; &minus;0.1).
@@ -2766,8 +2766,8 @@
               <th style="padding:5px 8px; font-size:10px; text-transform:uppercase; color:#6b7280;" title="Медиана накопленного дебита на 1 шт реагента (тыс. м³/шт)">Q/шт</th>
               <th style="padding:5px 8px; font-size:10px; text-transform:uppercase; color:#6b7280;" title="Медиана прироста ΔP относительно baseline (кгс/см²)">&Delta;P прирост</th>
               <th style="padding:5px 8px; font-size:10px; text-transform:uppercase; color:#6b7280;" title="Медиана длительности эффекта: сколько часов ΔP выше порога">Эффект</th>
-              <th style="padding:5px 8px; font-size:10px; text-transform:uppercase; color:#6b7280;" title="Score = Q/шт×0.5 + ΔP×0.3 + Эффект×0.2 (нормализовано 0..1)">Score</th>
-              <th style="padding:5px 8px; font-size:10px; text-transform:uppercase; color:#6b7280;" title="Высокая ≥0.80, Хорошая ≥0.60, Средняя ≥0.40, Слабая ≥0.20, Не работает <0.20">Уровень</th>
+              <th style="padding:5px 8px; font-size:10px; text-transform:uppercase; color:#6b7280;" title="Реакция на вброс: насколько выражен немедленный отклик (пик ΔP, скорость роста)">Реакция</th>
+              <th style="padding:5px 8px; font-size:10px; text-transform:uppercase; color:#6b7280;" title="Эффективность: способность удерживать ΔP высоко относительно уровня наблюдения/адаптации">Эффективность</th>
               <th style="padding:5px 8px; font-size:10px; text-transform:uppercase; color:#6b7280;">Флаги</th>
             </tr>
           </thead>
@@ -4071,7 +4071,7 @@
 <script src="/static/js/delta_pressure_chart.js?v=16"></script>
 
 <!-- Скрипт для графика дебита газа — синхронизирован с основным -->
-<script src="/static/js/flow_rate_chart.js?v=7"></script>
+<script src="/static/js/flow_rate_chart.js?v=9"></script>
 
 <!-- Загрузка текущего дебита в плитку -->
 <script>
@@ -5182,19 +5182,36 @@ document.getElementById('chokeInput').addEventListener('keydown', function(e) {
     // Scores table
     const sb = document.getElementById('ra-w-scores');
     sb.innerHTML = '';
-    const lvlColors = {5:'#16a34a',4:'#65a30d',3:'#ca8a04',2:'#ea580c',1:'#dc2626'};
+    // Цвета для категорий реакции и эффективности
+    const reactionColors = {
+      'выраженная': '#16a34a',
+      'умеренная': '#ca8a04',
+      'слабо выраженная': '#9ca3af'
+    };
+    const effectivenessColors = {
+      'высокая': '#16a34a',
+      'хорошая': '#65a30d',
+      'средняя': '#ca8a04',
+      'низкая': '#dc2626'
+    };
     const flagCls = {'деградация':'#fee2e2','нестабильный':'#fef3c7','мало данных':'#e5e7eb'};
     (data.scores || []).forEach(s => {
       const tr = document.createElement('tr');
       tr.style.borderBottom = '1px solid #f3f4f6';
+      // Реакция
+      const rCat = s.reaction_category || '—';
+      const rColor = reactionColors[rCat] || '#9ca3af';
+      // Эффективность
+      const eCat = s.effectiveness_category || '—';
+      const eColor = effectivenessColors[eCat] || '#9ca3af';
       tr.innerHTML = `
         <td style="padding:4px 8px;font-weight:600;">${esc(s.reagent)}</td>
         <td style="padding:4px 8px;text-align:center;">${s.irv_count}</td>
         <td style="padding:4px 8px;text-align:center;">${vv(s.median_q_per_unit,3)}</td>
         <td style="padding:4px 8px;text-align:center;">${vv(s.median_dp_gain,2)}</td>
         <td style="padding:4px 8px;text-align:center;">${vv(s.median_effect_hours,1)} ч</td>
-        <td style="padding:4px 8px;text-align:center;font-weight:700;">${s.score.toFixed(2)}</td>
-        <td style="padding:4px 8px;text-align:center;"><span style="display:inline-block;padding:1px 7px;border-radius:10px;font-size:10px;font-weight:700;color:#fff;background:${lvlColors[s.level]||'#999'}">${s.level_name}</span></td>
+        <td style="padding:4px 8px;text-align:center;"><span style="display:inline-block;padding:1px 7px;border-radius:10px;font-size:10px;font-weight:700;color:#fff;background:${rColor}">${esc(rCat)}</span></td>
+        <td style="padding:4px 8px;text-align:center;"><span style="display:inline-block;padding:1px 7px;border-radius:10px;font-size:10px;font-weight:700;color:#fff;background:${eColor}">${esc(eCat)}</span></td>
         <td style="padding:4px 8px;">${(s.flags||[]).map(f=>'<span style="display:inline-block;padding:1px 5px;border-radius:4px;font-size:9px;font-weight:600;margin-right:2px;background:'+(flagCls[f]||'#e5e7eb')+';color:#374151">'+esc(f)+'</span>').join('')}</td>
       `;
       sb.appendChild(tr);

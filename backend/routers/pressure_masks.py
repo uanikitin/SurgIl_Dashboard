@@ -28,18 +28,14 @@ templates.env.globals["time"] = lambda: int(time_module.time())
 # ──────────────────── Справочники ────────────────────
 
 VALID_SENSORS = ("p_tube", "p_line", "both")
-# NB: delta_noise, interpolate_noise, zero_flow задуманы для v2, но:
-#   a) DB check constraint (chk_mask_method) их не знает — миграция v2 не применена;
-#   b) apply_masks() их не обрабатывает — игнорирует без ошибки.
-# Пока constraint и код не обновлены — разрешаем только рабочие методы.
 VALID_METHODS = (
-    "median_1d", "median_3d", "delta_reconstruct",
+    "median_1d", "median_3d", "delta_reconstruct", "delta_noise",
     "interpolate", "interpolate_noise", "bridge_median",
-    "seasonal_reconstruct", "exclude",
+    "seasonal_reconstruct", "exclude", "zero_flow", "zero_all", "note",
 )
 VALID_PROBLEM_TYPES = (
     "hydrate", "comm_loss", "sensor_fault", "manual", "degradation", "purge",
-    "pipeline_maintenance", "gsp_switch", "well_shutdown",
+    "pipeline_maintenance", "gsp_switch", "well_shutdown", "gdis",
 )
 
 

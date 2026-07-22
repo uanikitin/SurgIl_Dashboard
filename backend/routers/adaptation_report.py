@@ -393,6 +393,15 @@ class CustomDatesRequest(BaseModel):
     # документ (раздел «Отчёты за периоды», подразделы по каждому, хронологически).
     # Пусто/None → period-раздел не выводится. Имеет приоритет над period_report_id.
     period_report_ids: list[int] | None = None
+    # Кэширование PDF по главам (ускорение финальной сборки): при полной сборке
+    # (only_chapter=None) главы, чей PDF уже закэширован и не устарел (см.
+    # chapter_pdf_cache), подключаются через \includepdf вместо пересчёта.
+    # По умолчанию включено; UI даёт чекбокс для принудительной полной пересборки.
+    use_cached_chapters: bool = True
+    # Порядковый номер периодного отчёта («Отчёт №N» на титуле) — проставляется
+    # при внутренней пересборке одного периода в рамках общей сборки (см.
+    # _build_full_report_cached). Для обычного превью (Шаг 8) не используется.
+    period_report_no: int | None = None
 
     @field_validator("obs_from", "obs_to", "adapt_from", "adapt_to", mode="before")
     @classmethod
@@ -1017,7 +1026,9 @@ def _normalize_sections(
             if k not in out:
                 out[k] = bool(v)
         return out
-    out = {k: bool(src.get(k, True)) for k in _SECTION_KEYS}
+    # charts_compare по умолчанию ВЫКЛ — «Графики этапов (сравнение)» убраны из
+    # сборки как артефакт старой версии (включается только явным sections-ключом).
+    out = {k: bool(src.get(k, k != "charts_compare")) for k in _SECTION_KEYS}
     # Дополнительно: пропускаем все остальные ключи, не входящие в дефолтную
     # 6-ку — это атомарные блок-флаги от UI шага 7. Не валидируем имена, чтобы
     # каталог можно было расширять только в JS + LaTeX без правок здесь.
@@ -1042,6 +1053,9 @@ def _build_pdf_response(
     period_section_no: str | None = None,
     period_report_id: int | None = None,
     period_report_ids: list[int] | None = None,
+    use_cached_chapters: bool = False,
+    period_report_no: int | None = None,
+    _cache_req: dict | None = None,
 ):
     """Общая реализация генерации preview-PDF.
 
@@ -1053,6 +1067,11 @@ def _build_pdf_response(
       • only_block_id — отфильтровать observation_blocks/adaptation_blocks
         до ровно одной плитки. Используется вместе с only_chapter для
         превью отдельного блока на странице наблюдения/адаптации.
+
+    Кэш глав (only_chapter=None, use_cached_chapters=True): вместо полного
+    пересчёта делегирует сборку в _build_full_report_cached (см. ниже) —
+    главы подключаются готовыми PDF через \\includepdf, если кэш валиден
+    (backend/services/chapter_pdf_cache.py).
     """
     from datetime import datetime as _dt
     from backend.services.daily_report_service import (
@@ -1060,7 +1079,34 @@ def _build_pdf_response(
     )
     from backend.services.adaptation_report_service import KUNGRAD_OFFSET
 
+    if only_chapter is None and use_cached_chapters:
+        return _build_full_report_cached(
+            db, well_id,
+            obs_from=obs_from, obs_to=obs_to, adapt_from=adapt_from, adapt_to=adapt_to,
+            obs_description=obs_description, adapt_description=adapt_description,
+            optimal_mode=optimal_mode, optimal_window_days=optimal_window_days,
+            optimal_from=optimal_from, optimal_to=optimal_to,
+            include_customer_chapter=include_customer_chapter, customer_periods=customer_periods,
+            sections=sections, with_charts=with_charts, with_reagent=with_reagent,
+            period_report_ids=period_report_ids,
+        )
+
     _ensure_dirs()
+
+    # Подпись параметров для кэша главы (chapter_pdf_cache) — только те поля,
+    # что реально влияют на контент. _cache_req приходит непустым, когда этот
+    # вызов сделан изнутри _build_full_report_cached (там уже есть готовый
+    # req); иначе (обычный клик «превью главы» в мастере) строим его из
+    # аргументов этого вызова.
+    _req_for_cache = _cache_req or {
+        "obs_from": obs_from, "obs_to": obs_to,
+        "adapt_from": adapt_from, "adapt_to": adapt_to,
+        "obs_description": obs_description, "adapt_description": adapt_description,
+        "optimal_mode": optimal_mode, "optimal_window_days": optimal_window_days,
+        "optimal_from": optimal_from, "optimal_to": optimal_to,
+        "with_reagent": with_reagent,
+        "customer_periods": customer_periods,
+    }
 
     # Список сохранённых отчётов за период для общего документа. Приоритет —
     # period_report_ids (Step 7); иначе единичный period_report_id (Step 8).
@@ -1169,6 +1215,8 @@ def _build_pdf_response(
             sections=sections,
             period_section_no=period_section_no,
             resolved_period_ids=resolved_period_ids,
+            period_report_no=period_report_no,
+            cache_req=_req_for_cache,
         )
     finally:
         # TemporaryDirectory.cleanup() удаляет все PNG главы 2 разом —
@@ -1185,10 +1233,23 @@ def _finalize_pdf_response(
     only_block_id: int | None, sections: dict | None,
     period_section_no: str | None = None,
     resolved_period_ids: list[int] | None = None,
+    period_report_no: int | None = None,
+    cache_req: dict | None = None,
+    cached_chapter_pdfs: dict | None = None,
+    cached_period_pdfs: list | None = None,
+    skip_block_formatting: bool = False,
 ):
     """Финализация PDF после collect_report_data (вынесено из _build_pdf_response
     чтобы избежать вложенного finally с raise HTTPException).
+
+    cached_chapter_pdfs/cached_period_pdfs — используются ТОЛЬКО при сборке
+    из кэша (_build_full_report_cached): вместо генерации контента главы
+    в .tex подставляется \\includepdf готового PDF. skip_block_formatting
+    пропускает форматирование observation/adaptation/period/works блоков —
+    их содержимое всё равно не используется (идёт из кэш-PDF).
     """
+    cached_chapter_pdfs = cached_chapter_pdfs or {}
+    cached_period_pdfs = cached_period_pdfs or []
     from datetime import datetime as _dt
     from backend.services.daily_report_service import (
         _get_latex_env, _compile_latex, _tex_escape,
@@ -1331,7 +1392,13 @@ def _finalize_pdf_response(
             return _format_segment_comparison_for_observation(b, render_charts=with_charts)
         return _format_observation_block(b, render_charts=with_charts)
 
-    observation_blocks_fmt = [_format_obs_block(b) for b in obs_blocks_for_pdf]
+    # skip_block_formatting (сборка из кэша глав) — контент этих блоков всё
+    # равно не используется в шаблоне (глава подключается готовым \includepdf),
+    # поэтому пропускаем самую тяжёлую часть (сегментный анализ/рендер графиков).
+    observation_blocks_fmt = (
+        [] if skip_block_formatting else
+        [_format_obs_block(b) for b in obs_blocks_for_pdf]
+    )
 
     # Блоки уже отформатированы в collect_report_data (adaptation_blocks_fmt) —
     # проверяем по наличию "intro_text" на верхнем уровне (признак форматированного блока).
@@ -1342,17 +1409,28 @@ def _finalize_pdf_response(
             return b
         return _format_adaptation_block(b, render_charts=with_charts, db=db)
 
-    adaptation_blocks_fmt = [_maybe_format_adapt_block(b) for b in adapt_blocks_raw]
+    adaptation_blocks_fmt = (
+        [] if skip_block_formatting else
+        [_maybe_format_adapt_block(b) for b in adapt_blocks_raw]
+    )
 
     # Блоки главы «Отчёт за период» — уже отформатированы в collect_report_data
     # (period_blocks_fmt). Тот же признак форматированности (intro_text/has_data),
     # что и для адаптации — НЕ переформатируем, иначе сотрётся data_snapshot.
     def _maybe_format_period_block(b: dict) -> dict:
-        if "intro_text" in b or "has_data" in b:
+        # Признак «уже отформатирован»: intro_text/has_data ЛИБО latex_content
+        # (segment_analysis/segment_comparison/pressure_spectrum форматируются в
+        # latex_content без has_data). Без latex_content такие блоки ПЕРЕформатировались
+        # с пустым data_snapshot → пустой контент + терялся period_report_id → выпадали
+        # из отчёта. Синхронно с _format_obs_block (там latex_content уже учтён).
+        if "intro_text" in b or "has_data" in b or "latex_content" in b:
             return b
         return _format_period_block(b, render_charts=with_charts, db=db)
 
-    period_blocks_fmt = [_maybe_format_period_block(b) for b in period_blocks_raw]
+    period_blocks_fmt = (
+        [] if skip_block_formatting else
+        [_maybe_format_period_block(b) for b in period_blocks_raw]
+    )
 
     # Блоки главы «Стабильность в период работ» — уже отформатированы в collect_report_data.
     # Признак форматированности: наличие "metric_rows" (уникальное поле _format_works_block).
@@ -1361,7 +1439,10 @@ def _finalize_pdf_response(
             return b
         return _format_works_block(b)
 
-    works_blocks_fmt = [_maybe_format_works_block(b) for b in works_blocks_raw]
+    works_blocks_fmt = (
+        [] if skip_block_formatting else
+        [_maybe_format_works_block(b) for b in works_blocks_raw]
+    )
 
     # ─── Общий отчёт: группировка period-блоков по сохранённым отчётам ───
     # periods_list — несколько отчётов за период подряд (хронологически по
@@ -1407,13 +1488,14 @@ def _finalize_pdf_response(
          **({"only_attached_blocks": True} if only_block_id is not None else {})},
         only_chapter=only_chapter,
     )
-    # Сквозная нумерация: при наличии периодов раздел «Отчёты за периоды» = §5,
-    # графики сравнения сдвигаются на §6, сводное сравнение — на §7.
-    _periods_active = bool(periods_list) and _inc.get("period", True)
+    # Сквозная нумерация: период-отчёты — самостоятельные документы (без номера
+    # раздела в мастере), «Графики этапов» убраны из сборки (артефакт) →
+    # «Сравнительный анализ» всегда §5. Константа важна и для кэша глав:
+    # номер запекается в PDF главы при её изолированной сборке.
     sec = {
         "periods": "5",
-        "charts_compare": "6" if _periods_active else "5",
-        "comparison": "7" if _periods_active else "6",
+        "charts_compare": "5",
+        "comparison": "5",
     }
 
     now_kungrad = _dt.utcnow() + KUNGRAD_OFFSET
@@ -1438,6 +1520,10 @@ def _finalize_pdf_response(
             "year": _pend[-4:] if len(_pend) >= 4 else now_kungrad.strftime("%Y"),
             "seal_path": str(_img / "unitool_seal.png"),
             "sign_path": str(_img / "verba_signature.png"),
+            # Порядковый номер отчёта («Отчёт №N») — проставляется только когда
+            # этот период собирается как часть общего документа (см.
+            # _build_full_report_cached); для обычного превью (Шаг 8) — None.
+            "report_no": period_report_no,
         }
 
     context = {
@@ -1476,6 +1562,13 @@ def _finalize_pdf_response(
         # Plotly → PNG маппинг {chart_id: abs_png_path}
         "plotly_charts": data.get("plotly_charts") or {},
         "include_sections": _inc,
+        # only_chapter — гейт заголовка титула (см. .tex): для превью одной
+        # главы заголовок скрыт, чтобы при сборке из кэша не дублироваться.
+        "only_chapter": only_chapter,
+        # Кэш глав (см. chapter_pdf_cache) — {chapter_key: abs_pdf_path} и список
+        # период-отчётов, подключаемых через \includepdf. Пусто в обычном режиме.
+        "cached_chapter_pdfs": cached_chapter_pdfs,
+        "cached_period_pdfs": cached_period_pdfs,
     }
 
     env = _get_latex_env()
@@ -1491,6 +1584,21 @@ def _finalize_pdf_response(
     else:
         base_name = f"adaptation_preview_{well_id}"
     pdf_path = _compile_latex(latex_source, base_name)
+
+    # ── Кэш PDF главы (backend/services/chapter_pdf_cache.py) ──
+    # Сборка ОДНОЙ главы (only_chapter задан) и НЕ превью одного блока —
+    # сохраняем копию, чтобы финальная сборка могла подключить её через
+    # \includepdf вместо пересчёта. Никогда не должно ронять ответ.
+    if only_chapter is not None and only_block_id is None:
+        try:
+            from backend.services import chapter_pdf_cache as _cpc
+            if only_chapter == "period" and len(resolved_period_ids or []) == 1:
+                _cpc.save_period_pdf(db, well_id, resolved_period_ids[0], pdf_path,
+                                     report_no=period_report_no)
+            elif only_chapter != "period":
+                _cpc.save_chapter_pdf(db, well_id, only_chapter, pdf_path, cache_req or {})
+        except Exception:
+            log.exception("chapter_pdf_cache save failed for well %s chapter %s", well_id, only_chapter)
 
     # Очистка PNG
     stages_to_clean = [observation, adaptation]
@@ -1547,6 +1655,201 @@ def _finalize_pdf_response(
     response.headers["Content-Disposition"] = (
         f'inline; filename="adaptation_well_{well_id}.pdf"'
     )
+    return response
+
+
+# ═══════════════════════════════════════════════════════════════════
+#  Финальная сборка из кэша глав (ускорение полной сборки PDF)
+# ═══════════════════════════════════════════════════════════════════
+
+def _build_full_report_cached(
+    db, well_id: int, *,
+    obs_from=None, obs_to=None, adapt_from=None, adapt_to=None,
+    obs_description=None, adapt_description=None,
+    optimal_mode="auto", optimal_window_days=3,
+    optimal_from=None, optimal_to=None,
+    include_customer_chapter=False, customer_periods=None,
+    sections=None,
+    with_charts: bool = True,
+    with_reagent: bool = True,
+    period_report_ids: list[int] | None = None,
+):
+    """Финальная сборка PDF из кэша глав (only_chapter=None, use_cached_chapters=True).
+
+    Для каждой из 7 глав группы A (см. chapter_pdf_cache.GROUP_A_CHAPTERS)
+    и для каждого period_report_id проверяем валидность кэша; невалидные/
+    отсутствующие пересобираем ОДНОЙ главой через уже существующий путь
+    _build_pdf_response(only_chapter=...) (который сам кладёт свежий PDF в
+    кэш, см. хук в _finalize_pdf_response). После того как всё гарантированно
+    свежее — один лёгкий вызов collect_report_data(fast_chapter_only=
+    'well_info') за минимальным контекстом (номер документа, шапка) и финальная
+    компиляция мастер-документа, где главы/периоды подключены через \\includepdf.
+    """
+    from backend.services import chapter_pdf_cache as _cpc
+    from backend.models.period_report import PeriodReport
+
+    # Подпись параметров для кэша глав — та же логика, что в _build_pdf_response
+    # (_req_for_cache): именно эти поля реально влияют на контент главы.
+    # Строим здесь заново (а не берём то, что передал бы верхний вызов) —
+    # иначе для основного пути (preview_pdf_post → _build_pdf_response с
+    # use_cached_chapters=True) подпись всегда была бы пустой.
+    _cache_req = {
+        "obs_from": obs_from, "obs_to": obs_to,
+        "adapt_from": adapt_from, "adapt_to": adapt_to,
+        "obs_description": obs_description, "adapt_description": adapt_description,
+        "optimal_mode": optimal_mode, "optimal_window_days": optimal_window_days,
+        "optimal_from": optimal_from, "optimal_to": optimal_to,
+        "with_reagent": with_reagent,
+        "customer_periods": customer_periods,
+    }
+    _inc = _normalize_sections(sections, only_chapter=None)
+
+    chapters_from_cache: list[str] = []
+    chapters_rebuilt: list[str] = []
+    cached_chapter_pdfs: dict[str, str] = {}
+
+    for _chapter in _cpc.GROUP_A_CHAPTERS:
+        if not _inc.get(_chapter, True):
+            continue  # глава выключена галочкой — не собираем и не подключаем
+        if _chapter == "works":
+            # Глава «Работы» состоит только из блоков; без блоков её изолированная
+            # сборка даёт пустой документ (xelatex «no pages») — пропускаем целиком,
+            # чтобы не плодить ни пустых страниц, ни повторных падений компиляции.
+            try:
+                if _cpc.max_block_updated_at(db, well_id, "works") is None:
+                    continue
+            except Exception:
+                log.exception("works block check failed for well %s", well_id)
+        try:
+            valid = _cpc.is_chapter_cache_valid(db, well_id, _chapter, _cache_req)
+        except Exception:
+            log.exception("is_chapter_cache_valid failed for well %s chapter %s", well_id, _chapter)
+            valid = False
+        if not valid:
+            try:
+                _build_pdf_response(
+                    db, well_id,
+                    obs_from=obs_from, obs_to=obs_to, adapt_from=adapt_from, adapt_to=adapt_to,
+                    obs_description=obs_description, adapt_description=adapt_description,
+                    optimal_mode=optimal_mode, optimal_window_days=optimal_window_days,
+                    optimal_from=optimal_from, optimal_to=optimal_to,
+                    include_customer_chapter=include_customer_chapter, customer_periods=customer_periods,
+                    sections=sections, with_charts=with_charts, with_reagent=with_reagent,
+                    only_chapter=_chapter,
+                    use_cached_chapters=False,
+                    _cache_req=_cache_req,
+                )
+            except Exception:
+                log.exception("Chapter rebuild failed for well %s chapter %s — глава будет пропущена", well_id, _chapter)
+            else:
+                chapters_rebuilt.append(_chapter)
+        else:
+            chapters_from_cache.append(_chapter)
+        _p = _cpc.get_chapter_pdf_path(well_id, _chapter)
+        if _p:
+            cached_chapter_pdfs[_chapter] = str(_p)
+
+    # ── Период-отчёты: каждый как самостоятельный документ (своя нумерация) ──
+    periods_from_cache: list[int] = []
+    periods_rebuilt: list[int] = []
+    cached_period_pdfs: list[dict] = []
+    _resolved_pids = [pid for pid in (period_report_ids or []) if pid is not None]
+    if _resolved_pids and _inc.get("period", True):
+        _pr_rows = {
+            pr.id: pr
+            for pr in db.query(PeriodReport).filter(PeriodReport.id.in_(_resolved_pids)).all()
+        }
+        _ordered = sorted(
+            [pid for pid in _resolved_pids if pid in _pr_rows],
+            key=lambda i: _pr_rows[i].period_start,
+        )
+        for _no, _pid in enumerate(_ordered, start=1):
+            try:
+                valid = _cpc.is_period_cache_valid(db, well_id, _pid, expected_no=_no)
+            except Exception:
+                log.exception("is_period_cache_valid failed for well %s report %s", well_id, _pid)
+                valid = False
+            if not valid:
+                try:
+                    # obs_from/adapt_from прокидываются, хотя контент периода их
+                    # не использует — collect_report_data считает stage_stats
+                    # наблюдения/адаптации безусловно (не гейтится fast_chapter_only),
+                    # без дат упадёт (см. тот же паттерн в существующем UI-вызове
+                    # _wzBuildPdfBody для only_chapter='period').
+                    _build_pdf_response(
+                        db, well_id,
+                        obs_from=obs_from, obs_to=obs_to,
+                        adapt_from=adapt_from, adapt_to=adapt_to,
+                        only_chapter="period",
+                        period_report_ids=[_pid],
+                        period_report_no=_no,
+                        sections=sections, with_charts=with_charts, with_reagent=with_reagent,
+                        use_cached_chapters=False,
+                        _cache_req={},
+                    )
+                except Exception:
+                    log.exception("Period rebuild failed for well %s report %s — отчёт будет пропущен", well_id, _pid)
+                    continue
+                else:
+                    periods_rebuilt.append(_pid)
+            else:
+                periods_from_cache.append(_pid)
+            _pp = _cpc.get_period_pdf_path(well_id, _pid)
+            if _pp:
+                _pr = _pr_rows[_pid]
+                cached_period_pdfs.append({
+                    "no": _no,
+                    "path": str(_pp),
+                    "title": _pr.title or f"Период {_pid}",
+                    "period_start": _pr.period_start.strftime("%d.%m.%Y"),
+                    "period_end": _pr.period_end.strftime("%d.%m.%Y"),
+                })
+
+    # ── Мастер-документ: минимальный контекст (well_info-гейт уже существующий,
+    # он же выключает reagent effectiveness/customer chapter/Plotly для других глав) ──
+    chapter2_tmp = tempfile.TemporaryDirectory(prefix="adapt_master_")
+    chapter2_dir = Path(chapter2_tmp.name)
+    try:
+        data = collect_report_data(
+            db, well_id,
+            obs_from=obs_from, obs_to=obs_to,
+            adapt_from=adapt_from, adapt_to=adapt_to,
+            render_charts=False,
+            include_reagent_effectiveness=False,
+            obs_description_override=obs_description,
+            adapt_description_override=adapt_description,
+            optimal_mode=optimal_mode,
+            optimal_window_days=optimal_window_days,
+            optimal_from=optimal_from,
+            optimal_to=optimal_to,
+            fast_chapter_only="well_info",
+            chart_dir=chapter2_dir,
+        )
+        if not data.get("ok"):
+            raise HTTPException(status_code=400, detail=data.get("error"))
+        data["plotly_charts"] = {}
+
+        response = _finalize_pdf_response(
+            db, data, well_id,
+            with_charts=False,
+            only_chapter=None,
+            only_block_id=None,
+            sections=sections,
+            resolved_period_ids=[],
+            cached_chapter_pdfs=cached_chapter_pdfs,
+            cached_period_pdfs=cached_period_pdfs,
+            skip_block_formatting=True,
+        )
+    finally:
+        try:
+            chapter2_tmp.cleanup()
+        except Exception:
+            log.exception("master temp cleanup failed: %s", chapter2_dir)
+
+    response.headers["X-Chapters-Cache"] = ",".join(chapters_from_cache)
+    response.headers["X-Chapters-Rebuilt"] = ",".join(chapters_rebuilt)
+    response.headers["X-Periods-Cache"] = ",".join(str(p) for p in periods_from_cache)
+    response.headers["X-Periods-Rebuilt"] = ",".join(str(p) for p in periods_rebuilt)
     return response
 
 
@@ -1639,6 +1942,8 @@ def preview_pdf_post(
         period_section_no=req.period_section_no,
         period_report_id=req.period_report_id,
         period_report_ids=req.period_report_ids,
+        use_cached_chapters=req.use_cached_chapters,
+        period_report_no=req.period_report_no,
     )
 
 

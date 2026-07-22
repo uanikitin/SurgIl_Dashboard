@@ -33,6 +33,59 @@ from backend.services.pressure_mask_service import load_active_masks, apply_mask
 
 log = logging.getLogger(__name__)
 
+
+# ---------------------------------------------------------------------------
+# Получение baseline-ов скважины (индивидуальные пороги)
+# ---------------------------------------------------------------------------
+
+def _get_well_baselines(well_id: int) -> tuple[Optional[float], Optional[float], Optional[float], Optional[float]]:
+    """Получить индивидуальные baseline-ы скважины из customer_baseline.
+
+    Возвращает:
+        (observation_dp, adaptation_dp, observation_q, adaptation_q)
+
+    observation_dp — ΔP из этапа наблюдения (МИНИМУМ, до реагентов)
+    adaptation_dp — МАКСИМАЛЬНЫЙ ΔP из всех baseline-ов (ОПТИМУМ, цель)
+
+    Если baseline не найден — возвращается None.
+    """
+    sql = text("""
+        SELECT source, dp_median, q_total_median
+        FROM customer_baseline
+        WHERE well_id = :well_id
+        ORDER BY period_from DESC
+    """)
+    observation_dp = None
+    adaptation_dp = None
+    observation_q = None
+    adaptation_q = None
+    max_dp = None  # Максимальный ΔP среди всех baseline-ов
+    max_dp_q = None
+
+    with pg_engine.connect() as conn:
+        rows = conn.execute(sql, {"well_id": well_id}).fetchall()
+        for row in rows:
+            source, dp, q = row
+            # observation_dp = первый baseline с source='observation'
+            if source == "observation" and observation_dp is None:
+                observation_dp = dp
+                observation_q = q
+            # Явный source='adaptation' имеет приоритет
+            if source == "adaptation" and adaptation_dp is None:
+                adaptation_dp = dp
+                adaptation_q = q
+            # Отслеживаем максимальный ΔP среди ВСЕХ baseline-ов
+            if dp is not None and (max_dp is None or dp > max_dp):
+                max_dp = dp
+                max_dp_q = q
+
+    # Если нет явного adaptation source — используем МАКСИМАЛЬНЫЙ ΔP
+    if adaptation_dp is None and max_dp is not None:
+        adaptation_dp = max_dp
+        adaptation_q = max_dp_q
+
+    return observation_dp, adaptation_dp, observation_q, adaptation_q
+
 # ---------------------------------------------------------------------------
 # Конфигурация анализа (значения по умолчанию, переопределяются из API)
 # ---------------------------------------------------------------------------
@@ -47,6 +100,18 @@ class ReagentAnalysisConfig:
     dp_effect_threshold: float = 0.3      # порог прироста ΔP для M4 (кгс/см²)
     min_utilisation_pct: float = 50.0     # мин. M5 для включения в Score
     smoothing_window_min: int = 30        # окно скользящего среднего для M4 (мин)
+    # Параметры бонуса за стабильное удержание (Шаг 2)
+    rolling_baseline_days: float = 7.0    # дней для rolling baseline
+    stability_above_rolling_pct: float = 70.0   # мин. % времени ΔP ≥ rolling baseline (снижено с 90)
+    stability_max_rise_slope: float = 0.15      # макс. rise_slope для "нет роста"
+    stability_max_decay_v: float = 0.30         # макс. decay_v для "нет быстрого спада" (повышено с 0.20)
+    stability_bonus_base: float = 15.0          # базовый бонус за стабильное удержание
+    stability_bonus_high_dp: float = 15.0       # доп. бонус при высоком абсолютном ΔP
+    # Параметры абсолютного уровня ΔP и Q (Шаг 3)
+    absolute_dp_good: float = 5.0         # порог "хороший ΔP" (кгс/см²)
+    absolute_dp_excellent: float = 8.0    # порог "отличный ΔP" для нормализации
+    q_level_good: float = 30.0            # порог "хороший Q" (тыс.м³/сут)
+    q_level_excellent: float = 50.0       # порог "отличный Q" для нормализации
 
 
 DEFAULT_CONFIG = ReagentAnalysisConfig()
@@ -148,6 +213,11 @@ class ReagentScore:
     median_above_baseline: Optional[float]  # % времени ΔP ≥ local baseline (2ч до вброса)
     degradation_slope: Optional[float]  # M6
     flags: list[str]
+    # НОВОЕ: раздельные оценки (из extended metrics)
+    reaction_score: Optional[float] = None          # реакция на вброс (0-100)
+    reaction_category: Optional[str] = None         # выраженная / умеренная / слабо выраженная
+    effectiveness_score: Optional[float] = None     # эффективность применения (0-100)
+    effectiveness_category: Optional[str] = None    # высокая / хорошая / средняя / низкая
 
 
 # ---------------------------------------------------------------------------
@@ -593,10 +663,10 @@ def _detect_segments(
 #   где n_i ∈ [0..1] — нормализованное значение по диапазону lo..hi.
 #   Для T_resp и V_decay используется (1 − n_i) — «меньше = лучше».
 #
-# Категории:
-#   Score ≥ 70   →  "good"     🟢  «реагент работает хорошо»
-#   45 ≤ S < 70  →  "average"  🟡  «средняя эффективность»
-#   Score < 45   →  "weak"     🔴  «слабый эффект / другой реагент»
+# Категории (пороги снижены для учёта установившегося режима):
+#   Score ≥ 60   →  "good"     🟢  «реагент работает хорошо»
+#   35 ≤ S < 60  →  "average"  🟡  «средняя эффективность»
+#   Score < 35   →  "weak"     🔴  «слабый эффект / другой реагент»
 #
 # Физическая интерпретация (важно для отчёта об адаптации):
 #   • Рост ΔP   = реагент вспенивает флюид, облегчая вынос воды (ПОЛОЖИТЕЛЬНО).
@@ -630,19 +700,26 @@ def _detect_segments(
 
 
 # Веса Score (сумма = 1.00). Можно откалибровать по реальным данным.
-# Две метрики "выше baseline":
+# Метрики "выше baseline":
 #   - above_bl: локальный baseline (2ч до вброса) — "была ли реакция на вброс?"
 #   - above_gl: глобальный baseline (медиана за период) — "держится ли выше среднего?"
+# Метрики абсолютного уровня (решают проблему "установившегося режима"):
+#   - abs_dp: абсолютный уровень ΔP — "высокий ΔP = хорошо независимо от реакции"
+#   - q_level: уровень дебита — "высокий Q = хорошо"
 _SCORE_WEIGHTS = {
-    "peak":     0.18,
-    "plateau":  0.14,
-    "decay_t":  0.10,
-    "decay_v":  0.11,  # уже инвертировано
-    "resp":     0.07,  # уже инвертировано
-    "rise":     0.08,
-    "util":     0.04,
-    "above_bl": 0.13,  # % времени ΔP ≥ local baseline
-    "above_gl": 0.15,  # % времени ΔP ≥ global baseline (решает проблему накопленного эффекта)
+    # Метрики "реакции" — снижены, т.к. при установившемся режиме реакция минимальна
+    "peak":     0.08,   # прирост пика ΔP
+    "plateau":  0.08,   # длительность плато
+    "decay_t":  0.08,   # время спада
+    "decay_v":  0.10,   # скорость спада (инвертирована)
+    "resp":     0.06,   # время отклика (инвертировано)
+    "rise":     0.03,   # скорость роста
+    "util":     0.03,   # утилизация данных
+    "above_bl": 0.11,   # % времени ΔP ≥ local baseline
+    "above_gl": 0.13,   # % времени ΔP ≥ global baseline
+    # Метрики абсолютного уровня — УВЕЛИЧЕНЫ (30% суммарно)
+    "abs_dp":   0.18,   # абсолютный уровень ΔP (5-8 кгс/см² = хорошо)
+    "q_level":  0.12,   # уровень дебита (30-50 тыс.м³/сут = хорошо)
 }
 
 
@@ -661,17 +738,37 @@ def _compute_extended_metrics(
     dp_smoothed: pd.Series,
     utilisation_pct: Optional[float] = None,
     global_baseline_dp: Optional[float] = None,
+    rolling_baseline_dp: Optional[float] = None,
+    avg_flow_rate: Optional[float] = None,
+    cfg: Optional[ReagentAnalysisConfig] = None,
+    # Индивидуальные baseline-ы скважины (из customer_baseline)
+    observation_dp: Optional[float] = None,  # ΔP наблюдения = МИНИМУМ
+    adaptation_dp: Optional[float] = None,   # ΔP адаптации = ОПТИМУМ
+    observation_q: Optional[float] = None,   # Q наблюдения
+    adaptation_q: Optional[float] = None,    # Q адаптации
 ) -> dict:
     """Расширенные метрики реагента + сводный Score (0..100).
 
     Параметры
     ---------
     segments    — выход _detect_segments (список, отсортирован по времени)
-    baseline_dp — медиана ΔP в pre-window (локальный baseline)
+    baseline_dp — медиана ΔP в pre-window (локальный baseline, 2ч до вброса)
     dp_smoothed — сглаженная серия ΔP внутри ИРВ (для peak)
     utilisation_pct — M5
     global_baseline_dp — медиана ΔP за весь период (глобальный baseline)
+    rolling_baseline_dp — медиана ΔP за N дней ДО вброса (скользящий baseline).
+        Решает проблему "установившегося режима": если предыдущие вбросы подняли ΔP
+        и текущий вброс ПОДДЕРЖИВАЕТ уровень, above_rolling_pct будет высоким
+        и сработает бонус за стабильность.
+    avg_flow_rate — средний дебит за ИРВ (тыс.м³/сут) для метрики q_level
+    cfg — конфиг с порогами стабильности (если None — используется DEFAULT_CONFIG)
+    observation_dp — ΔP из этапа наблюдения скважины (МИНИМУМ, до реагентов)
+    adaptation_dp — ΔP из этапа адаптации скважины (ОПТИМУМ, цель)
+    observation_q — Q из этапа наблюдения
+    adaptation_q — Q из этапа адаптации
     """
+    if cfg is None:
+        cfg = DEFAULT_CONFIG
     rises    = [s for s in segments if s.get("type") == "rise"]
     plateaus = [s for s in segments if s.get("type") == "plateau"]
     decays   = [s for s in segments if s.get("type") == "decay"]
@@ -685,14 +782,17 @@ def _compute_extended_metrics(
     # ΔP_peak gain — относительно baseline (если baseline неизвестен, считаем 0).
     peak_dp = None
     peak_dp_gain = None
+    avg_dp = None  # средний ΔP за ИРВ (для метрики abs_dp)
     if dp_smoothed is not None and len(dp_smoothed) > 0:
         try:
             peak_dp = float(dp_smoothed.max())
+            avg_dp = float(dp_smoothed.mean())  # НОВОЕ: средний ΔP
             if baseline_dp is not None:
                 peak_dp_gain = round(peak_dp - float(baseline_dp), 3)
             else:
                 peak_dp_gain = round(peak_dp, 3)
             peak_dp = round(peak_dp, 3)
+            avg_dp = round(avg_dp, 3)
         except Exception:
             pass
 
@@ -736,6 +836,15 @@ def _compute_extended_metrics(
         above_global_mask = dp_smoothed >= global_baseline_dp
         above_global_pct = round(100.0 * above_global_mask.sum() / len(above_global_mask), 1)
 
+    # above_rolling_pct — % времени, когда ΔP ≥ rolling_baseline_7d
+    # Rolling baseline = медиана ΔP за 7 дней ДО вброса.
+    # Решает проблему "установившегося режима": если предыдущие вбросы подняли ΔP
+    # и текущий вброс ПОДДЕРЖИВАЕТ уровень (нет роста, но нет и спада), это хорошо.
+    above_rolling_pct = None
+    if dp_smoothed is not None and len(dp_smoothed) > 0 and rolling_baseline_dp is not None:
+        above_rolling_mask = dp_smoothed >= rolling_baseline_dp
+        above_rolling_pct = round(100.0 * above_rolling_mask.sum() / len(above_rolling_mask), 1)
+
     # ── Score: нормализуем + взвешенно складываем ──
     n_peak     = _norm(peak_dp_gain, 0.0, 3.0)
     n_plat     = _norm(plateau_total, 0.0, 6.0)
@@ -747,7 +856,99 @@ def _compute_extended_metrics(
     n_above_bl = _norm(above_baseline_pct, 0.0, 100.0)  # 100% = всё время выше local baseline
     n_above_gl = _norm(above_global_pct, 0.0, 100.0)    # 100% = всё время выше global baseline
 
+    # МЕТРИКИ АБСОЛЮТНОГО УРОВНЯ (индивидуальные пороги скважины)
+    # Используем baseline-ы скважины вместо фиксированных порогов:
+    #   observation_dp = МИНИМУМ (без реагентов)
+    #   adaptation_dp = ОПТИМУМ (цель после адаптации)
+    # Если baseline не задан — fallback на config-пороги.
+    dp_lo = observation_dp if observation_dp is not None else cfg.absolute_dp_good
+    dp_hi = adaptation_dp if adaptation_dp is not None else cfg.absolute_dp_excellent
+    # Если dp_hi < dp_lo (нет данных адаптации) — используем dp_lo * 2 как оптимум
+    if dp_hi is not None and dp_lo is not None and dp_hi <= dp_lo:
+        dp_hi = dp_lo * 2.0
+    n_abs_dp = _norm(avg_dp, dp_lo, dp_hi)
+
+    q_lo = observation_q if observation_q is not None else cfg.q_level_good
+    q_hi = adaptation_q if adaptation_q is not None else cfg.q_level_excellent
+    if q_hi is not None and q_lo is not None and q_hi <= q_lo:
+        q_hi = q_lo * 1.5
+    n_q_level = _norm(avg_flow_rate, q_lo, q_hi)
+
     w = _SCORE_WEIGHTS
+
+    # ═══════════════════════════════════════════════════════════════════════════
+    # РАЗДЕЛЕНИЕ: Реакция на вброс vs Эффективность применения
+    # ═══════════════════════════════════════════════════════════════════════════
+    #
+    # 1) РЕАКЦИЯ — насколько выражен немедленный отклик после вброса:
+    #    - peak (прирост пика ΔP)
+    #    - rise (скорость роста)
+    #    - resp (время отклика — быстрый лучше)
+    #    На устоявшемся режиме реакция может быть "умеренной" — это нормально.
+    #
+    # 2) ЭФФЕКТИВНОСТЬ — способность удерживать ΔP высоко относительно
+    #    observation/adaptation baselines и сохранять со временем:
+    #    - abs_dp (уровень ΔP vs baselines скважины)
+    #    - above_bl, above_gl (% времени выше baselines)
+    #    - q_level (уровень дебита)
+    #    - stability_bonus (удержание без спада)
+    #
+    # Реагент может иметь: "умеренная реакция" + "высокая эффективность" — это OK!
+    # ═══════════════════════════════════════════════════════════════════════════
+
+    # -- Подсчёт: Реакция на вброс (0-100) --
+    # Веса пересчитаны на сумму = 1 для этих метрик
+    reaction_raw = (
+        w["peak"] * n_peak
+        + w["rise"] * n_rise
+        + w["resp"] * n_resp
+    )
+    reaction_sum = w["peak"] + w["rise"] + w["resp"]  # нормировка
+    reaction_score = 100.0 * (reaction_raw / reaction_sum) if reaction_sum > 0 else 50.0
+
+    # Категория реакции (описательная, без негатива)
+    if reaction_score >= 70:
+        reaction_category = "выраженная"      # чёткий пик, быстрый отклик
+    elif reaction_score >= 40:
+        reaction_category = "умеренная"       # есть реакция, но не яркая
+    else:
+        reaction_category = "слабо выраженная"  # минимальный немедленный отклик
+
+    # -- Подсчёт: Эффективность применения (0-100) --
+    effectiveness_raw = (
+        w["abs_dp"] * n_abs_dp
+        + w["above_bl"] * n_above_bl
+        + w["above_gl"] * n_above_gl
+        + w["q_level"] * n_q_level
+    )
+    effectiveness_sum = w["abs_dp"] + w["above_bl"] + w["above_gl"] + w["q_level"]
+    effectiveness_score_base = 100.0 * (effectiveness_raw / effectiveness_sum) if effectiveness_sum > 0 else 50.0
+
+    # -- Бонус за стабильное удержание (добавляется к эффективности) --
+    stability_bonus_val = 0.0
+    is_stable_hold = False
+    if above_rolling_pct is not None and above_rolling_pct >= cfg.stability_above_rolling_pct:
+        no_fast_decay = (decay_v_abs is None or decay_v_abs < cfg.stability_max_decay_v)
+        if no_fast_decay:
+            stability_bonus_val = cfg.stability_bonus_base  # +15
+            dp_threshold = observation_dp if observation_dp is not None else cfg.absolute_dp_good
+            if avg_dp is not None and avg_dp >= dp_threshold:
+                stability_bonus_val += cfg.stability_bonus_high_dp  # +15 = итого +30
+            is_stable_hold = True
+
+    effectiveness_score = min(100.0, effectiveness_score_base + stability_bonus_val)
+
+    # Категория эффективности (главный показатель!)
+    if effectiveness_score >= 70:
+        effectiveness_category = "высокая"    # ΔP на уровне адаптации, стабильно
+    elif effectiveness_score >= 50:
+        effectiveness_category = "хорошая"    # выше наблюдения, близко к адаптации
+    elif effectiveness_score >= 30:
+        effectiveness_category = "средняя"    # работает, но не оптимально
+    else:
+        effectiveness_category = "низкая"     # ΔP ниже ожиданий
+
+    # -- Общий Score (комбинированный, для совместимости) --
     score = 100.0 * (
         w["peak"]     * n_peak
         + w["plateau"]  * n_plat
@@ -758,18 +959,23 @@ def _compute_extended_metrics(
         + w["util"]     * n_util
         + w["above_bl"] * n_above_bl
         + w["above_gl"] * n_above_gl
+        + w["abs_dp"]   * n_abs_dp
+        + w["q_level"]  * n_q_level
     )
+    score = min(100.0, score + stability_bonus_val)
 
-    # Качественная категория
-    if score >= 70:
+    # Общая категория (для совместимости)
+    if score >= 60:
         category = "good"
-    elif score >= 45:
+    elif score >= 35:
         category = "average"
     else:
-        category = "weak"
+        category = "low"
 
     # Краткий вывод
     parts: list[str] = []
+    if is_stable_hold:
+        parts.append("стабильное удержание 🟢")
     if response_time is not None:
         parts.append(
             f"отклик {response_time:.1f}ч"
@@ -792,6 +998,8 @@ def _compute_extended_metrics(
         "response_time_h":    response_time,
         "peak_dp":            peak_dp,
         "peak_dp_gain":       peak_dp_gain,
+        "avg_dp":             avg_dp,           # НОВОЕ: средний ΔP за ИРВ
+        "avg_flow_rate":      avg_flow_rate,    # НОВОЕ: средний Q за ИРВ
         "rise_slope":         rise_slope,
         "plateau_total_h":    plateau_total,
         "decay_total_h":      decay_total,
@@ -799,10 +1007,18 @@ def _compute_extended_metrics(
         "effect_total_h":     effect_total,
         "above_baseline_pct": above_baseline_pct,  # % времени ≥ local baseline
         "above_global_pct":   above_global_pct,    # % времени ≥ global baseline
+        "above_rolling_pct":  above_rolling_pct,   # % времени ≥ rolling baseline
+        "stability_bonus":    stability_bonus_val, # бонус если стабильное удержание
+        "is_stable_hold":     is_stable_hold,      # флаг "стабильное удержание"
         "score":              round(score, 1),
         "category":           category,
+        # НОВОЕ: Раздельные оценки реакции и эффективности
+        "reaction_score":     round(reaction_score, 1),
+        "reaction_category":  reaction_category,      # выраженная / умеренная / слабо выраженная
+        "effectiveness_score": round(effectiveness_score, 1),
+        "effectiveness_category": effectiveness_category,  # высокая / хорошая / средняя / низкая
         "summary":            summary,
-        # Нормализованные значения — для возможной отладки/тюнинга (9 метрик)
+        # Нормализованные значения — для возможной отладки/тюнинга (11 метрик)
         "normalized": {
             "peak":     round(n_peak, 3),
             "plateau":  round(n_plat, 3),
@@ -813,6 +1029,15 @@ def _compute_extended_metrics(
             "util":     round(n_util, 3),
             "above_bl": round(n_above_bl, 3),
             "above_gl": round(n_above_gl, 3),
+            "abs_dp":   round(n_abs_dp, 3),
+            "q_level":  round(n_q_level, 3),
+        },
+        # Индивидуальные пороги скважины (для отладки/UI)
+        "well_thresholds": {
+            "dp_lo": round(dp_lo, 2) if dp_lo else None,  # observation_dp (min)
+            "dp_hi": round(dp_hi, 2) if dp_hi else None,  # adaptation_dp (opt)
+            "q_lo": round(q_lo, 1) if q_lo else None,     # observation_q (min)
+            "q_hi": round(q_hi, 1) if q_hi else None,     # adaptation_q (opt)
         },
     }
 
@@ -1108,8 +1333,8 @@ LEVEL_NAMES = {
     5: "Высокая",
     4: "Хорошая",
     3: "Средняя",
-    2: "Слабая",
-    1: "Не работает",
+    2: "Умеренная",        # было: Слабая
+    1: "Неявная реакция",  # было: Не работает (смягчено по требованию)
 }
 
 
@@ -1176,6 +1401,17 @@ def _compute_scores(
             for r in valid
             if r.extended.get("above_baseline_pct") is not None
         ]
+        # НОВОЕ: reaction_score и effectiveness_score из extended
+        reaction_vals = [
+            r.extended.get("reaction_score")
+            for r in valid
+            if r.extended.get("reaction_score") is not None
+        ]
+        effectiveness_vals = [
+            r.extended.get("effectiveness_score")
+            for r in valid
+            if r.extended.get("effectiveness_score") is not None
+        ]
 
         reagent_medians[reagent] = {
             "valid_count": len(valid),
@@ -1186,6 +1422,9 @@ def _compute_scores(
             "dp_area_median": float(np.median(dp_area_vals)) if dp_area_vals else None,
             "above_bl_median": float(np.median(above_bl_vals)) if above_bl_vals else None,
             "m2_vals": m2_vals,
+            # НОВОЕ
+            "reaction_median": float(np.median(reaction_vals)) if reaction_vals else None,
+            "effectiveness_median": float(np.median(effectiveness_vals)) if effectiveness_vals else None,
         }
 
     # Нормализация метрик по всем реагентам
@@ -1251,6 +1490,33 @@ def _compute_scores(
         choke = irvs[0].choke_mm if irvs else None
 
         level = _score_to_level(score)
+
+        # НОВОЕ: категории реакции и эффективности
+        reaction_med = med.get("reaction_median")
+        effectiveness_med = med.get("effectiveness_median")
+
+        # Категория реакции (на основе медианного reaction_score 0-100)
+        reaction_cat = None
+        if reaction_med is not None:
+            if reaction_med >= 70:
+                reaction_cat = "выраженная"
+            elif reaction_med >= 40:
+                reaction_cat = "умеренная"
+            else:
+                reaction_cat = "слабо выраженная"
+
+        # Категория эффективности (на основе медианного effectiveness_score 0-100)
+        effectiveness_cat = None
+        if effectiveness_med is not None:
+            if effectiveness_med >= 70:
+                effectiveness_cat = "высокая"
+            elif effectiveness_med >= 50:
+                effectiveness_cat = "хорошая"
+            elif effectiveness_med >= 30:
+                effectiveness_cat = "средняя"
+            else:
+                effectiveness_cat = "низкая"
+
         results.append(ReagentScore(
             reagent=reagent,
             choke_mm=choke,
@@ -1266,6 +1532,11 @@ def _compute_scores(
             median_above_baseline=med["above_bl_median"],
             degradation_slope=degradation,
             flags=flags,
+            # НОВОЕ
+            reaction_score=reaction_med,
+            reaction_category=reaction_cat,
+            effectiveness_score=effectiveness_med,
+            effectiveness_category=effectiveness_cat,
         ))
 
     # Сортируем по Score убыванию
@@ -1322,6 +1593,8 @@ def analyze_reagent_effectiveness(
             "scores": [],
             "best_reagent": None,
             "best_reagents": [],
+            "top_by_reaction": [],
+            "top_by_effectiveness": [],
             "warnings": ["Нет вбросов реагента за выбранный период"],
         }
 
@@ -1365,6 +1638,18 @@ def analyze_reagent_effectiveness(
         if len(dp_valid) > 0:
             global_baseline_dp = float(np.median(dp_valid))
 
+    # --- 6c. Индивидуальные baseline-ы скважины (observation/adaptation) ---
+    # Используются для расчёта n_abs_dp и n_q_level вместо фиксированных порогов.
+    # observation_dp = ΔP этапа наблюдения (МИНИМУМ, без реагентов)
+    # adaptation_dp = ΔP этапа адаптации (ОПТИМУМ, цель)
+    observation_dp, adaptation_dp, observation_q, adaptation_q = _get_well_baselines(well_id)
+    log.info(
+        "reagent_effectiveness: well=%d baselines: obs_dp=%.2f adapt_dp=%.2f obs_q=%.1f adapt_q=%.1f",
+        well_id,
+        observation_dp or 0, adaptation_dp or 0,
+        observation_q or 0, adaptation_q or 0,
+    )
+
     # --- 7. Рассчитываем метрики для каждого ИРВ ---
     _t_loop = _time.perf_counter()
     irv_results: list[IRVResult] = []
@@ -1374,6 +1659,23 @@ def analyze_reagent_effectiveness(
             df_period, inj, t_start, t_end,
             choke_mm, flow_cfg, cfg,
         )
+
+        # --- Rolling baseline (Шаг 1) ---
+        # Медиана ΔP за N дней ДО вброса (cfg.rolling_baseline_days).
+        # Решает проблему "установившегося режима": если предыдущие вбросы подняли ΔP,
+        # rolling_baseline растёт → прирост считается относительно долгосрочного тренда.
+        rolling_baseline_dp: Optional[float] = None
+        if not df_period.empty:
+            rolling_start = inj.event_time - timedelta(days=cfg.rolling_baseline_days)
+            rolling_end = inj.event_time
+            df_rolling = df_period.loc[rolling_start:rolling_end]
+            if not df_rolling.empty:
+                dp_rolling = df_rolling["p_tube"] - df_rolling["p_line"]
+                dp_rolling_valid = dp_rolling.dropna()
+                dp_rolling_valid = dp_rolling_valid[dp_rolling_valid > 0.1]
+                if len(dp_rolling_valid) > 0:
+                    rolling_baseline_dp = float(np.median(dp_rolling_valid))
+
         # Сегменты + extended (Score) — для сводной таблицы ИРВ.
         segs: list[dict] = []
         ext: dict = {}
@@ -1386,6 +1688,14 @@ def analyze_reagent_effectiveness(
                 dp_smoothed=dp_smoothed,
                 utilisation_pct=metrics.utilisation_pct,
                 global_baseline_dp=global_baseline_dp,
+                rolling_baseline_dp=rolling_baseline_dp,
+                avg_flow_rate=metrics.avg_flow_rate,
+                cfg=cfg,
+                # Индивидуальные baseline-ы скважины
+                observation_dp=observation_dp,
+                adaptation_dp=adaptation_dp,
+                observation_q=observation_q,
+                adaptation_q=adaptation_q,
             )
         irv_results.append(IRVResult(
             injection=inj,
@@ -1416,7 +1726,16 @@ def analyze_reagent_effectiveness(
 
     best = scores[0] if scores else None
 
-    # --- 9. Предупреждения ---
+    # --- 9. Топ-2 по Реакции и Эффективности (раздельно) ---
+    # Фильтруем реагенты с валидными оценками
+    with_reaction = [s for s in scores if s.reaction_score is not None]
+    with_effectiveness = [s for s in scores if s.effectiveness_score is not None]
+
+    # Сортируем по соответствующим метрикам
+    top_by_reaction = sorted(with_reaction, key=lambda s: s.reaction_score or 0, reverse=True)[:2]
+    top_by_effectiveness = sorted(with_effectiveness, key=lambda s: s.effectiveness_score or 0, reverse=True)[:2]
+
+    # --- 10. Предупреждения ---
     no_qty_count = sum(1 for irv in irv_results if irv.injection.qty is None)
     if no_qty_count > 0:
         pct = no_qty_count / len(irv_results) * 100
@@ -1425,8 +1744,10 @@ def analyze_reagent_effectiveness(
                 f"{no_qty_count}/{len(irv_results)} вбросов ({pct:.0f}%) без указания количества — M2 ненадёжен"
             )
 
-    if best and best.score < 0.40:
-        warnings.append("Ни один реагент не превышает Score 0.40 — рекомендуется пересмотр программы реагентов")
+    # Предупреждение по эффективности (вместо старого Score)
+    best_eff = top_by_effectiveness[0] if top_by_effectiveness else None
+    if best_eff and (best_eff.effectiveness_score or 0) < 40:
+        warnings.append("Ни один реагент не достигает эффективности 40% — рекомендуется пересмотр программы")
 
     return {
         "well_id": well_id,
@@ -1438,8 +1759,11 @@ def analyze_reagent_effectiveness(
         "irv_results": [_irv_to_dict(irv) for irv in irv_results],
         "scores": [_score_to_dict(s) for s in scores],
         "best_reagent": _score_to_dict(best) if best else None,
-        # Ранжированный ТОП-2 (1-е и 2-е место по Score). best_reagent = best_reagents[0].
+        # DEPRECATED: старый топ-2 по комбинированному Score (для совместимости)
         "best_reagents": [_score_to_dict(s) for s in scores[:2]],
+        # НОВОЕ: раздельные топы
+        "top_by_reaction": [_score_to_dict(s) for s in top_by_reaction],
+        "top_by_effectiveness": [_score_to_dict(s) for s in top_by_effectiveness],
         "warnings": warnings,
     }
 
@@ -1555,12 +1879,30 @@ def get_irv_detail(
                         "values":     [_safe_float(v) for v in s.values],
                     }
 
+                # Rolling baseline для детальной страницы
+                rolling_baseline_dp: Optional[float] = None
+                rolling_start = inj.event_time - timedelta(days=cfg.rolling_baseline_days)
+                df_rolling = get_pressure_data(
+                    well_id,
+                    start=rolling_start.isoformat(),
+                    end=inj.event_time.isoformat(),
+                )
+                if not df_rolling.empty:
+                    dp_r = df_rolling["p_tube"] - df_rolling["p_line"]
+                    dp_r = dp_r.dropna()
+                    dp_r = dp_r[dp_r > 0.1]
+                    if len(dp_r) > 0:
+                        rolling_baseline_dp = float(np.median(dp_r))
+
                 # Расширенные метрики реагента + Score
                 result["extended_metrics"] = _compute_extended_metrics(
                     segments=segments,
                     baseline_dp=metrics.baseline_dp,
                     dp_smoothed=dp_smoothed,
                     utilisation_pct=metrics.utilisation_pct,
+                    rolling_baseline_dp=rolling_baseline_dp,
+                    avg_flow_rate=metrics.avg_flow_rate,  # НОВОЕ: для q_level
+                    cfg=cfg,
                 )
 
             return result
@@ -1747,6 +2089,11 @@ def _score_to_dict(s: ReagentScore) -> dict:
         "median_above_baseline": s.median_above_baseline,  # % времени ≥ local baseline (2ч до вброса)
         "degradation_slope": s.degradation_slope,
         "flags": s.flags,
+        # НОВОЕ: раздельные оценки
+        "reaction_score": s.reaction_score,
+        "reaction_category": s.reaction_category,
+        "effectiveness_score": s.effectiveness_score,
+        "effectiveness_category": s.effectiveness_category,
     }
 
 

@@ -37,23 +37,25 @@ SHORT_PERIOD_POINTS = 2880         # < 2 сут минутных данных �
 
 KUNGRAD_OFFSET = timedelta(hours=5)
 
-# Пороги классификации стабильности по nIQR = IQR/median (безразмерный).
-# Дефолты МЯГКИЕ (скважина — не идеальна) и РЕГУЛИРУЮТСЯ из UI.
+# Пороги классификации ширины спектра по nIQR = IQR/median (безразмерный).
+# Калибровка 2026-07-13: смягчены по реальным скважинам (ранее были слишком жёсткие).
+# Регулируются из UI (niqr_p_stable, niqr_dp_stable, etc.).
 STABILITY_THRESHOLDS = {
-    "p_tube": {"stable": 0.06, "moderate": 0.15},
-    "dp": {"stable": 0.10, "moderate": 0.25},
+    "p_tube": {"stable": 0.10, "moderate": 0.25},   # было 0.06/0.15
+    "dp": {"stable": 0.20, "moderate": 0.45},       # было 0.10/0.25
 }
-HIGH_VARIABILITY_CV = 25.0         # % — порог эскалации/флага по CV (был 15)
+HIGH_VARIABILITY_CV = 30.0         # % — порог эскалации/флага по CV (было 25)
 OUTLIER_IQR_K = 3.0                # мягкий забор для промышленных данных
-OUTLIER_PCT_FLAG = 3.0             # % выбросов → эскалация/флаг (был 2)
+OUTLIER_PCT_FLAG = 5.0             # % выбросов → эскалация/флаг (было 3)
 
 # Нормальность по форме (пороги не зависят от N → воспроизводимы).
-# Скважинные данные почти никогда не идеально-нормальны (запуски, продувки),
-# поэтому пороги МЯГКИЕ — меньше штрафов, шире зона «близко к нормальному».
-NORMAL_SKEW = 1.0
-NORMAL_KURT = 3.0
-NEAR_NORMAL_SKEW = 2.0
-NEAR_NORMAL_KURT = 8.0
+# Скважинные данные почти никогда не идеально-нормальны (запуски, продувки,
+# переходные процессы дают хвосты и острые пики). Калибровка 2026-07-13:
+# смягчены пороги — унимодальное распределение с хвостами = нормально для скважины.
+NORMAL_SKEW = 2.5                  # было 1.0
+NORMAL_KURT = 12.0                 # было 3.0
+NEAR_NORMAL_SKEW = 4.0             # было 2.0
+NEAR_NORMAL_KURT = 25.0            # было 8.0
 
 SIGNALS = [
     {"key": "p_tube", "label": "Устьевое давление", "unit": "кгс/см²",
@@ -96,6 +98,150 @@ def _skew_kurt(x: np.ndarray) -> tuple[float, float]:
     skew = float(np.mean(z ** 3))
     kurt = float(np.mean(z ** 4) - 3.0)
     return skew, kurt
+
+
+# ── Детекция бимодальности (несколько режимов работы) ────────────────────────
+# Простой подход: сглаживание гистограммы + поиск локальных максимумов.
+# Без scipy — только numpy.
+# Параметры ужесточены: только явно выраженные режимы (2-3 max).
+
+MIN_PEAK_PROMINENCE = 0.25   # минимальная высота пика относительно max (25%)
+MIN_PEAK_DISTANCE_BINS = 5   # минимум бинов между пиками
+MIN_MODE_SHARE = 0.15        # режим должен содержать ≥15% точек
+SMOOTHING_WINDOW = 5         # окно сглаживания гистограммы
+
+
+def _smooth_histogram(counts: np.ndarray, window: int = SMOOTHING_WINDOW) -> np.ndarray:
+    """Сглаживание гистограммы скользящим средним."""
+    if len(counts) < window:
+        return counts.astype(float)
+    kernel = np.ones(window) / window
+    # mode='same' сохраняет длину
+    smoothed = np.convolve(counts, kernel, mode='same')
+    return smoothed
+
+
+def _find_local_maxima(arr: np.ndarray, min_distance: int = 3) -> list[int]:
+    """Индексы локальных максимумов с минимальным расстоянием между ними."""
+    if len(arr) < 3:
+        return []
+    # Локальный максимум: arr[i] > arr[i-1] и arr[i] > arr[i+1]
+    maxima = []
+    for i in range(1, len(arr) - 1):
+        if arr[i] > arr[i - 1] and arr[i] > arr[i + 1]:
+            maxima.append(i)
+    if not maxima:
+        return []
+    # Фильтрация по минимальному расстоянию (оставляем более высокие)
+    filtered = []
+    for idx in sorted(maxima, key=lambda i: arr[i], reverse=True):
+        if all(abs(idx - f) >= min_distance for f in filtered):
+            filtered.append(idx)
+    return sorted(filtered)
+
+
+def _detect_modes(counts: np.ndarray, bin_edges: np.ndarray,
+                  values: np.ndarray, thresholds: dict | None = None) -> list[dict]:
+    """
+    Детекция режимов (мод) в распределении.
+
+    Возвращает список режимов, каждый:
+    {center, share_pct, count, range_lo, range_hi, niqr, stability_class}.
+    Пустой список = унимодальное распределение (один режим).
+    """
+    if len(counts) < 5 or len(bin_edges) < 6:
+        return []
+
+    total = int(np.sum(counts))
+    if total == 0:
+        return []
+
+    # Сглаживание для устойчивости к шуму
+    smoothed = _smooth_histogram(counts, window=3)
+    max_height = float(np.max(smoothed))
+    if max_height == 0:
+        return []
+
+    # Поиск локальных максимумов
+    peaks = _find_local_maxima(smoothed, min_distance=MIN_PEAK_DISTANCE_BINS)
+
+    # Фильтрация незначимых пиков
+    significant = [p for p in peaks if smoothed[p] >= MIN_PEAK_PROMINENCE * max_height]
+
+    if len(significant) < 2:
+        # Унимодальное — не возвращаем ничего (один режим = норма)
+        return []
+
+    # Пороги для классификации стабильности внутри режима
+    th = thresholds or {"stable": 0.10, "moderate": 0.25}
+
+    # Для каждого пика определяем границы и характеристики
+    modes = []
+    bin_centers = (bin_edges[:-1] + bin_edges[1:]) / 2
+
+    for i, peak_idx in enumerate(significant):
+        # Границы режима: от середины до предыдущего пика до середины до следующего
+        if i == 0:
+            lo_idx = 0
+        else:
+            lo_idx = (significant[i - 1] + peak_idx) // 2
+
+        if i == len(significant) - 1:
+            hi_idx = len(counts) - 1
+        else:
+            hi_idx = (peak_idx + significant[i + 1]) // 2
+
+        range_lo = float(bin_edges[lo_idx])
+        range_hi = float(bin_edges[min(hi_idx + 1, len(bin_edges) - 1)])
+
+        # Подсчёт точек в этом режиме
+        mode_counts = counts[lo_idx:hi_idx + 1]
+        mode_total = int(np.sum(mode_counts))
+        share = mode_total / total
+
+        if share < MIN_MODE_SHARE:
+            continue
+
+        # Центр режима (взвешенный по counts)
+        if mode_total > 0:
+            weights = mode_counts / mode_total
+            center_bins = bin_centers[lo_idx:hi_idx + 1]
+            center = float(np.sum(weights * center_bins))
+        else:
+            center = float(bin_centers[peak_idx])
+
+        # Вычисляем nIQR внутри режима (по оригинальным values)
+        mode_values = values[(values >= range_lo) & (values < range_hi)]
+        if len(mode_values) >= 10:
+            m_median = float(np.median(mode_values))
+            m_p25, m_p75 = float(np.percentile(mode_values, 25)), float(np.percentile(mode_values, 75))
+            m_iqr = m_p75 - m_p25
+            m_niqr = m_iqr / m_median if m_median > 0 else 0.0
+            # Классификация стабильности внутри режима
+            if m_niqr <= th["stable"]:
+                m_stab = "stable"
+            elif m_niqr <= th["moderate"]:
+                m_stab = "moderate"
+            else:
+                m_stab = "unstable"
+        else:
+            m_niqr = None
+            m_stab = "no_data"
+
+        modes.append({
+            "center": round(center, 2),
+            "share_pct": round(share * 100, 1),
+            "count": mode_total,
+            "range_lo": round(range_lo, 2),
+            "range_hi": round(range_hi, 2),
+            "niqr": round(m_niqr, 3) if m_niqr is not None else None,
+            "stability_class": m_stab,
+        })
+
+    # Сортируем по доле (основной режим первым)
+    modes.sort(key=lambda m: m["share_pct"], reverse=True)
+
+    return modes if len(modes) >= 2 else []
 
 
 def _compute_signal_spectrum(values: np.ndarray, *, bin_width: float,
@@ -171,6 +317,12 @@ def _compute_signal_spectrum(values: np.ndarray, *, bin_width: float,
     if stability in _levels and (outlier_pct > outlier_threshold or cv_median > cv_threshold):
         stability = _levels[min(_levels.index(stability) + 1, 2)]
 
+    # Детекция бимодальности (несколько режимов работы)
+    modes = _detect_modes(counts, edges, x, thresholds=thresholds)
+
+    # Если бимодальное — сохраняем оба варианта: общий класс и "bimodal"
+    is_bimodal = len(modes) >= 2
+
     return {
         "n_points": n,
         "bin_width": round(bin_width, 4),
@@ -189,20 +341,37 @@ def _compute_signal_spectrum(values: np.ndarray, *, bin_width: float,
             "outliers_removed_pct": round(removed_pct, 2),
         },
         "stability_class": stability,
+        "is_bimodal": is_bimodal,
+        "modes": modes,  # [] = унимодальное, иначе список режимов с niqr/stability_class
     }
 
 
+# Классификация стабильности с пояснениями.
 _STAB_RANGE_RU = {
-    "stable": "узкий — режим стабильный",
+    "stable": "стабильный",
     "moderate": "умеренный",
-    "unstable": "широкий — режим нестабильный",
-    "degenerate": "вырожденный (нет разброса)",
+    "unstable": "нестабильный",
+    "bimodal": "бимодальный",
+    "degenerate": "вырожденный",
     "no_data": "нет данных",
 }
+_STAB_HINT_RU = {
+    "stable": "давление держится в узком коридоре — режим устойчивый",
+    "moderate": "заметные колебания давления — режим переменный",
+    "unstable": "большой разброс давления — работа в разных режимах или переходные процессы",
+    "bimodal": "два выраженных режима работы — см. детализацию по режимам",
+    "degenerate": "нет разброса — возможно датчик не работает",
+    "no_data": "",
+}
 _NORM_RU = {
-    "normal": "близко к нормальному",
-    "near_normal": "почти нормальное (приемлемо для скважины)",
-    "non_normal": "не нормальное",
+    "normal": "типичное",
+    "near_normal": "приемлемое",
+    "non_normal": "с переходными режимами",
+}
+_NORM_HINT_RU = {
+    "normal": "распределение близко к нормальному — один устойчивый режим",
+    "near_normal": "небольшая асимметрия — допустимо для скважины",
+    "non_normal": "асимметрия или хвосты — скважина работала в нескольких режимах",
 }
 
 
@@ -214,11 +383,25 @@ def _describe_signal(spec: dict) -> str:
     unit = spec.get("unit") or ""
     label = spec.get("label") or ""
     cls = spec.get("stability_class")
+    modes = spec.get("modes") or []
+
     parts = [f"{label}: медиана {m.get('median')} {unit};"]
+    stab_label = _STAB_RANGE_RU.get(cls, str(cls))
+    stab_hint = _STAB_HINT_RU.get(cls, "")
     parts.append(
         f"рабочий диапазон (P10–P90) {m.get('p10')}–{m.get('p90')} {unit}, "
-        f"ширина спектра nIQR={m.get('niqr')} — {_STAB_RANGE_RU.get(cls, str(cls))}."
+        f"стабильность nIQR={m.get('niqr')} — {stab_label}"
+        + (f" ({stab_hint})" if stab_hint else "") + "."
     )
+
+    # Описание режимов (бимодальность)
+    if modes and len(modes) >= 2:
+        parts.append(f"Обнаружено {len(modes)} режима работы:")
+        for i, mode in enumerate(modes, 1):
+            parts.append(
+                f"Режим {i}: ~{mode['center']} {unit} ({mode['share_pct']}% времени)."
+            )
+
     rem = m.get("outliers_removed_pct") or 0
     if rem:
         parts.append(f"Выбросы удалены ({rem}% точек).")

@@ -72,6 +72,8 @@
     // Изоляция отчётов (глава «Отчёт за период»): id текущего отчёта в params блока.
     this.getPeriodReportId = config.getPeriodReportId || (() => null);
     this.getSensitivity = config.getSensitivity || (() => 5);
+    // Baseline для Quality Score (из шага 3 observation wizard)
+    this.getBaseline = config.getBaseline || (() => null);
     this.onBlockSaved = config.onBlockSaved || function() {};
     this.onCalculated = config.onCalculated || function() {};
 
@@ -216,12 +218,14 @@
 
     // Используем API сегментного анализа на наших данных (pressure/flow_rate)
     const sensitivity = this.getSensitivity();
+    const baseline = this.getBaseline();  // Для Quality Score (сравнение с observation)
     const requestBody = {
       well_id: wellId,
       date_from: periodFrom,
       date_to: periodTo,
       primary_series: 'flow_rate',  // Q дебит
       sensitivity: sensitivity,
+      baseline: baseline,  // {dp_median, q_median, ...} или null
     };
     console.log('[ObsSegWidget] API request body:', requestBody);
 
@@ -509,13 +513,16 @@
                        (seg.slope !== undefined ? seg.slope : undefined);
       const slope = slopeVal !== undefined ? (slopeVal >= 0 ? '+' : '') + Number(slopeVal).toFixed(3) : '—';
 
-      // Давления: P_шлейф, P_устье, ΔP
-      const pFlowline = seg.mean_p_flowline !== undefined && seg.mean_p_flowline !== null
-                        ? Number(seg.mean_p_flowline).toFixed(1) : '—';
-      const pWellhead = seg.mean_p_wellhead !== undefined && seg.mean_p_wellhead !== null
-                        ? Number(seg.mean_p_wellhead).toFixed(1) : '—';
-      const deltaP = seg.mean_dp !== undefined && seg.mean_dp !== null
-                     ? Number(seg.mean_dp).toFixed(1) : '—';
+      // Давления: P_шлейф, P_устье, ΔP. Для устойчивости отображения к устаревшему
+      // окну/кэшу допускаем чтение из сохранённого secondary_means (НЕ досчёт —
+      // читаем значение анализа, не вычисляем из chart_data).
+      const sm = seg.secondary_means || {};
+      const pfVal = seg.mean_p_flowline ?? sm.p_line_mean;
+      const pwVal = seg.mean_p_wellhead ?? sm.p_tube_mean;
+      const dpVal = seg.mean_dp ?? sm.dp_mean;
+      const pFlowline = (pfVal != null) ? Number(pfVal).toFixed(1) : '—';
+      const pWellhead = (pwVal != null) ? Number(pwVal).toFixed(1) : '—';
+      const deltaP = (dpVal != null) ? Number(dpVal).toFixed(1) : '—';
 
       html += `
         <tr>
@@ -1007,6 +1014,20 @@
       changepoints: (snapshot.cp_marks || []).map(cp => cp.idx),
       type_colors: snapshot.type_colors || SEGMENT_TYPE_COLORS,
       interpretation: snapshot.interpretation,
+      // CRITICAL: Сохраняем extended_metrics из снапшота, чтобы при повторном
+      // сохранении блока они не терялись (_buildSnapshot читает из lastResult).
+      extended_metrics: snapshot.extended_metrics || null,
+      // Остальные поля, которые может использовать _buildSnapshot
+      date_from: snapshot.date_from,
+      date_to: snapshot.date_to,
+      dual_summary: snapshot.dual_summary,
+      shutdown_clusters: snapshot.shutdown_clusters || snapshot.anomaly_clusters,
+      anomaly_clusters: snapshot.anomaly_clusters || snapshot.shutdown_clusters,
+      type_labels: snapshot.type_labels,
+      descriptions: snapshot.descriptions,
+      cp_descriptions: snapshot.cp_descriptions,
+      cp_marks: snapshot.cp_marks,
+      segments_extended: snapshot.segments_extended,
     };
 
     this.lastResult = data;
@@ -1064,8 +1085,63 @@
           <button type="button" class="obs-seg-btn-icon" data-action="delete" data-block-id="${block.id}"
                   title="Удалить">🗑️</button>
         </div>
+        ${this._renderPartsToggles(block)}
       </div>
     `;
+  };
+
+  /**
+   * Рендерит блок настроек частей (parts toggles) для карточки блока.
+   * Аналогично _prRenderPartsToggles из Step 8 (Периоды).
+   */
+  ObservationSegmentWidget.prototype._renderPartsToggles = function(block) {
+    const defs = window.PART_LABELS?.[block.kind];
+    if (!defs || !defs.length) return '';
+
+    const savedParts = (block.params && block.params.parts) || {};
+    const parts = {};
+    for (const [key] of defs) {
+      parts[key] = (key in savedParts) ? !!savedParts[key] : true;
+    }
+
+    const on = Object.values(parts).filter(Boolean).length;
+    const items = defs.map(([key, label]) =>
+      `<label class="obs-seg-part-lbl${parts[key] ? '' : ' off'}">
+        <input type="checkbox" data-part-block="${block.id}" data-part-key="${key}" ${parts[key] ? 'checked' : ''}>
+        <span>${this._escHtml(label)}</span>
+      </label>`
+    ).join('');
+
+    return `<div class="obs-seg-parts-box">
+      <div class="obs-seg-parts-title">⚙️ Что попадёт в отчёт (${on} из ${defs.length})</div>
+      <div class="obs-seg-parts-grid">${items}</div>
+    </div>`;
+  };
+
+  /**
+   * Сохраняет изменение настройки части через API.
+   */
+  ObservationSegmentWidget.prototype._togglePart = async function(blockId, partKey, checked) {
+    const block = (this._savedBlocks || []).find(b => String(b.id) === String(blockId));
+    if (!block) return;
+
+    const params = Object.assign({}, block.params || {});
+    params.parts = Object.assign({}, params.parts || {}, { [partKey]: checked });
+    block.params = params;
+
+    try {
+      await fetch(`${this.blocksApiBase}/${blockId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ params }),
+      });
+    } catch (e) {
+      console.warn('[ObservationSegmentWidget] togglePart error:', e);
+    }
+
+    if (window._obsChapterPanel && typeof window._obsChapterPanel.refresh === 'function') {
+      window._obsChapterPanel.refresh();
+    }
   };
 
   ObservationSegmentWidget.prototype._bindBlockHandlers = function(grid) {
@@ -1086,6 +1162,25 @@
     grid.querySelectorAll('[data-action="load"]').forEach(btn => {
       btn.addEventListener('click', function() {
         self.loadBlock(parseInt(btn.dataset.blockId));
+      });
+    });
+
+    // Parts toggles — чекбоксы настройки отображаемых частей
+    grid.querySelectorAll('input[data-part-block]').forEach(cb => {
+      cb.addEventListener('change', function() {
+        const lbl = cb.closest('.obs-seg-part-lbl');
+        if (lbl) lbl.classList.toggle('off', !cb.checked);
+
+        self._togglePart(parseInt(cb.dataset.partBlock), cb.dataset.partKey, cb.checked);
+
+        // Обновить счётчик "N из M"
+        const box = cb.closest('.obs-seg-parts-box');
+        if (box) {
+          const all = box.querySelectorAll('input[data-part-block]').length;
+          const on  = box.querySelectorAll('input[data-part-block]:checked').length;
+          const ttl = box.querySelector('.obs-seg-parts-title');
+          if (ttl) ttl.textContent = `⚙️ Что попадёт в отчёт (${on} из ${all})`;
+        }
       });
     });
   };
@@ -1418,6 +1513,40 @@
       }
       .obs-seg-btn-load:hover {
         background: #2563eb;
+      }
+      /* Parts toggles */
+      .obs-seg-parts-box {
+        margin-top: 8px;
+        background: #f9fafb;
+        border: 1px solid #e5e7eb;
+        border-radius: 5px;
+        padding: 7px 9px;
+      }
+      .obs-seg-parts-title {
+        font-size: 0.77rem;
+        font-weight: 700;
+        color: #374151;
+        margin-bottom: 5px;
+      }
+      .obs-seg-parts-grid {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 14px;
+      }
+      .obs-seg-part-lbl {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 0.8rem;
+        color: #374151;
+        cursor: pointer;
+      }
+      .obs-seg-part-lbl.off {
+        opacity: 0.5;
+        text-decoration: line-through;
+      }
+      .obs-seg-part-lbl input[type="checkbox"] {
+        cursor: pointer;
       }
     `;
 

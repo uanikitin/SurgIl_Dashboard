@@ -279,6 +279,8 @@ class SegmentBlocksWidget {
       ? dataGetters.changepoints() : dataGetters.changepoints;
     const eventsData = typeof dataGetters.eventsData === 'function'
       ? dataGetters.eventsData() : dataGetters.eventsData;
+    const extendedMetrics = typeof dataGetters.extended_metrics === 'function'
+      ? dataGetters.extended_metrics() : dataGetters.extended_metrics;
     const period = dataGetters.period || {};
 
     // Нормализуем chart_data из segment-demo формата в customer-daily формат
@@ -339,7 +341,9 @@ class SegmentBlocksWidget {
         show_injections_table: true,
         show_interpretation: true,
         in_report: true
-      }
+      },
+      // Extended metrics (Stability Score, Recovery Index, Mode Distribution и др.)
+      extended_metrics: extendedMetrics || null
     };
   }
 
@@ -432,10 +436,27 @@ class SegmentBlocksWidget {
       // Тип: segment-demo = segment_type, customer-daily = type
       const typeVal = seg.segment_type || seg.type || 'unknown';
 
-      // Дни
-      const days = seg.days !== undefined ? seg.days :
-                   (seg.end_idx !== undefined && seg.start_idx !== undefined
-                    ? seg.end_idx - seg.start_idx : null);
+      // Часы: вычисляем из разницы дат (данные почасовые, не суточные)
+      let hours = seg.hours;
+      if (hours === undefined || hours === null) {
+        if (startDateIso && endDateIso) {
+          try {
+            const d1 = new Date(startDateIso);
+            const d2 = new Date(endDateIso);
+            hours = Math.max(1, (d2 - d1) / 3600000);
+          } catch (e) {
+            hours = 1;
+          }
+        } else {
+          hours = 1;
+        }
+      }
+      // Форматирование: X ч или X ч (Y.Z сут) если ≥24
+      const hoursFmt = hours < 24
+        ? hours.toFixed(0) + ' ч'
+        : hours.toFixed(0) + ' ч (' + (hours / 24).toFixed(1) + ' сут)';
+      // Legacy: days для обратной совместимости
+      const days = seg.days ?? hours / 24;
 
       return {
         num: seg.num || (idx + 1),
@@ -447,7 +468,9 @@ class SegmentBlocksWidget {
         // DD.MM.YYYY формат (customer_daily.html / chapter_render.js)
         start: seg.start || isoToDMY(startDateIso),
         end: seg.end || isoToDMY(endDateIso),
-        days: days,
+        hours: hours,
+        hours_fmt: hoursFmt,
+        days: days, // legacy
         // Тип режима — оба формата
         type: typeVal,
         segment_type: typeVal,
@@ -558,7 +581,9 @@ class SegmentBlocksWidget {
         intercept: seg.intercept,
         // Дополнительные метрики для таблицы сравнения
         type: seg.segment_type || seg.type || 'unknown',
-        days: seg.days || (seg.end_idx && seg.start_idx ? seg.end_idx - seg.start_idx : null),
+        // Часы: приоритет seg.hours, иначе из seg.days * 24, иначе из количества точек
+        hours: seg.hours || (seg.days ? seg.days * 24 : null) || (seg.end_idx && seg.start_idx ? seg.end_idx - seg.start_idx : null),
+        days: seg.days || (seg.hours ? seg.hours / 24 : null) || (seg.end_idx && seg.start_idx ? (seg.end_idx - seg.start_idx) / 24 : null),
         working_pct: seg.working_pct,
         mean_dp: seg.mean_dp,
       };

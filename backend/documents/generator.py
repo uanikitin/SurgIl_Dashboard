@@ -544,16 +544,20 @@ class DocumentGenerator:
         import shutil
         import time
         import fcntl
+        import logging
+        log = logging.getLogger(__name__)
 
         docx_rel = self.generate_docx(document)
+        # Все пути абсолютные для надёжности
         docx_path = (Path("backend/static") / docx_rel).resolve()
-        pdf_dir = self.output_dir / "pdf"
+        pdf_dir = (self.output_dir / "pdf").resolve()
         pdf_dir.mkdir(exist_ok=True)
         pdf_path = pdf_dir / f"{docx_path.stem}.pdf"
+        temp_dir = (self.output_dir / "temp").resolve()
+        temp_dir.mkdir(exist_ok=True)
 
         # Глобальный лок для сериализации доступа к LibreOffice
-        lock_file = self.output_dir / "temp" / "libreoffice.lock"
-        lock_file.parent.mkdir(parents=True, exist_ok=True)
+        lock_file = temp_dir / "libreoffice.lock"
 
         max_retries = 3
         last_err = ""
@@ -572,21 +576,54 @@ class DocumentGenerator:
                         pdf_path.unlink()
 
                     # Уникальный профиль
-                    profile = (self.output_dir / "temp" / f"lo_{attempt}").resolve()
+                    profile = temp_dir / f"lo_{attempt}"
                     if profile.exists():
                         shutil.rmtree(profile, ignore_errors=True)
                     profile.mkdir(parents=True, exist_ok=True)
 
+                    # LibreOffice на macOS не корректно обрабатывает кириллицу в путях.
+                    # Копируем docx во временный файл с ASCII именем, конвертируем,
+                    # затем переименовываем PDF в целевое имя.
+                    temp_docx = temp_dir / f"_convert_{attempt}.docx"
+                    temp_pdf = pdf_dir / f"_convert_{attempt}.pdf"
+                    shutil.copy2(docx_path, temp_docx)
+                    if temp_pdf.exists():
+                        temp_pdf.unlink()
+
+                    cmd = [
+                        self._find_soffice(),
+                        f"-env:UserInstallation=file://{profile}",
+                        "--headless", "--convert-to", "pdf",
+                        "--outdir", str(pdf_dir),
+                        str(temp_docx),
+                    ]
+                    log.info("LibreOffice cmd: %s", " ".join(cmd))
                     result = subprocess.run(
-                        [self._find_soffice(),
-                         f"-env:UserInstallation=file://{profile}",
-                         "--headless", "--convert-to", "pdf",
-                         "--outdir", str(pdf_dir.resolve()), str(docx_path)],
+                        cmd,
                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60,
                     )
+                    log.info("LibreOffice return=%d stdout=%s stderr=%s",
+                             result.returncode,
+                             result.stdout.decode("utf-8", "ignore")[:300],
+                             result.stderr.decode("utf-8", "ignore")[:300])
 
                     # Даём время на запись файла
-                    time.sleep(0.3)
+                    time.sleep(0.5)
+
+                    # Переименовываем temp PDF → целевое имя
+                    if temp_pdf.exists():
+                        shutil.move(str(temp_pdf), str(pdf_path))
+                        log.info("Moved %s → %s", temp_pdf, pdf_path)
+                    else:
+                        # Debug: список файлов в pdf_dir
+                        pdf_files = list(pdf_dir.glob("*.pdf"))
+                        log.warning(
+                            "temp_pdf not found: %s, pdf_dir files: %s",
+                            temp_pdf, [f.name for f in pdf_files[:10]],
+                        )
+
+                    # Чистим временный docx
+                    temp_docx.unlink(missing_ok=True)
 
                     if pdf_path.exists():
                         document.pdf_filename = f"generated/pdf/{pdf_path.name}"

@@ -461,6 +461,17 @@ def build_financial_act(db: Session, year: int, month: int,
                 .filter(Document.doc_type_id == dt.id,
                         Document.period_year == year, Document.period_month == month)
                 .all())
+    # Fallback: ищем также по doc_number (может быть документ с другим doc_type_id)
+    period_label = _period_label_ru(year, month)
+    existing_by_number = (db.query(Document)
+                          .filter(Document.doc_number.like(f"Акт №% {period_label}"))
+                          .all())
+    # Объединяем (без дубликатов по id)
+    all_existing_ids = {e.id for e in existing}
+    for e in existing_by_number:
+        if e.id not in all_existing_ids:
+            existing.append(e)
+            all_existing_ids.add(e.id)
     old_act_no = next((e.meta.get("act_no") for e in existing if e.meta and e.meta.get("act_no")), None)
     keep = existing[0] if existing else None
     extras = existing[1:] if existing else []

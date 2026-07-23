@@ -226,7 +226,9 @@ def render_chart_pngs(blocks_payload, out_dir, chapter="adaptation",
             try:
                 el.screenshot(path=str(png))
                 _autocrop(str(png))
-                result[cid] = str(png)
+                # Проверяем что файл реально создан (защита от race condition)
+                if png.exists() and png.stat().st_size > 100:
+                    result[cid] = str(png)
             except Exception:
                 continue
         b.close()

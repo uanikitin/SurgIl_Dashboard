@@ -8705,6 +8705,19 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       <!-- 10.5. Сравнение участков (общий cmp-механизм через wz5cmpCtx) -->
       <div id="wz5-sec-cmp">${cmpRenderHTML(wz5cmpCtx)}</div>
 
+      <!-- 10.6. Оценка эффективности — отдельная секция (как в Периодах) -->
+      <div class="wz-section" id="wz5-sec-effectiveness" style="background:#fffbeb; border:2px solid #facc15; border-radius:8px; padding:16px; margin:12px 0;">
+        <h4 style="margin:0 0 8px; font-size:1rem; font-weight:600; color:#854d0e; display:flex; align-items:center; gap:8px;">
+          <span style="font-size:1.15rem;">📊</span> Оценка эффективности
+          <span style="font-weight:400; font-size:0.82rem; color:#92702a;">(отдельная плитка — настраивается и прикрепляется отдельно)</span>
+        </h4>
+        <div class="wz-step-hint" style="margin-bottom:10px; color:#854d0e; font-size:0.85rem;">
+          Сравнение метрик адаптации (R / R★) с наблюдением (B2) и УзКорГаз (B1).
+          Сначала запусти «📈 Полный анализ адаптации» — из него берутся метрики.
+        </div>
+        <div id="wz5-eff-tile"></div>
+      </div>
+
       <!-- 11. Прикреплённые блоки (kind='adaptation_period_analysis') -->
       <div class="wz-section">
         <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
@@ -9102,11 +9115,12 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     const secResult  = document.getElementById('wz5-result');
     const secSegment = document.getElementById('wz5-sec-segment');
     const secCmp     = document.getElementById('wz5-sec-cmp');
+    const secEffectiveness = document.getElementById('wz5-sec-effectiveness');
 
     // Переносим тяжёлые секции в стэш (один раз). Узлы сохраняют все обработчики.
     // secTimeline/secSource — выбор периода: уезжают в модал «Полный анализ»
     // (как в Наблюдении), на странице остаются только плитки.
-    [secTimeline, secSource, secParams, secResult, secSegment, secCmp].forEach(n => { if (n) stash.appendChild(n); });
+    [secTimeline, secSource, secParams, secResult, secSegment, secCmp, secEffectiveness].forEach(n => { if (n) stash.appendChild(n); });
 
     const hasResult = () => !!(state.steps[5].data && state.steps[5].data.lastResult);
 
@@ -9179,6 +9193,17 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
         desc: 'Сравнение двух выбранных участков по ключевым метрикам.',
         onClick: () => openPane([secCmp], 'Сравнение участков',
           badge('🔀 сравнение', '#ede9fe', '#5b21b6')),
+      },
+      {
+        icon: '⚖️', title: 'Оценка эффективности',
+        desc: 'Сравнить метрики с наблюдением / адаптацией / периодами',
+        onClick: () => {
+          // Перед открытием панели рендерим содержимое (покажет placeholder если нет данных)
+          const r = state.steps[5].data.lastResult;
+          wz5RenderEffectivenessTile(r);
+          openPane([secEffectiveness], 'Оценка эффективности',
+            badge('⚖️ эффективность', '#fef3c7', '#92400e'));
+        },
       },
     ];
 
@@ -9569,6 +9594,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
         window.renderChapter(blocks, {
           containerId: 'wz5-chapter-live',
           chapterTitle: 'Адаптация — предпросмотр главы (как в отчёте и PDF)',
+          wellId: state.well?.id,
         });
       } catch (e) {
         document.getElementById('wz5-chapter-live').innerHTML =
@@ -10789,12 +10815,24 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
   function wz5RenderEffectivenessTile(r) {
     const el = $('wz5-eff-tile');
     if (!el) return;
-    if (!(r && (r.optimal || r.observation))) { el.innerHTML = ''; return; }
+    if (!(r && (r.optimal || r.observation))) {
+      el.innerHTML = '<div style="text-align:center;padding:2rem;color:#92702a;">Сначала запустите «📈 Полный анализ адаптации» — из него берутся метрики для оценки эффективности.</div>';
+      return;
+    }
     const defs = (typeof ADAPT_PART_LABELS !== 'undefined' && ADAPT_PART_LABELS.adaptation_effectiveness) || [];
     if (!el._effParts) el._effParts = {};
     const parts = el._effParts;
     if (!el._effDisplay) el._effDisplay = { eff_chart_style: 'bar', eff_orientation: 'v', eff_color_scheme: 'default', eff_diff_base: 1, eff_diff_target: 3 };
     const display = el._effDisplay;
+    // Настройки вердикта (PARITY с Периодами)
+    if (el._effVerdict == null) el._effVerdict = 'auto';
+    if (el._effCustomMode == null) el._effCustomMode = 'off';
+    if (el._effCustomTitle == null) el._effCustomTitle = '';
+    if (el._effCustomText == null) el._effCustomText = '';
+    if (el._effExtNote == null) el._effExtNote = false;
+    if (el._effSupplyOn == null) el._effSupplyOn = false;
+    if (el._effSupplyText == null) el._effSupplyText = '';
+    const _effEsc = (s) => String(s || '').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     const snap = { adaptation: r.adaptation, optimal: r.optimal, observation: r.observation, b1: r.b1, display: display };
     const chk = defs.map(([k, label]) =>
       `<label style="display:inline-flex;align-items:center;gap:4px;font-size:0.8rem;margin:2px 10px 2px 0;cursor:pointer;">
@@ -10807,9 +10845,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     const PERIODS = [['0', 'УзКорГаз (B1)'], ['1', 'Наблюдение (B2)'], ['2', 'Адаптация (R)'], ['3', 'Оптимум (R★)']];
     const styleNow = (display.eff_chart_style === 'hbar' || display.eff_chart_style === 'vbar') ? 'bar' : display.eff_chart_style;
     const isDiff = styleNow === 'diff';
-    el.innerHTML = `<div style="border:2px solid #facc15;border-radius:8px;padding:14px;background:#fffdf5;margin:14px 0;">
-      <div style="font-weight:700;color:#854d0e;margin-bottom:6px;font-size:1rem;">📊 Оценка эффективности <span style="font-weight:400;font-size:0.82rem;color:#92702a;">(отдельная плитка — настраивается и прикрепляется отдельно)</span></div>
-      <div style="display:flex;align-items:center;gap:10px;margin:6px 0;font-size:0.84rem;flex-wrap:wrap;">
+    el.innerHTML = `<div style="display:flex;align-items:center;gap:10px;margin:6px 0;font-size:0.84rem;flex-wrap:wrap;">
         <span style="font-weight:600;color:#854d0e;">Тип:</span> ${opts('wz5-eff-style', TYPES, styleNow)}
         <span style="font-weight:600;color:#854d0e;">Ориентация:</span> ${opts('wz5-eff-ori', ORI, display.eff_orientation || 'h')}
         <span style="font-weight:600;color:#854d0e;">Цвета:</span> ${opts('wz5-eff-scheme', SCHEMES, display.eff_color_scheme || 'default')}
@@ -10817,18 +10853,67 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
           <span style="font-weight:600;color:#854d0e;">Разница:</span> ${opts('wz5-eff-base', PERIODS, display.eff_diff_base)} → ${opts('wz5-eff-target', PERIODS, display.eff_diff_target)}
         </span>
       </div>
-      <div style="margin:6px 0 10px;padding:6px 8px;background:#fff;border:1px solid #fde68a;border-radius:6px;">${chk}</div>
+      <div style="margin:6px 0 10px;padding:6px 8px;background:#fff;border:1px solid #fde68a;border-radius:6px;">
+        <div style="font-weight:600;color:#854d0e;font-size:0.82rem;margin-bottom:4px;">📊 Отображение:</div>
+        ${chk}
+      </div>
+      <div style="margin:6px 0 10px;padding:6px 8px;background:#fff;border:1px solid #fde68a;border-radius:6px;">
+        <div style="font-weight:600;color:#854d0e;font-size:0.82rem;margin-bottom:4px;">📝 Экспертное заключение:</div>
+        <div style="font-size:0.82rem;color:#854d0e;">Вердикт:
+          <select id="wz5-eff-verdict" style="padding:2px 6px;border:1px solid #fde68a;border-radius:5px;">
+            <option value="auto"${el._effVerdict === 'auto' ? ' selected' : ''}>Авто (по порогам)</option>
+            <option value="effective"${el._effVerdict === 'effective' ? ' selected' : ''}>Работы эффективны</option>
+            <option value="potential"${el._effVerdict === 'potential' ? ' selected' : ''}>Нестабильный положительный эффект</option>
+            <option value="borderline"${el._effVerdict === 'borderline' ? ' selected' : ''}>Работы эффективны в оптимальном режиме</option>
+            <option value="reduced"${el._effVerdict === 'reduced' ? ' selected' : ''}>Эффективность снижена</option>
+            <option value="insufficient"${el._effVerdict === 'insufficient' ? ' selected' : ''}>Недостаточная эффективность</option>
+            <option value="nodata"${el._effVerdict === 'nodata' ? ' selected' : ''}>Недостаточно данных</option>
+          </select>
+        </div>
+        <div style="margin-top:6px;font-size:0.82rem;color:#854d0e;">Свой текст заключения:
+          <select id="wz5-eff-custom-mode" style="padding:2px 6px;border:1px solid #fde68a;border-radius:5px;">
+            <option value="off"${el._effCustomMode === 'off' ? ' selected' : ''}>Выкл (только штатный)</option>
+            <option value="replace"${el._effCustomMode === 'replace' ? ' selected' : ''}>Вместо штатного</option>
+            <option value="append"${el._effCustomMode === 'append' ? ' selected' : ''}>Дополнительно</option>
+            <option value="notes_only"${el._effCustomMode === 'notes_only' ? ' selected' : ''}>Только примечания (без основного текста)</option>
+          </select>
+        </div>
+        <div id="wz5-eff-custom-box" style="display:${(el._effCustomMode === 'replace' || el._effCustomMode === 'append') ? 'block' : 'none'};margin-top:6px;padding:6px 8px;background:#fffbeb;border:1px dashed #d97706;border-radius:6px;">
+          <div id="wz5-eff-custom-title-row" style="font-size:0.82rem;color:#854d0e;display:${el._effCustomMode === 'replace' ? 'block' : 'none'};">Заголовок:
+            <input type="text" id="wz5-eff-custom-title" value="${_effEsc(el._effCustomTitle)}" placeholder="напр. Работы эффективны в оптимальном режиме" style="width:100%;padding:3px 6px;border:1px solid #fde68a;border-radius:5px;margin-top:3px;">
+          </div>
+          <div style="font-size:0.82rem;color:#854d0e;margin-top:5px;">Текст:
+            <textarea id="wz5-eff-custom-text" rows="4" placeholder="Свой текст заключения" style="width:100%;padding:3px 6px;border:1px solid #fde68a;border-radius:5px;margin-top:3px;font-family:inherit;font-size:0.82rem;">${_effEsc(el._effCustomText)}</textarea>
+          </div>
+        </div>
+        <div style="margin-top:6px;font-size:0.82rem;color:#854d0e;">
+          <label style="cursor:pointer;"><input type="checkbox" id="wz5-eff-extnote"${el._effExtNote ? ' checked' : ''}> Комментарий о внешних факторах</label>
+        </div>
+        <div style="margin-top:6px;font-size:0.82rem;color:#854d0e;">
+          <label style="cursor:pointer;"><input type="checkbox" id="wz5-eff-supply"${el._effSupplyOn ? ' checked' : ''}> Примечание о задержке поставки реагентов</label>
+        </div>
+        <div id="wz5-eff-supply-box" style="display:${el._effSupplyOn ? 'block' : 'none'};margin-top:6px;padding:6px 8px;background:#fef3c7;border:1px dashed #f59e0b;border-radius:6px;">
+          <div style="font-size:0.82rem;color:#854d0e;">Текст примечания:
+            <textarea id="wz5-eff-supply-text" rows="3" placeholder="Текст о задержке поставки реагентов" style="width:100%;padding:3px 6px;border:1px solid #fde68a;border-radius:5px;margin-top:3px;font-family:inherit;font-size:0.82rem;">${el._effSupplyText || window.EFF_SUPPLY_DELAY_NOTE || ''}</textarea>
+          </div>
+        </div>
+      </div>
       <div id="wz5-eff-tile-preview"></div>
       <div style="margin-top:10px;">
         <button id="wz5-eff-tile-attach" class="wz-btn wz-btn-success">➕ Прикрепить «Оценку эффективности» в отчёт</button>
         <span id="wz5-eff-tile-status" style="font-size:0.82rem;color:#10b981;margin-left:8px;"></span>
-      </div>
-    </div>`;
+      </div>`;
     const renderPrev = () => {
       const blk = { id: 'efftile', kind: 'adaptation_effectiveness', in_report: true,
-        title: 'Оценка эффективности', params: { chapter: 'adaptation', parts: Object.assign({}, parts) },
+        title: 'Оценка эффективности', params: {
+          chapter: 'adaptation', parts: Object.assign({}, parts),
+          eff_verdict: el._effVerdict, eff_custom_mode: el._effCustomMode,
+          eff_custom_title: el._effCustomTitle, eff_custom_text: el._effCustomText,
+          eff_external_note: el._effExtNote, eff_supply_delay_on: el._effSupplyOn,
+          eff_supply_delay_text: el._effSupplyText
+        },
         data_snapshot: snap };
-      try { if (window.renderChapter) window.renderChapter([blk], { containerId: 'wz5-eff-tile-preview', chapterTitle: 'Превью' }); } catch (e) { /* no-op */ }
+      try { if (window.renderChapter) window.renderChapter([blk], { containerId: 'wz5-eff-tile-preview', chapterTitle: 'Превью', wellId: state.well?.id }); } catch (e) { /* no-op */ }
     };
     renderPrev();
     $('wz5-eff-style')?.addEventListener('change', (e) => {
@@ -10842,6 +10927,24 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     $('wz5-eff-target')?.addEventListener('change', (e) => { display.eff_diff_target = parseInt(e.target.value, 10); renderPrev(); });
     el.querySelectorAll('[data-eff-part]').forEach(cb =>
       cb.addEventListener('change', () => { parts[cb.getAttribute('data-eff-part')] = cb.checked; renderPrev(); }));
+    // Обработчики настроек вердикта
+    $('wz5-eff-verdict')?.addEventListener('change', (e) => { el._effVerdict = e.target.value || 'auto'; renderPrev(); });
+    $('wz5-eff-custom-mode')?.addEventListener('change', (e) => {
+      el._effCustomMode = e.target.value || 'off';
+      const box = $('wz5-eff-custom-box'); if (box) box.style.display = (el._effCustomMode === 'replace' || el._effCustomMode === 'append') ? 'block' : 'none';
+      const tr = $('wz5-eff-custom-title-row'); if (tr) tr.style.display = el._effCustomMode === 'replace' ? 'block' : 'none';
+      renderPrev();
+    });
+    $('wz5-eff-custom-title')?.addEventListener('input', (e) => { el._effCustomTitle = e.target.value; renderPrev(); });
+    $('wz5-eff-custom-text')?.addEventListener('input', (e) => { el._effCustomText = e.target.value; renderPrev(); });
+    $('wz5-eff-extnote')?.addEventListener('change', (e) => { el._effExtNote = e.target.checked; renderPrev(); });
+    $('wz5-eff-supply')?.addEventListener('change', (e) => {
+      el._effSupplyOn = e.target.checked;
+      const box = $('wz5-eff-supply-box'); if (box) box.style.display = el._effSupplyOn ? 'block' : 'none';
+      if (el._effSupplyOn && !el._effSupplyText) el._effSupplyText = window.EFF_SUPPLY_DELAY_NOTE || '';
+      renderPrev();
+    });
+    $('wz5-eff-supply-text')?.addEventListener('input', (e) => { el._effSupplyText = e.target.value; renderPrev(); });
     $('wz5-eff-tile-attach')?.addEventListener('click', async () => {
       if (!state.well?.id) { alert('Сначала выберите скважину.'); return; }
       const d = state.steps[5].data;
@@ -10852,7 +10955,14 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
           body: JSON.stringify({
             well_id: state.well.id, kind: 'adaptation_effectiveness',
             title: `Оценка эффективности ${(d.from || '').slice(0, 10)} → ${(d.to || '').slice(0, 10)}`,
-            params: { chapter: 'adaptation', source: 'adaptation', date_from: d.from, date_to: d.to, parts: Object.assign({}, parts) },
+            params: {
+              chapter: 'adaptation', source: 'adaptation', date_from: d.from, date_to: d.to,
+              parts: Object.assign({}, parts),
+              eff_verdict: el._effVerdict, eff_custom_mode: el._effCustomMode,
+              eff_custom_title: el._effCustomTitle, eff_custom_text: el._effCustomText,
+              eff_external_note: el._effExtNote, eff_supply_delay_on: el._effSupplyOn,
+              eff_supply_delay_text: el._effSupplyText
+            },
             data_snapshot: snap, in_report: true,
           }),
         });
@@ -11387,7 +11497,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     // столкнутся с теми же в правой панели → Plotly нарисует туда, окно пусто.
     window.renderChapter(
       [Object.assign({}, block, { id: String(block.id) + '-view', in_report: true })],
-      { containerId: 'wz5-block-view-body', chapterTitle: '' },
+      { containerId: 'wz5-block-view-body', chapterTitle: '', wellId: state.well?.id },
     );
   }
   // ═══ STEP 6: Сводное сравнение ═══
@@ -13196,7 +13306,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
             window.renderChapter(
               [{ id: 'works-live', kind: 'works_analysis', in_report: true,
                  title: 'Эффективность работ', params: snap.params, data_snapshot: snap }],
-              { containerId: 'wz9-preview', chapterTitle: 'Превью' }
+              { containerId: 'wz9-preview', chapterTitle: 'Превью', wellId: state.well?.id }
             );
           }
         } catch (e) { console.error('[works] render', e); }
@@ -14008,6 +14118,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
           <select id="pr-eff-verdict" style="padding:2px 6px;border:1px solid #fde68a;border-radius:5px;">
             <option value="auto"${el._effVerdict === 'auto' ? ' selected' : ''}>Авто (по порогам)</option>
             <option value="effective"${el._effVerdict === 'effective' ? ' selected' : ''}>Работы эффективны</option>
+            <option value="potential"${el._effVerdict === 'potential' ? ' selected' : ''}>Нестабильный положительный эффект</option>
             <option value="borderline"${el._effVerdict === 'borderline' ? ' selected' : ''}>Работы эффективны в оптимальном режиме</option>
             <option value="reduced"${el._effVerdict === 'reduced' ? ' selected' : ''}>Эффективность снижена</option>
             <option value="insufficient"${el._effVerdict === 'insufficient' ? ' selected' : ''}>Недостаточная эффективность</option>
@@ -14020,10 +14131,11 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
             <option value="off"${el._effCustomMode === 'off' ? ' selected' : ''}>Выкл (только штатный)</option>
             <option value="replace"${el._effCustomMode === 'replace' ? ' selected' : ''}>Вместо штатного</option>
             <option value="append"${el._effCustomMode === 'append' ? ' selected' : ''}>Дополнительно (абзацем после)</option>
+            <option value="notes_only"${el._effCustomMode === 'notes_only' ? ' selected' : ''}>Только примечания (без основного текста)</option>
           </select>
-          <span style="color:#92702a;font-size:0.75rem;">— «вместо» заменяет заголовок и текст; «дополнительно» оставляет штатный вывод и добавляет свой абзац</span>
+          <span style="color:#92702a;font-size:0.75rem;">— «вместо» заменяет заголовок и текст; «только примечания» скрывает основной текст</span>
         </div>
-        <div id="pr-eff-custom-box" style="display:${el._effCustomMode === 'off' ? 'none' : 'block'};margin-top:6px;padding:6px 8px;background:#fffbeb;border:1px dashed #d97706;border-radius:6px;">
+        <div id="pr-eff-custom-box" style="display:${(el._effCustomMode === 'replace' || el._effCustomMode === 'append') ? 'block' : 'none'};margin-top:6px;padding:6px 8px;background:#fffbeb;border:1px dashed #d97706;border-radius:6px;">
           <div id="pr-eff-custom-title-row" style="font-size:0.82rem;color:#854d0e;display:${el._effCustomMode === 'replace' ? 'block' : 'none'};">Заголовок:
             <input type="text" id="pr-eff-custom-title" value="${_effEsc(el._effCustomTitle)}" placeholder="напр. Работы эффективны в оптимальном режиме" style="width:100%;padding:3px 6px;border:1px solid #fde68a;border-radius:5px;margin-top:3px;">
           </div>
@@ -14057,7 +14169,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       const blk = { id: 'preff', kind: 'adaptation_effectiveness', in_report: true,
         title: 'Оценка эффективности', params: { chapter: 'period', stable_pct: el._effStablePct, eff_dq_good: el._effDqGood, eff_dq_min: el._effDqMin, eff_decline_pct: el._effDeclinePct, eff_border_tol: el._effBorderTol, eff_choke_max: el._effChokeMax, eff_verdict: el._effVerdict, eff_custom_mode: el._effCustomMode, eff_custom_title: el._effCustomTitle, eff_custom_text: el._effCustomText, eff_external_note: el._effExtNote, eff_supply_delay_on: el._effSupplyOn, eff_supply_delay_text: el._effSupplyText, parts: Object.assign({}, parts) },
         data_snapshot: snap };
-      try { if (window.renderChapter) window.renderChapter([blk], { containerId: 'pr-eff-preview', chapterTitle: 'Превью' }); } catch (e) { /* no-op */ }
+      try { if (window.renderChapter) window.renderChapter([blk], { containerId: 'pr-eff-preview', chapterTitle: 'Превью', wellId: state.well?.id }); } catch (e) { /* no-op */ }
     };
     renderPrev();
     $('pr-eff-style')?.addEventListener('change', (e) => {
@@ -14077,7 +14189,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     $('pr-eff-choke-max')?.addEventListener('change', (e) => { el._effChokeMax = parseFloat(e.target.value); if (isNaN(el._effChokeMax)) el._effChokeMax = 10; renderPrev(); });
     $('pr-eff-custom-mode')?.addEventListener('change', (e) => {
       el._effCustomMode = e.target.value || 'off';
-      const box = $('pr-eff-custom-box'); if (box) box.style.display = el._effCustomMode === 'off' ? 'none' : 'block';
+      const box = $('pr-eff-custom-box'); if (box) box.style.display = (el._effCustomMode === 'replace' || el._effCustomMode === 'append') ? 'block' : 'none';
       const tr = $('pr-eff-custom-title-row'); if (tr) tr.style.display = el._effCustomMode === 'replace' ? 'block' : 'none';
       // Автозаполнение текста при переключении на replace/append, если textarea пустой
       if ((el._effCustomMode === 'replace' || el._effCustomMode === 'append') && !el._effCustomText && window.effComputeVerdict) {
@@ -14362,7 +14474,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     if (!box || typeof window.renderChapter !== 'function') return;
     const tmp = { id: 'prcmp-preview', kind: 'period_comparison', title: 'Сравнение метрик',
       in_report: true, params: { chapter: 'period', parts: {} }, data_snapshot: snap };
-    renderChapter([tmp], { containerId: 'pr-cmp-preview', chapterTitle: '' });
+    renderChapter([tmp], { containerId: 'pr-cmp-preview', chapterTitle: '', wellId: state.well?.id });
   }
 
   async function _prSaveCmp() {

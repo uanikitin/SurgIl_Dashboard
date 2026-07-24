@@ -15,6 +15,70 @@
   'use strict';
   function $(id) { return document.getElementById(id); }
 
+  // ────────────────────────────────────────────────────────────────────────────
+  // Динамическая загрузка масок давления для существующих снапшотов
+  // ────────────────────────────────────────────────────────────────────────────
+  var _chapterCfg = {};  // Хранит cfg.wellId для динамической загрузки
+  var _maskCache = {};   // Кеш масок: key = "wellId|dateFrom|dateTo"
+
+  /**
+   * Загружает маски из API, если их нет в снапшоте.
+   * @param {number} wellId - ID скважины
+   * @param {string} dateFrom - начало периода (ISO)
+   * @param {string} dateTo - конец периода (ISO)
+   * @returns {Promise<Array>} - массив масок
+   */
+  async function _fetchMasksIfNeeded(wellId, dateFrom, dateTo) {
+    if (!wellId || !dateFrom || !dateTo) return [];
+    const key = wellId + '|' + dateFrom + '|' + dateTo;
+    if (_maskCache[key]) return _maskCache[key];
+    try {
+      const url = '/api/pressure-masks?well_id=' + wellId +
+        '&dt_from=' + encodeURIComponent(dateFrom) +
+        '&dt_to=' + encodeURIComponent(dateTo) +
+        '&verified_only=true';
+      const resp = await fetch(url);
+      if (!resp.ok) return [];
+      const masks = await resp.json();
+      // Преобразуем в формат для Plotly shapes
+      const formatted = (masks || []).map(function(m) {
+        return {
+          dt_start: m.dt_start,
+          dt_end: m.dt_end,
+          problem_type: m.problem_type,
+          correction_method: m.correction_method,
+          comment: m.reason || ''
+        };
+      });
+      _maskCache[key] = formatted;
+      return formatted;
+    } catch (e) {
+      console.warn('Failed to fetch masks:', e);
+      return [];
+    }
+  }
+
+  /**
+   * Инжектит маски в chart_payload если их нет, и перерисовывает график.
+   * Вызывается после первичной отрисовки графика.
+   * @param {object} chartPayload - объект с dates, p_tube, etc.
+   * @param {string} containerId - id DOM-элемента графика
+   * @param {function} renderFn - функция перерисовки (принимает chartPayload)
+   */
+  async function _ensureMasksAndRerender(chartPayload, containerId, renderFn) {
+    if (!chartPayload || !_chapterCfg.wellId) return;
+    if (chartPayload.masks && chartPayload.masks.length) return; // уже есть
+    const dates = chartPayload.dates || [];
+    if (!dates.length) return;
+    const dateFrom = dates[0];
+    const dateTo = dates[dates.length - 1];
+    const masks = await _fetchMasksIfNeeded(_chapterCfg.wellId, dateFrom, dateTo);
+    if (masks.length) {
+      chartPayload.masks = masks;
+      if (typeof renderFn === 'function') renderFn();
+    }
+  }
+
   // Дефолтный текст блока «Рекомендации (ТПАВ)» для анализа нестабильности.
   // ЗЕРКАЛО: backend/services/adaptation_report_service.py (STABILITY_RECOMMENDATION_DEFAULT)
   // и backend/templates/customer_daily.html (префилл textarea). Менять — во всех трёх.
@@ -57,6 +121,18 @@
       'Имеющихся данных недостаточно для достоверной оценки эффективности технологии. ' +
       'Рекомендуется продолжить наблюдение и выполнить повторную оценку после накопления ' +
       'необходимого объёма статистических данных.' },
+    // Только глава «Адаптация»: средний R < порог, но оптимум R★ ≥ порог → потенциал есть.
+    // text — шаблон с подстановками {..} (см. _effFillText).
+    potential: { title: 'Нестабильный положительный эффект', text:
+      'Период адаптации включает переходные процессы: вывод скважины на установившийся ' +
+      'режим, подбор оптимального ПАВ и режима дозирования. В связи с этим средние ' +
+      'показатели за весь период не являются репрезентативной оценкой потенциала технологии. ' +
+      'В ходе адаптации выделено стабильное окно работы ({opt_days} сут.) с приростом ' +
+      'дебита {dq_opt} тыс.м³/сут относительно режима наблюдения, что превышает ' +
+      'установленный порог значимости. Скважина демонстрирует потенциал к устойчивой ' +
+      'работе при поддержании выявленного режима. Рекомендуется продолжить работы с ' +
+      'ориентацией на параметры оптимального режима и последующим мониторингом показателей ' +
+      'для подтверждения стабильности эффекта.' },
     // Только глава «Отчёт за период»: факт на границе порога, но оптимум порог превышает.
     // text/extra — шаблоны с подстановками {..} (см. _effFillText).
     borderline: { title: 'Работы эффективны в оптимальном режиме', text:
@@ -110,13 +186,16 @@
   // «снижена» (приоритетно). null — сравнения с адаптацией нет.
   // Глава «Отчёт за период» (isPeriod) — правило на ДВЕ дельты: факт (effective/reduced)
   // решает dqR, оптимум добавляет вариант borderline «на границе».
-  // Глава «Адаптация» (isPeriod=false) — прежнее правило по dq (не менять).
+  // Глава «Адаптация» (isPeriod=false) — правило по dq (оптимум), с вариантом
+  // potential (оптимум хорош, средний недотягивает → нестабильный эффект с потенциалом).
   function _effAutoVerdict(dq, effDqGood, effDqMin, declinePct, effDeclineThr,
                            isPeriod, dqR, effBorderTol) {
     const _num = (v) => (v != null && !isNaN(v));
     if (!isPeriod) {
       if (!_num(dq)) return 'nodata';
       if (_num(declinePct) && declinePct >= effDeclineThr) return 'reduced';
+      // potential: оптимум выше порога, но средний за период ниже → переходные процессы
+      if (dq >= effDqGood && _num(dqR) && dqR < effDqGood) return 'potential';
       if (dq >= effDqGood) return 'effective';
       if (dq <= -effDqMin) return 'reduced';
       return 'insufficient';
@@ -124,6 +203,8 @@
     if (!_num(dqR)) return 'nodata';
     if (_num(declinePct) && declinePct >= effDeclineThr) return 'reduced';
     if (_num(dq) && dq >= effDqGood && dqR < effDqGood && dqR >= effDqGood - effBorderTol) return 'borderline';
+    // potential: оптимум выше порога, но средний за период значительно ниже (не borderline)
+    if (_num(dq) && dq >= effDqGood && dqR < effDqGood) return 'potential';
     if (dqR >= effDqGood) return 'effective';
     if (dqR <= -effDqMin) return 'reduced';
     return 'insufficient';
@@ -165,14 +246,21 @@
       if (choke != null && !isNaN(choke) && choke < chokeMax && dqR != null && dqR > 0) {
         extra = _effFillText(V.extra || '', { choke: _effG(choke) });
       }
+    } else if (key === 'potential') {
+      text = _effFillText(text, {
+        dq_opt: fmt(dq),
+        opt_days: _effG(opt.duration_days),
+      });
     }
-    // Свой текст: 'replace' — вместо штатного, 'append' — дополнительным абзацем.
+    // Свой текст: 'replace' — вместо штатного, 'append' — дополнительным абзацем,
+    // 'notes_only' — скрыть основной текст, оставить только заголовок + примечания.
     const mode = p.eff_custom_mode || 'off';
     const ct = String(p.eff_custom_title || '').trim();
     const cx = String(p.eff_custom_text || '').trim();
     let custom = '';
     if (mode === 'replace' && cx) { title = ct || title; text = cx; extra = ''; }
     else if (mode === 'append' && cx) { custom = cx; }
+    else if (mode === 'notes_only') { text = ''; extra = ''; }
     return { key, title, text, extra, custom };
   }
   window.effComputeVerdict = _effComputeVerdict;
@@ -304,6 +392,7 @@
       ['q_segment_chart',       '📈 График Q + сегменты + переломы'],
       ['segments_table',        '📋 Таблица сегментов'],
       ['cp_descriptions',       '🔻 События переломов'],
+      ['changepoints',          '🔻 Таблица точек перелома (ΔQ, ΔΔP)'],
       ['descriptions',          '📝 Описание сегментов (кратко)'],
       ['detailed',              '📑 Развёрнутый анализ сегментов (подробно)'],
       ['extended_metrics',      '📊 Расширенные метрики периода (Stability Score, RI и др.)'],
@@ -818,6 +907,99 @@
     return html;
   }
 
+  // Построение Plotly shapes и annotations из масок давления
+  // Возвращает { shapes: [...], annotations: [...] }
+  function _buildMaskShapesWithLabels(masks) {
+    if (!masks || !masks.length) return { shapes: [], annotations: [] };
+    // Единый жёлтый цвет для всех масок (по запросу пользователя)
+    const MASK_COLOR_YELLOW = '#f59e0b';
+    const MASK_COLORS = {
+      hydrate: MASK_COLOR_YELLOW,
+      comm_loss: MASK_COLOR_YELLOW,
+      sensor_fault: MASK_COLOR_YELLOW,
+      gdis: MASK_COLOR_YELLOW,
+      gsp_switch: MASK_COLOR_YELLOW,
+      well_shutdown: MASK_COLOR_YELLOW,
+      pipeline_maintenance: MASK_COLOR_YELLOW,
+      degradation: MASK_COLOR_YELLOW,
+      purge: MASK_COLOR_YELLOW,
+      manual: MASK_COLOR_YELLOW,
+    };
+    const MASK_LABELS = {
+      hydrate: 'Гидрат',
+      comm_loss: 'Нет связи',
+      sensor_fault: 'Сбой датчика',
+      gdis: 'ГДИС',
+      gsp_switch: 'Перекл. ГСП',
+      well_shutdown: 'Остановка',
+      pipeline_maintenance: 'Обслуж. шлейфа',
+      degradation: 'Деградация',
+      purge: 'Продувка',
+      manual: 'Ручная',
+    };
+    const METHOD_SHORT = {
+      delta_reconstruct: 'ΔP',
+      median_1d: 'мед.1д',
+      median_3d: 'мед.3д',
+      interpolate: 'интерп.',
+      interpolate_noise: 'инт.+шум',
+      bridge_median: 'мост',
+      seasonal_reconstruct: 'сезон',
+      exclude: 'исключ.',
+      zero_flow: 'Q=0',
+      zero_all: '=0',
+      note: 'прим.',
+    };
+    // Hex to rgba converter
+    function hexToRgba(hex, alpha) {
+      var r = parseInt(hex.slice(1, 3), 16);
+      var g = parseInt(hex.slice(3, 5), 16);
+      var b = parseInt(hex.slice(5, 7), 16);
+      return 'rgba(' + r + ',' + g + ',' + b + ',' + alpha + ')';
+    }
+    const shapes = [];
+    const annotations = [];
+    masks.forEach(function (m, idx) {
+      const color = MASK_COLORS[m.problem_type] || '#7b1fa2';
+      const fillColor = color.startsWith('#') ? hexToRgba(color, 0.15) : color;
+      const label = MASK_LABELS[m.problem_type] || m.problem_type || '';
+      const method = METHOD_SHORT[m.correction_method] || m.correction_method || '';
+      const text = label + (method ? ' (' + method + ')' : '');
+      shapes.push({
+        type: 'rect',
+        xref: 'x',
+        yref: 'paper',
+        x0: m.dt_start,
+        x1: m.dt_end,
+        y0: 0,
+        y1: 1,
+        fillcolor: fillColor,
+        line: { color: color, width: 1, dash: 'dot' },
+        layer: 'below',
+      });
+      // Annotation (подпись маски) в левом верхнем углу
+      annotations.push({
+        x: m.dt_start,
+        y: 1,
+        xref: 'x',
+        yref: 'paper',
+        text: text,
+        showarrow: false,
+        font: { size: 9, color: color },
+        bgcolor: 'rgba(255,255,255,0.85)',
+        borderpad: 2,
+        xanchor: 'left',
+        yanchor: 'top',
+      });
+    });
+    return { shapes: shapes, annotations: annotations };
+  }
+
+  // Обратная совместимость — возвращает только shapes
+  function _buildMaskShapes(masks) {
+    return _buildMaskShapesWithLabels(masks).shapes;
+  }
+
   // Рендер 4 Plotly-графиков в контейнеры с префиксом idPrefix.
   // Контейнеры (если включены тогглами): {prefix}pres, {prefix}dp, {prefix}flow, {prefix}mon.
   // Если контейнера нет — график пропускается. Если данных нет — пропускается.
@@ -832,6 +1014,13 @@
     const hasOur = !!(ud && ud.dates && ud.dates.length);
     const ourColor = '#ea580c';
     const ourFill = (alpha) => `rgba(234, 88, 12, ${alpha})`;
+
+    // Маски коррекции давления (полупрозрачные прямоугольники + подписи)
+    const maskData = _buildMaskShapesWithLabels(c.masks || []);
+    const maskShapes = maskData.shapes;
+    const maskAnnotations = maskData.annotations;
+    // FIX: Явный диапазон оси X — только данные, не расширяется под маски
+    const xRange = c.dates.length >= 2 ? [c.dates[0], c.dates[c.dates.length - 1]] : null;
 
     // Давления
     const elPres = document.getElementById(`${idPrefix}pres`);
@@ -850,7 +1039,7 @@
             line:{color:'#fb923c', width:2}, fill:'tozeroy', fillcolor:ourFill(0.12) },
         );
       }
-      try { Plotly.newPlot(elPres, traces, { ...layout, title:'Давления, кгс/см²' }, cfg); }
+      try { Plotly.newPlot(elPres, traces, { ...layout, title:'Давления, кгс/см²', shapes:maskShapes, annotations:maskAnnotations, xaxis: xRange ? {range: xRange} : {} }, cfg); }
       catch (e) { console.warn(e); }
     }
 
@@ -864,7 +1053,7 @@
         traces.push({ x:ud.dates, y:ud.dp, name:'UniTool: ΔP', mode:'lines',
           line:{color:ourColor, width:2}, fill:'tozeroy', fillcolor:ourFill(0.20) });
       }
-      try { Plotly.newPlot(elDp, traces, { ...layout, title:'Перепад давления, кгс/см²' }, cfg); }
+      try { Plotly.newPlot(elDp, traces, { ...layout, title:'Перепад давления, кгс/см²', shapes:maskShapes, annotations:maskAnnotations, xaxis: xRange ? {range: xRange} : {} }, cfg); }
       catch (e) { console.warn(e); }
     }
 
@@ -883,9 +1072,11 @@
       try {
         Plotly.newPlot(elFlow, traces, {
           ...layout, title:'Дебиты и простой',
+          xaxis: xRange ? {range: xRange} : {},
           yaxis:{title:'Q, тыс.м³/сут'},
           yaxis2:{title:'Простой, мин', overlaying:'y', side:'right', showgrid:false, rangemode:'tozero'},
-          barmode:'overlay'
+          barmode:'overlay',
+          shapes:maskShapes, annotations:maskAnnotations
         }, cfg);
       } catch (e) { console.warn(e); }
     }
@@ -903,6 +1094,13 @@
           { x, y:m.map(r=>r.median_q_working),name:'Q раб. мед.', type:'bar', marker:{color:'#86efac'} },
         ], { ...layout, title:'Помесячно: Q', barmode:'group', yaxis:{title:'Q, тыс.м³/сут'} }, cfg);
       } catch (e) { console.warn(e); }
+    }
+
+    // Динамическая загрузка масок если их нет в снапшоте
+    if (!c.masks && _chapterCfg.wellId && c.dates && c.dates.length) {
+      _ensureMasksAndRerender(c, idPrefix, function() {
+        _renderPeriodSnapshotCharts(snap, idPrefix);  // перерисовка с масками
+      });
     }
   }
 
@@ -961,6 +1159,8 @@
     // (зависит от пути сохранения — standalone vs sub-section адаптации).
     const segs = snap.segments_extended
       || (snap.segment_analysis && snap.segment_analysis.segments_extended)
+      || (snap.segment_analysis && snap.segment_analysis.segments)  // fallback для adaptation блоков
+      || snap.segments  // fallback для observation_segment
       || [];
     const cpMarks = snap.cp_marks
       || (snap.segment_analysis && snap.segment_analysis.cp_marks)
@@ -1195,6 +1395,60 @@
                   font-size:0.84rem; line-height:1.55; color:#1f2937;
                   white-space:pre-wrap;">${(t||'').replace(/\*\*/g,'').replace(/</g,'&lt;')}</div>`).join('') +
         `</div>`;
+    }
+
+    // ─── 5. Таблица точек перелома (changepoints) ─────────────────
+    // Та же логика что в _buildObservationSegmentHtml, но для segment_analysis.
+    // cpMarks: [{idx, date, tag, source}], segs: segments_extended с change_dp_pct.
+    if (on('changepoints') && cpMarks.length) {
+      // Тип впадина/вершина по знаку Δ ДО и ПОСЛЕ перелома
+      const SRC = { confirmed: 'подтв. обоими', only_total: 'только Q общ', only_working: 'только Q раб' };
+      // Соединяем cpMarks с segments_extended для получения change_dp_pct и change_pct
+      const segByIdx = {};
+      segs.forEach(s => { if (s.start_idx != null) segByIdx[s.start_idx] = s; });
+      // Проверяем, все ли CP одного типа (для скрытия колонки "Метка")
+      const srcSet = new Set(cpMarks.map(cp => cp.source || 'only_total'));
+      const hideSourceCol = srcSet.size <= 1;
+      let prevM = null;
+      const rowsHtml = cpMarks.map((cp, i) => {
+        const seg = segByIdx[cp.idx] || {};
+        const m = seg.change_pct != null ? seg.change_pct : null;
+        const dpPct = seg.change_dp_pct;
+        let arrow = '—', typ = '—';
+        if (m != null) {
+          if (prevM != null && prevM > 0 && m < 0) { arrow = '∧'; typ = 'вершина'; }
+          else if (prevM != null && prevM < 0 && m > 0) { arrow = '∨'; typ = 'впадина'; }
+          else if (m >= 0) { arrow = '↗'; typ = 'рост'; }
+          else { arrow = '↘'; typ = 'спад'; }
+          prevM = m;
+        }
+        const qd = m != null ? ((m >= 0 ? '+' : '') + Number(m).toFixed(1) + '%') : '—';
+        const dpd = dpPct != null ? ((dpPct >= 0 ? '+' : '') + Number(dpPct).toFixed(0) + '%') : '—';
+        const srcTd = hideSourceCol ? '' : `<td>${_escHtml(SRC[cp.source] || cp.source || '')}</td>`;
+        return `<tr>
+          <td>${_escHtml(cp.date || '—')}</td>
+          <td style="text-align:center;">${_escHtml(cp.tag || ('CP' + (i + 1)))}</td>
+          <td style="text-align:center;">${arrow} ${typ}</td>
+          <td style="text-align:right;">${qd}</td>
+          <td style="text-align:right;">${dpd}</td>
+          ${srcTd}
+        </tr>`;
+      }).join('');
+      const srcHdr = hideSourceCol ? '' : `<th>Метка</th>`;
+      const srcHint = hideSourceCol ? '' : ` Метка «только Q общ» — паспортный дебит (возможный артефакт), «только Q раб» — фактический сдвиг режима, «подтв. обоими» — надёжный.`;
+      html += `<h3 style="margin:14px 0 6px;">🔻 Таблица точек перелома (${cpMarks.length})</h3>
+        <div style="font-size:0.74rem; color:#6b7280; font-style:italic; margin-bottom:5px;">Тип: <b>∧</b> вершина (рост→спад), <b>∨</b> впадина (спад→рост), ↗ рост, ↘ спад.${srcHint}</div>
+        <table class="cd-table" style="font-size:0.78rem; width:100%;">
+          <thead><tr>
+            <th>Дата / время</th>
+            <th>CP</th>
+            <th>Тип</th>
+            <th>ΔQ</th>
+            <th>ΔΔP</th>
+            ${srcHdr}
+          </tr></thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>`;
     }
 
     // ─── 6. Сравнение Q общий ↔ Q рабочий (§11) ───────────────────
@@ -3066,7 +3320,14 @@
         }
       });
 
-      const allShapes = [...downtimeShapes, ...eventShapes];
+      // Shapes + annotations для масок коррекции давления
+      const maskData = _buildMaskShapesWithLabels(c.masks || []);
+      const maskShapes = maskData.shapes;
+      const maskAnnotations = maskData.annotations;
+
+      const allShapes = [...downtimeShapes, ...eventShapes, ...maskShapes];
+      // FIX: Явный диапазон оси X — только данные, не расширяется под маски
+      const xRange = c.dates.length >= 2 ? [c.dates[0], c.dates[c.dates.length - 1]] : null;
 
       // 1) Давления (chart_pressures)
       if (on('chart_pressures')) {
@@ -3093,7 +3354,7 @@
             });
           }
           if (traces.length) {
-            try { Plotly.newPlot(elPres, traces, {...layout, title:'Давления, кгс/см²', yaxis:{title:'кгс/см²'}, shapes:allShapes}, cfg); }
+            try { Plotly.newPlot(elPres, traces, {...layout, title:'Давления, кгс/см²', xaxis: xRange ? {range: xRange} : {}, yaxis:{title:'кгс/см²'}, shapes:allShapes, annotations:maskAnnotations}, cfg); }
             catch(e) { console.warn('obs-pres', e); }
           }
         }
@@ -3108,7 +3369,7 @@
             line:{color:'#ef6c00', width:1.6}, fill:'tozeroy',
             fillcolor:'rgba(239,108,0,0.1)', connectgaps:false
           }];
-          try { Plotly.newPlot(elDp, traces, {...layout, title:'Перепад ΔP, кгс/см²', yaxis:{title:'кгс/см²', rangemode:'tozero'}, shapes:allShapes}, cfg); }
+          try { Plotly.newPlot(elDp, traces, {...layout, title:'Перепад ΔP, кгс/см²', xaxis: xRange ? {range: xRange} : {}, yaxis:{title:'кгс/см²', rangemode:'tozero'}, shapes:allShapes, annotations:maskAnnotations}, cfg); }
           catch(e) { console.warn('obs-dp', e); }
         }
       }
@@ -3136,7 +3397,7 @@
                 line: { color: '#9333ea', width: 2, dash: 'dash' }
               });
             }
-            try { Plotly.newPlot(elQ, traces, {...layout, title:'Дебит Q(t), тыс.м³/сут', yaxis:{title:'тыс.м³/сут'}, shapes:allShapes}, cfg); }
+            try { Plotly.newPlot(elQ, traces, {...layout, title:'Дебит Q(t), тыс.м³/сут', xaxis: xRange ? {range: xRange} : {}, yaxis:{title:'тыс.м³/сут'}, shapes:allShapes, annotations:maskAnnotations}, cfg); }
             catch(e) { console.warn('obs-q', e); }
           }
         }
@@ -3402,6 +3663,13 @@
           catch(e) { console.warn('obs-segment-chart', e); }
         }
       }
+    }
+
+    // Динамическая загрузка масок для observation_analysis блоков
+    if (kind === 'observation_analysis' && c && c.dates && c.dates.length && !c.masks && _chapterCfg.wellId) {
+      _ensureMasksAndRerender(c, bid, function() {
+        _renderObservationBlockCharts(b);  // перерисовка с масками
+      });
     }
   }
 
@@ -5891,11 +6159,19 @@
                      font: {size: 10}, legend: {orientation: 'h', y: -0.18} };
     const cfg = { displaylogo: false, responsive: true, modeBarButtonsToRemove: ['lasso2d', 'select2d'] };
     const dates = cd.map(p => p.t);
+    // FIX: Явный диапазон оси X — только данные, не расширяется под маски
+    const xRange = dates.length >= 2 ? [dates[0], dates[dates.length - 1]] : null;
     const events = snap.adaptation.events_for_chart || [];
 
-    // Создаём вертикальные линии (shapes) для событий
+    // Маски коррекции давления (из снапшота или загруженные)
+    const masks = snap.adaptation.masks || snap.masks || [];
+    const maskData = _buildMaskShapesWithLabels(masks);
+    const maskShapes = maskData.shapes;
+    const maskAnnotations = maskData.annotations;
+
+    // Создаём вертикальные линии (shapes) для событий + маски
     const makeEventShapes = (yMin, yMax) => {
-      const shapes = [];
+      const shapes = [...maskShapes];  // включаем маски
       events.forEach(ev => {
         if (ev.type === 'purge') {
           shapes.push({
@@ -5906,6 +6182,19 @@
       });
       return shapes;
     };
+
+    // Динамическая загрузка масок если их нет (fallback — маски теперь
+    // загружаются с бэкенда в _enrich_blocks_with_masks)
+    if (!masks.length && _chapterCfg.wellId && dates.length) {
+      const dateFrom = dates[0];
+      const dateTo = dates[dates.length - 1];
+      _fetchMasksIfNeeded(_chapterCfg.wellId, dateFrom, dateTo).then(function(loadedMasks) {
+        if (loadedMasks.length) {
+          snap.adaptation.masks = loadedMasks;
+          _renderAdaptationCharts(snap, idPrefix);  // перерисовка с масками
+        }
+      });
+    }
 
     // Создаём маркеры для вбросов реагента
     const makeReagentTrace = (yValues) => {
@@ -5952,6 +6241,8 @@
         Plotly.newPlot(elPres, traces, {
           ...layout, title: { text: 'Давления, кгс/см²', font: {size: 12} },
           shapes: makeEventShapes(pMin, pMax),
+          annotations: maskAnnotations,
+          xaxis: xRange ? { range: xRange } : {},
           yaxis: { title: 'кгс/см²', range: [pMin, pMax] },
         }, cfg);
       } catch (e) { console.warn('adapt chart pres', e); }
@@ -5980,6 +6271,8 @@
         Plotly.newPlot(elDp, traces, {
           ...layout, title: { text: 'Перепад ΔP, кгс/см²', font: {size: 12} },
           shapes: makeEventShapes(dpMin, dpMax),
+          annotations: maskAnnotations,
+          xaxis: xRange ? { range: xRange } : {},
           yaxis: { title: 'кгс/см²', range: [dpMin, dpMax] },
         }, cfg);
       } catch (e) { console.warn('adapt chart dp', e); }
@@ -6019,7 +6312,7 @@
         // 1.9 — отметка окна R★ на графике дебита
         const _flowShapes = makeEventShapes(qMin, qMax);
         const _opt = snap.optimal || {};
-        const _flowAnnos = [];
+        const _flowAnnos = [...maskAnnotations];  // маски + R★
         if (_opt.date_from && _opt.date_to) {
           _flowShapes.push({ type: 'rect', xref: 'x', yref: 'paper',
             x0: _opt.date_from, x1: _opt.date_to, y0: 0, y1: 1,
@@ -6031,6 +6324,7 @@
         Plotly.newPlot(elFlow, traces, {
           ...layout, title: { text: 'Дебит Q, тыс.м³/сут', font: {size: 12} },
           shapes: _flowShapes, annotations: _flowAnnos,
+          xaxis: xRange ? { range: xRange } : {},
           yaxis: { title: 'тыс.м³/сут', range: [qMin, qMax] },
         }, cfg);
       } catch (e) { console.warn('adapt chart flow', e); }
@@ -6828,9 +7122,11 @@
     // Fallback: данные могут лежать в корне или во вложенном segment_analysis
     const segs = snap.segments_extended
       || (snap.segment_analysis && snap.segment_analysis.segments_extended)
+      || (snap.segment_analysis && snap.segment_analysis.segments)  // fallback для adaptation блоков
       || snap.segments || [];
     const cps = snap.cp_marks
       || (snap.segment_analysis && snap.segment_analysis.cp_marks)
+      || (snap.segment_analysis && snap.segment_analysis.changepoints)  // fallback
       || snap.changepoints || [];
 
     if (!cd.dates || !cd.dates.length) {
@@ -7462,6 +7758,8 @@
 
   function renderChapter(allBlocks, cfg) {
     cfg = cfg || {};
+    // Сохраняем wellId для динамической загрузки масок
+    if (cfg.wellId) _chapterCfg.wellId = cfg.wellId;
     var content = $(cfg.containerId);
     var counter = cfg.countId ? $(cfg.countId) : null;
     if (!content) return;

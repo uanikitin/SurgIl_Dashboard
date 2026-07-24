@@ -1061,6 +1061,49 @@ def collect_stage_stats(
     }
 
 
+# Дешёвая заглушка вместо collect_stage_stats — для глав, которые НЕ показывают
+# статистику этапов (well_info/customer_data/works/period). collect_stage_stats
+# гоняет пайплайн давления (~10-30с/вызов) БЕЗУСЛОВНО даже для таких глав — это
+# чистая потеря времени (значения не рендерятся: секции observation/adaptation/
+# comparison выключены include_sections). Заглушка считает ТОЛЬКО даты (well_info
+# §1 показывает observation.date_from) и структурно повторяет collect_stage_stats
+# (все ключи), чтобы build_comparison/generate_stage_narrative/форматтеры не падали.
+# Тяжёлые поля = None, счётчики = 0, списки пустые.
+def _empty_stage_stats(
+    date_from: date | datetime, date_to: date | datetime,
+    dp_threshold: float = 0.1,
+) -> dict[str, Any]:
+    dt_from = _to_dt(date_from, end_of_day=False)
+    dt_to = _to_dt(date_to, end_of_day=True)
+    duration_h = _duration_hours(dt_from, dt_to)
+    duration_days = max(1, int((duration_h + 23.9999) // 24))
+    return {
+        "date_from": dt_from, "date_to": dt_to,
+        "duration_days": duration_days,
+        "duration_hours": round(duration_h, 2),
+        "duration_label": _duration_days_str(dt_from, dt_to),
+        "p_tube_median": None, "p_line_median": None, "dp_median": None,
+        "p_tube_avg": None, "p_line_avg": None, "dp_avg": None,
+        "dp_trend": None, "p_tube_trend": None, "p_line_trend": None, "q_trend": None,
+        "flow_median": None, "flow_avg": None, "flow_cumulative": None,
+        "actual_avg_flow": None, "q_min": None, "q_max": None, "q_max_time": None,
+        "hours_with_data": 0, "working_hours": 0, "downtime_hours": 0,
+        "utilization_pct": None, "working_days": 0, "dp_threshold": dp_threshold,
+        "downtime_periods_list": [],
+        "downtime_loss": None,
+        "purge_count": 0,
+        "purge_venting_count": 0, "purge_venting_hours": 0.0, "purge_buildup_hours": 0.0,
+        "purge_loss_total": None, "purge_cycles": [],
+        "other_events": [],
+        "reagent_count": 0, "reagent_qty": 0.0, "reagent_stats": [],
+        "reagent_interval_avg_h": None,
+        "pressure_chart_path": None, "dp_chart_path": None,
+        "flow_chart_path": None, "combined_chart_path": None,
+        "chart_data": [], "events_for_chart": [], "events_all": [],
+        "_source": "skipped",
+    }
+
+
 # ═══════════════════════════════════════════════════════════════════
 # Рендеринг графиков для многодневных периодов
 # ═══════════════════════════════════════════════════════════════════
@@ -3473,6 +3516,14 @@ def collect_report_data(
     _need_reagent = include_reagent_effectiveness and (fast_chapter_only in (None, "adaptation"))
     _need_tiles   = (fast_chapter_only in (None, "observation", "adaptation"))
     _need_map     = render_charts and (fast_chapter_only in (None, "well_info"))
+    # Главы, которые НЕ показывают статистику этапов наблюдения/адаптации/сравнения
+    # (проверено по шаблону: well_info ссылается лишь на observation.date_from —
+    # дешёвую входную дату; customer_data/works/period — вообще не ссылаются).
+    # Для них obs_stats/adapt_stats берём заглушкой (_empty_stage_stats) вместо
+    # тяжёлого collect_stage_stats. НЕ трогаем observation/adaptation/charts_compare/
+    # comparison (им статистика нужна; у comparison _need_obs/_need_adapt=False, но
+    # данные требуются — поэтому гейт по белому списку глав, а не по _need_*).
+    _skip_stage_stats = fast_chapter_only in ("well_info", "customer_data", "works", "period")
     # render_charts для самих stage_stats — выключаем при превью блока
     # (внутри §3.4/§4.7 рендерим графики на каждый блок отдельно).
     _stage_render = render_charts and not fast_block_only
@@ -3832,21 +3883,26 @@ def collect_report_data(
     # Сбор статистики этапа наблюдения по ФАКТИЧЕСКИМ датам.
     # Для obs_stats: сначала ищем snapshot observation_analysis, если нет —
     # fallback на collect_stage_stats.
-    _obs_snapshot = _find_matching_observation_block(_early_blocks, _io_from, _io_to)
-    _obs_from_snap = (
-        _stats_from_observation_snapshot(_obs_snapshot, _io_from, _io_to)
-        if _obs_snapshot else None
-    )
-    if _obs_from_snap:
-        obs_stats = _obs_from_snap
-        log.debug("obs_stats for well %s: using snapshot", well.number)
+    if _skip_stage_stats:
+        # Глава не показывает статистику наблюдения — только даты (well_info §1).
+        obs_stats = _empty_stage_stats(_io_from, _io_to, dp_threshold)
+        log.debug("obs_stats for well %s: skipped (глава без статистики этапов)", well.number)
     else:
-        obs_stats = collect_stage_stats(
-            db, well, choke_mm, _io_from, _io_to,
-            render_charts=(_stage_render and _need_obs), chart_tag="obs",
-            dp_threshold=dp_threshold,
+        _obs_snapshot = _find_matching_observation_block(_early_blocks, _io_from, _io_to)
+        _obs_from_snap = (
+            _stats_from_observation_snapshot(_obs_snapshot, _io_from, _io_to)
+            if _obs_snapshot else None
         )
-        log.debug("obs_stats for well %s: live calculation (no matching snapshot)", well.number)
+        if _obs_from_snap:
+            obs_stats = _obs_from_snap
+            log.debug("obs_stats for well %s: using snapshot", well.number)
+        else:
+            obs_stats = collect_stage_stats(
+                db, well, choke_mm, _io_from, _io_to,
+                render_charts=(_stage_render and _need_obs), chart_tag="obs",
+                dp_threshold=dp_threshold,
+            )
+            log.debug("obs_stats for well %s: live calculation (no matching snapshot)", well.number)
     # Описание: приоритет у явного override, затем snapshot, затем well_status.note
     obs_stats["description"] = (
         obs_description_override
@@ -3879,12 +3935,17 @@ def collect_report_data(
         except Exception:
             log.exception("detect_optimal_windows failed for well %s", well.id)
 
-    adapt_stats = collect_stage_stats(
-        db, well, choke_mm, adapt_from, adapt_to,
-        render_charts=(_stage_render and _need_adapt), chart_tag="adapt",
-        highlight_windows=optimal_candidates if optimal_candidates else None,
-        dp_threshold=dp_threshold,
-    )
+    if _skip_stage_stats:
+        # Глава не показывает статистику адаптации — заглушка вместо пайплайна.
+        adapt_stats = _empty_stage_stats(adapt_from, adapt_to, dp_threshold)
+        log.debug("adapt_stats for well %s: skipped (глава без статистики этапов)", well.number)
+    else:
+        adapt_stats = collect_stage_stats(
+            db, well, choke_mm, adapt_from, adapt_to,
+            render_charts=(_stage_render and _need_adapt), chart_tag="adapt",
+            highlight_windows=optimal_candidates if optimal_candidates else None,
+            dp_threshold=dp_threshold,
+        )
     adapt_stats["description"] = (
         adapt_description_override
         if adapt_description_override is not None
@@ -7658,6 +7719,18 @@ EFF_EXPERT_VERDICTS = {
         "Имеющихся данных недостаточно для достоверной оценки эффективности технологии. "
         "Рекомендуется продолжить наблюдение и выполнить повторную оценку после накопления "
         "необходимого объёма статистических данных.")},
+    # Только глава «Адаптация»: средний R < порог, но оптимум R★ ≥ порог → потенциал есть.
+    # text — шаблон с подстановками {..} (см. _eff_fill_text).
+    "potential": {"title": "Нестабильный положительный эффект", "text": (
+        "Период адаптации включает переходные процессы: вывод скважины на установившийся "
+        "режим, подбор оптимального ПАВ и режима дозирования. В связи с этим средние "
+        "показатели за весь период не являются репрезентативной оценкой потенциала технологии. "
+        "В ходе адаптации выделено стабильное окно работы ({opt_days} сут.) с приростом "
+        "дебита {dq_opt} тыс.м³/сут относительно режима наблюдения, что превышает "
+        "установленный порог значимости. Скважина демонстрирует потенциал к устойчивой "
+        "работе при поддержании выявленного режима. Рекомендуется продолжить работы с "
+        "ориентацией на параметры оптимального режима и последующим мониторингом показателей "
+        "для подтверждения стабильности эффекта.")},
     # Только глава «Отчёт за период»: факт на границе порога, но оптимум порог превышает.
     # text/extra — шаблоны с подстановками {..} (см. _eff_fill_text).
     "borderline": {"title": "Работы эффективны в оптимальном режиме", "text": (
@@ -7728,12 +7801,16 @@ def _eff_auto_verdict(dq, eff_dq_good: float, eff_dq_min: float,
 
     Глава «Отчёт за период» (is_period) — правило на ДВЕ дельты: факт (effective/
     reduced) решает dq_r, оптимум добавляет вариант borderline «на границе».
-    Глава «Адаптация» (is_period=False) — прежнее правило по dq (не менять)."""
+    Глава «Адаптация» (is_period=False) — правило по dq (оптимум), с вариантом
+    potential (оптимум хорош, средний недотягивает → нестабильный эффект с потенциалом)."""
     if not is_period:
         if dq is None:
             return "nodata"
         if decline_pct is not None and decline_pct >= eff_decline_thr:
             return "reduced"
+        # potential: оптимум выше порога, но средний за период ниже → переходные процессы
+        if dq >= eff_dq_good and dq_r is not None and dq_r < eff_dq_good:
+            return "potential"
         if dq >= eff_dq_good:
             return "effective"
         if dq <= -eff_dq_min:
@@ -7746,6 +7823,9 @@ def _eff_auto_verdict(dq, eff_dq_good: float, eff_dq_min: float,
     if (dq is not None and dq >= eff_dq_good
             and dq_r < eff_dq_good and dq_r >= eff_dq_good - eff_border_tol):
         return "borderline"
+    # potential: оптимум выше порога, но средний за период значительно ниже (не borderline)
+    if dq is not None and dq >= eff_dq_good and dq_r < eff_dq_good:
+        return "potential"
     if dq_r >= eff_dq_good:
         return "effective"
     if dq_r <= -eff_dq_min:
@@ -7805,7 +7885,13 @@ def _eff_compute_verdict(snap: dict, p: dict) -> dict:
         if (choke is not None and choke < choke_max
                 and dq_r is not None and dq_r > 0):
             extra = _eff_fill_text(V.get("extra", ""), {"choke": _eff_g(choke)})
-    # Свой текст: 'replace' — вместо штатного, 'append' — дополнительным абзацем.
+    elif key == "potential":
+        text = _eff_fill_text(text, {
+            "dq_opt": _fmt_num(dq),
+            "opt_days": _eff_g(opt.get("duration_days")),
+        })
+    # Свой текст: 'replace' — вместо штатного, 'append' — дополнительным абзацем,
+    # 'notes_only' — скрыть основной текст, оставить только заголовок + примечания.
     mode = p.get("eff_custom_mode") or "off"
     ct = str(p.get("eff_custom_title") or "").strip()
     cx = str(p.get("eff_custom_text") or "").strip()
@@ -7816,6 +7902,10 @@ def _eff_compute_verdict(snap: dict, p: dict) -> dict:
         extra = ""
     elif mode == "append" and cx:
         custom = cx
+    elif mode == "notes_only":
+        # Скрыть основной текст вердикта; примечания (external/supply) покажутся отдельно.
+        text = ""
+        extra = ""
     return {"key": key, "title": title, "text": text, "extra": extra, "custom": custom}
 
 
@@ -8088,10 +8178,11 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None) ->
             # Берём данные из снапшота — это то, что было проанализировано
             chart_data = adapt.get("chart_data") or []
             events = adapt.get("events_for_chart") or []
+            masks = adapt.get("masks") or []
 
             if chart_data:
                 prefix = (TEMP_DIR / f"adapt_block_{block_id}_w{well_id}").resolve()
-                paths = render_adaptation_charts_from_snapshot(chart_data, events, prefix)
+                paths = render_adaptation_charts_from_snapshot(chart_data, events, prefix, masks=masks)
                 chart_pressures = paths.get("pressures")
                 chart_dp = paths.get("dp")
                 chart_flow = paths.get("flow")

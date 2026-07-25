@@ -202,9 +202,9 @@
     }
     if (!_num(dqR)) return 'nodata';
     if (_num(declinePct) && declinePct >= effDeclineThr) return 'reduced';
-    if (_num(dq) && dq >= effDqGood && dqR < effDqGood && dqR >= effDqGood - effBorderTol) return 'borderline';
-    // potential: оптимум выше порога, но средний за период значительно ниже (не borderline)
-    if (_num(dq) && dq >= effDqGood && dqR < effDqGood) return 'potential';
+    // borderline: оптимум выше порога, средний за период ниже → показываем borderline
+    // (раньше было potential, но его текст подходит только для Адаптации)
+    if (_num(dq) && dq >= effDqGood && dqR < effDqGood) return 'borderline';
     if (dqR >= effDqGood) return 'effective';
     if (dqR <= -effDqMin) return 'reduced';
     return 'insufficient';
@@ -5521,8 +5521,6 @@
         const degr = s.degradation_slope != null
           ? `<span style="color:${s.degradation_slope < 0 ? '#b91c1c' : '#059669'};">${s.degradation_slope >= 0 ? '+' : ''}${s.degradation_slope.toFixed(3)}/ИРВ</span>`
           : '—';
-        const flags = (s.flags || []).map(f =>
-          `<span style="display:inline-block; margin:1px; padding:1px 6px; border-radius:8px; background:#f3f4f6; color:#4b5563; font-size:0.72rem;">${_escHtml(f)}</span>`).join('');
         // НОВОЕ: Реакция и Эффективность раздельно
         const rCat = s.reaction_category || '—';
         const rColor = reactionColors[rCat] || '#9ca3af';
@@ -5541,7 +5539,6 @@
           <td style="${td}"><span style="display:inline-block;padding:2px 8px;border-radius:10px;font-size:0.72rem;font-weight:700;color:#fff;background:${rColor}">${_escHtml(rCat)}</span></td>
           <td style="${td}"><span style="display:inline-block;padding:2px 8px;border-radius:10px;font-size:0.72rem;font-weight:700;color:#fff;background:${eColor}">${_escHtml(eCat)}</span></td>
           <td style="${td}">${degr}</td>
-          <td style="${tdL} font-size:0.74rem;">${flags}</td>
         </tr>`;
       }
       html += `<div style="font-weight:600; color:#5b21b6; margin:6px 0 2px;">Табл. Шкала эффективности реагентов</div>
@@ -5555,8 +5552,7 @@
           <b>>Bl</b> — % времени ΔP ≥ baseline (2ч до вброса);
           <b>Реакция</b> — немедленный отклик на вброс (выраженная/умеренная/слабо выраженная);
           <b>Эффективность</b> — удержание ΔP относительно базовых уровней (высокая/хорошая/средняя/низкая);
-          <b>Деградация</b> — тренд от вброса к вбросу;
-          <b>Флаги</b> — предупреждения.
+          <b>Деградация</b> — тренд от вброса к вбросу.
         </div>
         <div style="overflow-x:auto; margin-bottom:8px;">
         <table style="width:100%; border-collapse:collapse; font-size:0.82rem;">
@@ -5564,7 +5560,7 @@
             <th style="${thL}">Реагент</th><th style="${th}">Вбросов</th><th style="${th}">Валидных</th>
             <th style="${th}">Σ qty</th><th style="${th}">Q/шт</th><th style="${th}">ΔP</th>
             <th style="${th}">Эфф,ч</th><th style="${th}">ΔP×T</th><th style="${th}">>Bl</th><th style="${th}">Реакция</th><th style="${th}">Эффективн.</th>
-            <th style="${th}">Деград.</th><th style="${thL}">Флаги</th>
+            <th style="${th}">Деград.</th>
           </tr></thead><tbody>${body}</tbody>
         </table></div>`;
 
@@ -7878,6 +7874,16 @@
        html += '<div style="color:#dc2626;font-size:0.8rem;">Блок #' + (b && b.id) + ': ошибка рендера.</div>';
      }
     });
+
+    // ─── Завершающий текст раздела (cfg.obsConclusion) ───
+    // Для главы «Наблюдение» — текст, который включается/редактируется в wizard step 3.
+    if (cfg.obsConclusion && cfg.obsConclusion.enabled && cfg.obsConclusion.text) {
+      var concText = _escHtml(cfg.obsConclusion.text).replace(/\n/g, '<br>');
+      html += '<div style="margin-top:20px; padding:14px 16px; background:#f0fdf4; border:1px solid #86efac; border-radius:8px;">' +
+        '<h4 style="margin:0 0 10px; font-size:0.95rem; color:#166534;">📝 Выводы по результатам наблюдения</h4>' +
+        '<div style="font-size:0.88rem; color:#374151; line-height:1.6; white-space:pre-wrap;">' + concText + '</div></div>';
+    }
+
     content.innerHTML = html;
 
     // Графики — опционально (следующий под-шаг). Без них движок рендерит текст.

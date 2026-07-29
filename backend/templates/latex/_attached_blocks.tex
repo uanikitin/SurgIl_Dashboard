@@ -104,7 +104,8 @@
   'pc_kiv': 'Влияние продувок на RBD (КИВ): снижение на',
   'pc_loss': 'Расчётные потери добычи из-за простоя при продувках:',
   'pc_gas': 'Суммарные потери газа при продувках (стравлено в атмосферу):',
-  'fig_seg': '\VAR{_T.fig_seg}',
+  'fig_seg': 'Сегментный анализ: суточный $Q$ с трендами, переломами и кластерами простоев.',
+  'fig_seg_low': 'Нижняя панель --- длительность простоев по дням.',
   'u_min': 'мин',
   'u_h': 'ч',
   'u_pp': 'п.п.',
@@ -230,6 +231,7 @@
   'pc_loss': 'Estimated production loss due to blowdown downtime:',
   'pc_gas': 'Total gas losses during blowdowns (vented to atmosphere):',
   'fig_seg': 'Segment analysis: daily $Q$ with trends, changepoints and downtime clusters.',
+  'fig_seg_low': 'Lower panel --- downtime duration by day.',
   'u_min': 'min',
   'u_h': 'h',
   'u_pp': 'pp',
@@ -1838,16 +1840,14 @@ Score & \VAR{ab.score_fmt} \\
 \begin{center}
 \includegraphics[width=\textwidth]{\VAR{plotly_charts[k_seg_block]}}
 \end{center}
-{\scriptsize \textbf{Рис.~\VAR{_secpfx}\VAR{loop.index}.1.} \VAR{_T.fig_seg}
-Нижняя панель --- длительность простоев по дням.}
+{\scriptsize \textbf{Рис.~\VAR{_secpfx}\VAR{loop.index}.1.} \VAR{_T.fig_seg} \VAR{_T.fig_seg_low}}
 \vspace{0.4em}
 \BLOCK{ elif ab.chart_q_path }
 \vspace{0.3em}
 \begin{center}
 \includegraphics[width=\textwidth]{\VAR{ab.chart_q_path}}
 \end{center}
-{\scriptsize \textbf{Рис.~\VAR{_secpfx}\VAR{loop.index}.1.} \VAR{_T.fig_seg}
-Нижняя панель --- длительность простоев по дням.}
+{\scriptsize \textbf{Рис.~\VAR{_secpfx}\VAR{loop.index}.1.} \VAR{_T.fig_seg} \VAR{_T.fig_seg_low}}
 \vspace{0.4em}
 \BLOCK{ endif }
 \BLOCK{ endif }

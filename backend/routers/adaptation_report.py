@@ -2126,46 +2126,6 @@ def _chapter_html_pdf_response(db: Session, well_id: int, chapter: str):
     return resp
 
 
-class BriefReportRequest(BaseModel):
-    """Запрос сокращённого отчёта (отдельная сборка из снапшотов)."""
-    well_id: int
-    # 'ru' (дефолт) | 'en'
-    report_lang: str = "ru"
-    # Сегментный анализ — подробности, включается по желанию.
-    brief_segments: bool = True
-    # Какие периодные отчёты включить. Пусто/None → все утверждённые.
-    period_report_ids: list[int] | None = None
-
-
-@router.post("/brief-pdf")
-def brief_pdf_post(req: BriefReportRequest, db: Session = Depends(get_db)):
-    """PDF сокращённого отчёта: все главы + периоды, всё из снапшотов.
-
-    ОТДЕЛЬНЫЙ путь сборки (backend/services/brief_report_service.py + свой
-    шаблон brief_report.tex). Полный отчёт не затрагивается: у него свой
-    эндпоинт /preview-pdf и свой шаблон.
-    """
-    from backend.services.brief_report_service import build_brief_pdf
-
-    lang = req.report_lang if req.report_lang in ("ru", "en") else "ru"
-    try:
-        pdf_path = build_brief_pdf(
-            db, req.well_id, report_lang=lang,
-            brief_segments=req.brief_segments,
-            period_report_ids=req.period_report_ids or None,
-        )
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
-    except Exception:
-        log.exception("brief-pdf failed for well %s", req.well_id)
-        raise HTTPException(status_code=500, detail="Не удалось собрать сокращённый отчёт")
-
-    fname = f"brief_report_well_{req.well_id}_{lang}.pdf"
-    resp = FileResponse(path=str(pdf_path), media_type="application/pdf", filename=fname)
-    resp.headers["Content-Disposition"] = f'inline; filename="{fname}"'
-    return resp
-
-
 @router.post("/preview-pdf")
 def preview_pdf_post(
     req: CustomDatesRequest,

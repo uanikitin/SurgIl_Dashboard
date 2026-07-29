@@ -201,11 +201,37 @@ def render_baseline_tile_charts(
     p_line = df["p_line"].astype(float).values
     flow = df["flow_rate"].astype(float).values if "flow_rate" in df.columns else None
 
+    # Загружаем маски коррекции давления
+    masks = []
+    try:
+        from backend.services.pressure_mask_service import load_active_masks
+        dt_start_utc = datetime.fromisoformat(dt_start)
+        dt_end_utc = datetime.fromisoformat(dt_end)
+        raw_masks = load_active_masks(well_id, dt_start_utc, dt_end_utc, verified_only=True)
+        # Конвертируем в Кунград для matplotlib
+        for m in raw_masks:
+            masks.append({
+                "dt_start": m["dt_start"] + timedelta(hours=5),
+                "dt_end": m["dt_end"] + timedelta(hours=5),
+                "problem_type": m["problem_type"],
+            })
+    except Exception as exc:
+        log.warning("baseline tile charts: failed to load masks: %s", exc)
+
+    def _add_mask_zones(ax):
+        """Добавляет маски на график (единый жёлтый цвет)."""
+        if not masks:
+            return
+        MASK_COLOR_YELLOW = "#f59e0b"
+        for m in masks:
+            ax.axvspan(m["dt_start"], m["dt_end"], color=MASK_COLOR_YELLOW, alpha=0.15, zorder=0)
+
     import matplotlib.dates as mdates
 
     # ── Pressures ──
     try:
         fig, ax = plt.subplots(figsize=(11.5, 3.5), dpi=dpi)
+        _add_mask_zones(ax)  # Маски под графиками
         ax.plot(x, p_tube, color="#2563eb", linewidth=0.7, label="P трубное")
         ax.plot(x, p_line, color="#dc2626", linewidth=0.7, label="P линейное")
         ax.set_title("Давления", fontsize=10, color="#374151")
@@ -230,6 +256,7 @@ def render_baseline_tile_charts(
     try:
         dp = np.maximum(0.0, p_tube - p_line)
         fig, ax = plt.subplots(figsize=(11.5, 3.0), dpi=dpi)
+        _add_mask_zones(ax)  # Маски под графиками
         ax.plot(x, dp, color="#ea580c", linewidth=0.7, label="ΔP")
         ax.set_title("ΔP, кгс/см²", fontsize=10, color="#374151")
         ax.set_ylabel("кгс/см²", fontsize=8, color="#374151")
@@ -252,6 +279,7 @@ def render_baseline_tile_charts(
     if flow is not None:
         try:
             fig, ax = plt.subplots(figsize=(11.5, 3.0), dpi=dpi)
+            _add_mask_zones(ax)  # Маски под графиками
             ax.plot(x, flow, color="#16a34a", linewidth=0.7, label="Q")
             ax.set_title("Q дебит", fontsize=10, color="#374151")
             ax.set_ylabel("тыс.м³/сут", fontsize=8, color="#374151")
@@ -325,12 +353,35 @@ def build_observation_chart_payload(
     dp = (p_tube - p_line).clip(lower=0.0)
     flow = d["flow_rate"].astype(float) if "flow_rate" in d.columns else None
 
+    # Загружаем активные маски для визуализации
+    masks = []
+    try:
+        from backend.services.pressure_mask_service import load_active_masks
+        # Конвертируем период обратно в UTC для загрузки масок
+        dt_start_utc = datetime.fromisoformat(ds)
+        dt_end_utc = datetime.fromisoformat(de)
+        raw_masks = load_active_masks(well_id, dt_start_utc, dt_end_utc, verified_only=True)
+        # Конвертируем временные метки масок в Кунград (+5ч) для frontend
+        kungrad_offset = timedelta(hours=5)
+        for m in raw_masks:
+            masks.append({
+                "dt_start": (m["dt_start"] + kungrad_offset).isoformat(),
+                "dt_end": (m["dt_end"] + kungrad_offset).isoformat(),
+                "problem_type": m["problem_type"],
+                "correction_method": m["correction_method"],
+                "affected_sensor": m["affected_sensor"],
+                "comment": m.get("reason") or "",
+            })
+    except Exception as exc:
+        log.warning("observation chart payload: failed to load masks: %s", exc)
+
     return {
         "dates": [t.isoformat() for t in d.index],
         "p_wellhead": _arr(p_tube),
         "p_flowline": _arr(p_line),
         "dp": _arr(dp),
         "q_gas_total": _arr(flow) if flow is not None else [],
+        "masks": masks,
     }
 
 
@@ -343,6 +394,7 @@ def render_adaptation_charts_from_snapshot(
     events: list[dict] | None,
     output_prefix: str | Path,
     *, dpi: int = DEF_DPI,
+    masks: list[dict] | None = None,
 ) -> dict[str, Optional[str]]:
     """Рендерит 3 PNG из данных снапшота adaptation_period_analysis.
 
@@ -354,6 +406,7 @@ def render_adaptation_charts_from_snapshot(
         chart_data: список точек [{t, p_tube, p_line, dp, q}, ...]
         events: список событий [{t, type: 'purge'|'reagent', ...}, ...]
         output_prefix: префикс пути для PNG файлов
+        masks: список масок [{dt_start, dt_end, problem_type, ...}, ...]
 
     Returns:
         {'pressures': path|None, 'dp': path|None, 'flow': path|None}
@@ -364,6 +417,19 @@ def render_adaptation_charts_from_snapshot(
     import matplotlib.dates as mdates
 
     out: dict[str, Optional[str]] = {"pressures": None, "dp": None, "flow": None}
+
+    def _add_mask_zones(ax):
+        """Добавляет полупрозрачные прямоугольники масок на график (единый жёлтый цвет)."""
+        if not masks:
+            return
+        MASK_COLOR_YELLOW = "#f59e0b"
+        for m in masks:
+            try:
+                dt_start = datetime.fromisoformat(str(m.get("dt_start")).replace("Z", "+00:00"))
+                dt_end = datetime.fromisoformat(str(m.get("dt_end")).replace("Z", "+00:00"))
+                ax.axvspan(dt_start, dt_end, color=MASK_COLOR_YELLOW, alpha=0.15, zorder=0)
+            except (ValueError, TypeError, AttributeError):
+                continue
 
     if not chart_data:
         log.warning("render_adaptation_charts_from_snapshot: chart_data is empty")
@@ -440,6 +506,7 @@ def render_adaptation_charts_from_snapshot(
     # ── График давлений (P tube + P line) ──
     try:
         fig, ax = plt.subplots(figsize=(11.5, 3.5), dpi=dpi)
+        _add_mask_zones(ax)  # Маски под графиками
         ax.plot(dates, p_tube, color="#2563eb", linewidth=0.7, label="P трубное")
         ax.plot(dates, p_line, color="#dc2626", linewidth=0.7, label="P линейное")
         _add_event_markers(ax, np.concatenate([p_tube, p_line]))
@@ -463,6 +530,7 @@ def render_adaptation_charts_from_snapshot(
     # ── График ΔP ──
     try:
         fig, ax = plt.subplots(figsize=(11.5, 3.0), dpi=dpi)
+        _add_mask_zones(ax)  # Маски под графиками
         ax.plot(dates, dp, color="#ea580c", linewidth=0.7, label="ΔP")
         ax.fill_between(dates, dp, alpha=0.15, color="#ea580c")
         _add_event_markers(ax, dp)
@@ -485,6 +553,7 @@ def render_adaptation_charts_from_snapshot(
     # ── График Q (дебит) ──
     try:
         fig, ax = plt.subplots(figsize=(11.5, 3.0), dpi=dpi)
+        _add_mask_zones(ax)  # Маски под графиками
         ax.plot(dates, q, color="#16a34a", linewidth=0.7, label="Q")
         ax.fill_between(dates, q, alpha=0.15, color="#16a34a")
         _add_event_markers(ax, q)

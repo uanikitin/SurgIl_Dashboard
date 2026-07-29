@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Отчёт об адаптации — Скв. №{{ well.number }}</title>
+  <style>
+    @page { size: A4; margin: 1.5cm; }
+    @media print {
+      body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .no-print { display: none !important; }
+      .page-break { page-break-before: always; }
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Times New Roman", Times, serif;
+      font-size: 10pt;
+      line-height: 1.4;
+      color: #000;
+      margin: 0;
+      padding: 1.5cm;
+      background: #fff;
+    }
+    h1, h2, h3, h4 { margin: 0.5em 0 0.3em; }
+    h1 { font-size: 14pt; }
+    h2 { font-size: 12pt; border-bottom: 1px solid #ccc; padding-bottom: 0.2em; }
+    h3 { font-size: 11pt; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 0.5em 0;
+      font-size: 9pt;
+    }
+    th, td {
+      border: 1px solid #999;
+      padding: 4px 6px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: #f5f5f5; font-weight: 600; }
+    .text-center { text-align: center; }
+    .text-right { text-align: right; }
+    .text-muted { color: #666; }
+    .text-small { font-size: 8pt; }
+    .text-warning { color: #b45309; }
+    .mb-1 { margin-bottom: 0.5em; }
+    .mb-2 { margin-bottom: 1em; }
+    .mt-1 { margin-top: 0.5em; }
+    .mt-2 { margin-top: 1em; }
+    .header-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1em;
+      padding-bottom: 0.5em;
+      border-bottom: 2px solid #333;
+    }
+    .header-meta .doc-number { font-size: 9pt; color: #666; }
+    .warnings-box {
+      background: #fff7ed;
+      border: 1px solid #fdba74;
+      border-radius: 4px;
+      padding: 8px 12px;
+      margin: 0.5em 0;
+    }
+    .warnings-box h4 { margin: 0 0 0.3em; color: #9a3412; font-size: 9pt; }
+    .warnings-box ul { margin: 0; padding-left: 1.2em; }
+    .chart-img {
+      max-width: 100%;
+      height: auto;
+      display: block;
+      margin: 0.5em auto;
+    }
+    .chart-caption {
+      text-align: center;
+      font-size: 8pt;
+      color: #666;
+      margin-top: 0.3em;
+    }
+    .comparison-row-better { background: #dcfce7; }
+    .comparison-row-worse { background: #fee2e2; }
+    .delta-positive { color: #16a34a; }
+    .delta-negative { color: #dc2626; }
+    .section { margin-bottom: 1.5em; }
+    .subsection { margin-bottom: 1em; }
+    .narrative {
+      font-size: 9pt;
+      text-align: justify;
+      margin: 0.5em 0;
+      white-space: pre-wrap;
+    }
+    .signatures-table { margin-top: 2em; }
+    .signatures-table td { border: none; padding: 1em 2em; vertical-align: bottom; }
+    .signature-line { border-bottom: 1px solid #000; width: 200px; display: inline-block; }
+    .print-btn {
+      position: fixed;
+      top: 1em;
+      right: 1em;
+      padding: 8px 16px;
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 10pt;
+      z-index: 1000;
+    }
+    .print-btn:hover { background: #1d4ed8; }
+  </style>
+</head>
+<body>
+
+<button class="print-btn no-print" onclick="window.print()">🖨️ Печать</button>
+
+{# ═══════════════════════════════════════════════════════════════
+   ТИТУЛЬНЫЙ БЛОК
+   ═══════════════════════════════════════════════════════════════ #}
+{% if include_sections.get('title_meta_table', true) %}
+<div class="header-meta">
+  <div>
+    <h1>Отчёт об адаптации работы скважины №{{ well.number }}</h1>
+    <div class="text-muted">{{ well.name or '' }}</div>
+  </div>
+  <div class="doc-number">
+    Документ №{{ doc_number }}<br>
+    Сформировано: {{ generated_at }}
+  </div>
+</div>
+
+<table class="mb-2">
+  <tr>
+    <th>Горизонт</th>
+    <th>Штуцер</th>
+    <th>Этап наблюдения</th>
+    <th>Этап адаптации</th>
+  </tr>
+  <tr>
+    <td>{{ well.horizon or '—' }}</td>
+    <td>{{ well.choke_mm or '—' }} мм</td>
+    <td>{{ observation.date_from }} — {{ observation.date_to }} ({{ observation.duration_days }} сут.)</td>
+    <td>{{ adaptation.date_from }} — {{ adaptation.date_to }} ({{ adaptation.duration_days }} сут.)</td>
+  </tr>
+</table>
+{% endif %}
+
+{# Предупреждения #}
+{% if include_sections.get('warnings_list', true) and warnings %}
+<div class="warnings-box">
+  <h4>⚠️ Предупреждения</h4>
+  <ul>
+    {% for w in warnings %}
+    <li>{{ w }}</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+{# ═══════════════════════════════════════════════════════════════
+   §1. ТЕХНИЧЕСКИЕ ДАННЫЕ
+   ═══════════════════════════════════════════════════════════════ #}
+{% if include_sections.get('well_info', true) %}
+<div class="section">
+  <h2>1. Технические данные</h2>
+
+  {% if include_sections.get('well_summary_table', true) %}
+  <div class="subsection">
+    <p class="text-small text-muted">Табл. 1.1. Сводные параметры.</p>
+    <table>
+      <tr><th style="width:40%">Параметр</th><th>Значение</th></tr>
+      <tr><td>Номер скважины</td><td>{{ well.number }}</td></tr>
+      <tr><td>Наименование</td><td>{{ well.name or '—' }}</td></tr>
+      <tr><td>Пласт / Горизонт</td><td>{{ well.horizon or '—' }}</td></tr>
+      <tr><td>Диаметр штуцера, мм</td><td>{{ well.choke_mm or '—' }}</td></tr>
+      <tr><td>Дата начала наблюдения</td><td>{{ observation.date_from }}</td></tr>
+    </table>
+  </div>
+  {% endif %}
+
+  {% if include_sections.get('well_location_map', true) and well.map_chart_path %}
+  <div class="subsection">
+    <img src="{{ well.map_chart_path }}" alt="Карта расположения" class="chart-img" style="max-height: 250px;">
+    <p class="chart-caption">Рис. 1.1. Расположение относительно соседних скважин.</p>
+  </div>
+  {% endif %}
+
+  {% if include_sections.get('well_construction_table', true) and well.construction %}
+  <div class="subsection">
+    <h3>1.2. Конструкция скважины</h3>
+    <p class="text-small text-muted">Табл. 1.2. Параметры конструкции.</p>
+    <table>
+      <tr><th style="width:60%">Параметр</th><th>Значение</th></tr>
+      {% if well.construction.prod_casing_diam_mm is not none %}
+      <tr><td>Диаметр эксплуатационной колонны, мм</td><td>{{ well.construction.prod_casing_diam_mm }}</td></tr>
+      {% endif %}
+      {% if well.construction.prod_casing_depth_m is not none %}
+      <tr><td>Глубина спуска эксплуатационной колонны, м</td><td>{{ well.construction.prod_casing_depth_m }}</td></tr>
+      {% endif %}
+      {% if well.construction.current_bottomhole_m is not none %}
+      <tr><td>Текущий забой, м</td><td>{{ well.construction.current_bottomhole_m }}</td></tr>
+      {% endif %}
+      {% if well.construction.tubing_diam_mm is not none %}
+      <tr><td>Диаметр НКТ, мм</td><td>{{ well.construction.tubing_diam_mm }}</td></tr>
+      {% endif %}
+      {% if well.construction.tubing_shoe_depth_m is not none %}
+      <tr><td>Глубина башмака НКТ, м</td><td>{{ well.construction.tubing_shoe_depth_m }}</td></tr>
+      {% endif %}
+    </table>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
+{# ═══════════════════════════════════════════════════════════════
+   §2. АНАЛИЗ ИСХОДНЫХ ДАННЫХ (ЗАКАЗЧИК)
+   ═══════════════════════════════════════════════════════════════ #}
+{% if include_sections.get('customer_data', true) and customer_chapter %}
+<div class="section page-break">
+  <h2>2. Анализ исходных данных</h2>
+
+  {% for period in customer_chapter.periods %}
+  <div class="subsection">
+    <h3>Период: {{ period.period_from }} — {{ period.period_to }}</h3>
+    {% if period.description %}
+    <p class="narrative">{{ period.description }}</p>
+    {% endif %}
+
+    {% if period.period_summary %}
+    <p class="narrative">{{ period.period_summary }}</p>
+    {% endif %}
+
+    {% if include_sections.get('customer_describe_table', true) and period.stats %}
+    <p class="text-small text-muted mt-1">Описательная статистика периода.</p>
+    <table>
+      <tr>
+        <th>Показатель</th>
+        <th>P труб., атм</th>
+        <th>P лин., атм</th>
+        <th>ΔP, атм</th>
+        <th>Q, тыс.м³/сут</th>
+      </tr>
+      <tr>
+        <td>Среднее</td>
+        <td>{{ "%.1f"|format(period.stats.p_tube_mean or 0) }}</td>
+        <td>{{ "%.1f"|format(period.stats.p_line_mean or 0) }}</td>
+        <td>{{ "%.2f"|format(period.stats.dp_mean or 0) }}</td>
+        <td>{{ "%.1f"|format(period.stats.q_mean or 0) }}</td>
+      </tr>
+      <tr>
+        <td>Мин</td>
+        <td>{{ "%.1f"|format(period.stats.p_tube_min or 0) }}</td>
+        <td>{{ "%.1f"|format(period.stats.p_line_min or 0) }}</td>
+        <td>{{ "%.2f"|format(period.stats.dp_min or 0) }}</td>
+        <td>{{ "%.1f"|format(period.stats.q_min or 0) }}</td>
+      </tr>
+      <tr>
+        <td>Макс</td>
+        <td>{{ "%.1f"|format(period.stats.p_tube_max or 0) }}</td>
+        <td>{{ "%.1f"|format(period.stats.p_line_max or 0) }}</td>
+        <td>{{ "%.2f"|format(period.stats.dp_max or 0) }}</td>
+        <td>{{ "%.1f"|format(period.stats.q_max or 0) }}</td>
+      </tr>
+    </table>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{# ═══════════════════════════════════════════════════════════════
+   §3. ЭТАП НАБЛЮДЕНИЯ
+   ═══════════════════════════════════════════════════════════════ #}
+{% if include_sections.get('observation', true) %}
+<div class="section page-break">
+  <h2>3. Этап наблюдения</h2>
+
+  {% if include_sections.get('obs_period_description', true) %}
+  <div class="subsection">
+    <p><strong>Период:</strong> {{ observation.date_from }} — {{ observation.date_to }} ({{ observation.duration_days }} сут.)</p>
+    {% if observation.description %}
+    <p class="narrative">{{ observation.description }}</p>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if include_sections.get('obs_working_params_table', true) %}
+  <div class="subsection">
+    <p class="text-small text-muted">Табл. 3.1. Рабочие параметры этапа наблюдения.</p>
+    <table>
+      <tr>
+        <th>Показатель</th>
+        <th>Медиана</th>
+      </tr>
+      <tr>
+        <td>P трубное, атм</td>
+        <td>{{ observation.p_tube_median_fmt }}</td>
+      </tr>
+      <tr>
+        <td>P линейное, атм</td>
+        <td>{{ observation.p_line_median_fmt }}</td>
+      </tr>
+      <tr>
+        <td>ΔP, атм</td>
+        <td>{{ observation.dp_median_fmt }}</td>
+      </tr>
+      <tr>
+        <td>Q, тыс.м³/сут</td>
+        <td>{{ observation.flow_median_fmt }}</td>
+      </tr>
+      <tr>
+        <td>Время работы, ч</td>
+        <td>{{ observation.working_hours_fmt }}</td>
+      </tr>
+      <tr>
+        <td>Время простоя, ч</td>
+        <td>{{ observation.downtime_hours_fmt }}</td>
+      </tr>
+      <tr>
+        <td>Утилизация, %</td>
+        <td>{{ observation.utilization_pct_fmt }}</td>
+      </tr>
+    </table>
+  </div>
+  {% endif %}
+
+  {% if include_sections.get('obs_combined_chart', true) and observation.chart_path %}
+  <div class="subsection">
+    <img src="{{ observation.chart_path }}" alt="График наблюдения" class="chart-img">
+    <p class="chart-caption">Рис. 3.1. Комбинированный график этапа наблюдения (P/ΔP/Q).</p>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
+{# ═══════════════════════════════════════════════════════════════
+   §4. ЭТАП АДАПТАЦИИ
+   ═══════════════════════════════════════════════════════════════ #}
+{% if include_sections.get('adaptation', true) %}
+<div class="section page-break">
+  <h2>4. Этап адаптации</h2>
+
+  {% if include_sections.get('adapt_period_description', true) %}
+  <div class="subsection">
+    <p><strong>Период:</strong> {{ adaptation.date_from }} — {{ adaptation.date_to }} ({{ adaptation.duration_days }} сут.)</p>
+    {% if adaptation.description %}
+    <p class="narrative">{{ adaptation.description }}</p>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if include_sections.get('adapt_working_params_table', true) %}
+  <div class="subsection">
+    <p class="text-small text-muted">Табл. 4.1. Рабочие параметры этапа адаптации.</p>
+    <table>
+      <tr>
+        <th>Показатель</th>
+        <th>Медиана</th>
+      </tr>
+      <tr>
+        <td>P трубное, атм</td>
+        <td>{{ adaptation.p_tube_median_fmt }}</td>
+      </tr>
+      <tr>
+        <td>P линейное, атм</td>
+        <td>{{ adaptation.p_line_median_fmt }}</td>
+      </tr>
+      <tr>
+        <td>ΔP, атм</td>
+        <td>{{ adaptation.dp_median_fmt }}</td>
+      </tr>
+      <tr>
+        <td>Q, тыс.м³/сут</td>
+        <td>{{ adaptation.flow_median_fmt }}</td>
+      </tr>
+      <tr>
+        <td>Время работы, ч</td>
+        <td>{{ adaptation.working_hours_fmt }}</td>
+      </tr>
+      <tr>
+        <td>Время простоя, ч</td>
+        <td>{{ adaptation.downtime_hours_fmt }}</td>
+      </tr>
+      <tr>
+        <td>Утилизация, %</td>
+        <td>{{ adaptation.utilization_pct_fmt }}</td>
+      </tr>
+    </table>
+  </div>
+  {% endif %}
+
+  {% if include_sections.get('adapt_combined_chart', true) and adaptation.chart_path %}
+  <div class="subsection">
+    <img src="{{ adaptation.chart_path }}" alt="График адаптации" class="chart-img">
+    <p class="chart-caption">Рис. 4.1. Комбинированный график этапа адаптации (P/ΔP/Q).</p>
+  </div>
+  {% endif %}
+
+  {# Оптимальный режим R★ #}
+  {% if optimal_regime %}
+  <div class="subsection mt-2">
+    <h3>4.2. Оптимальный режим (R★)</h3>
+    {% if include_sections.get('optimal_window_table', true) %}
+    <p class="text-small text-muted">Табл. 4.2. Параметры оптимального режима.</p>
+    <table>
+      <tr>
+        <th>Показатель</th>
+        <th>Медиана</th>
+      </tr>
+      <tr>
+        <td>P трубное, атм</td>
+        <td>{{ optimal_regime.p_tube_median_fmt }}</td>
+      </tr>
+      <tr>
+        <td>ΔP, атм</td>
+        <td>{{ optimal_regime.dp_median_fmt }}</td>
+      </tr>
+      <tr>
+        <td>Q, тыс.м³/сут</td>
+        <td>{{ optimal_regime.flow_median_fmt }}</td>
+      </tr>
+    </table>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
+{# ═══════════════════════════════════════════════════════════════
+   §5. ГРАФИКИ СРАВНЕНИЯ
+   ═══════════════════════════════════════════════════════════════ #}
+{% if include_sections.get('charts_compare', true) and comparison_charts %}
+<div class="section page-break">
+  <h2>5. Графики сравнения</h2>
+
+  {% if include_sections.get('cmp_pressure_pair', true) and comparison_charts.pressure_obs and comparison_charts.pressure_adapt %}
+  <div class="subsection">
+    <h3>5.1. Давление</h3>
+    <div style="display: flex; gap: 1em; flex-wrap: wrap;">
+      <div style="flex: 1; min-width: 300px;">
+        <img src="{{ comparison_charts.pressure_obs }}" alt="P наблюдение" class="chart-img">
+        <p class="chart-caption">Наблюдение</p>
+      </div>
+      <div style="flex: 1; min-width: 300px;">
+        <img src="{{ comparison_charts.pressure_adapt }}" alt="P адаптация" class="chart-img">
+        <p class="chart-caption">Адаптация</p>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if include_sections.get('cmp_dp_pair', true) and comparison_charts.dp_obs and comparison_charts.dp_adapt %}
+  <div class="subsection">
+    <h3>5.2. Перепад давления (ΔP)</h3>
+    <div style="display: flex; gap: 1em; flex-wrap: wrap;">
+      <div style="flex: 1; min-width: 300px;">
+        <img src="{{ comparison_charts.dp_obs }}" alt="ΔP наблюдение" class="chart-img">
+        <p class="chart-caption">Наблюдение</p>
+      </div>
+      <div style="flex: 1; min-width: 300px;">
+        <img src="{{ comparison_charts.dp_adapt }}" alt="ΔP адаптация" class="chart-img">
+        <p class="chart-caption">Адаптация</p>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if include_sections.get('cmp_flow_pair', true) and comparison_charts.flow_obs and comparison_charts.flow_adapt %}
+  <div class="subsection">
+    <h3>5.3. Дебит (Q)</h3>
+    <div style="display: flex; gap: 1em; flex-wrap: wrap;">
+      <div style="flex: 1; min-width: 300px;">
+        <img src="{{ comparison_charts.flow_obs }}" alt="Q наблюдение" class="chart-img">
+        <p class="chart-caption">Наблюдение</p>
+      </div>
+      <div style="flex: 1; min-width: 300px;">
+        <img src="{{ comparison_charts.flow_adapt }}" alt="Q адаптация" class="chart-img">
+        <p class="chart-caption">Адаптация</p>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
+{# ═══════════════════════════════════════════════════════════════
+   §6. СВОДНОЕ СРАВНЕНИЕ
+   ═══════════════════════════════════════════════════════════════ #}
+{% if include_sections.get('comparison', true) %}
+<div class="section page-break">
+  <h2>6. Сводное сравнение этапов</h2>
+
+  {% if include_sections.get('summary_comparison_table', true) and comparison %}
+  <div class="subsection">
+    <p class="text-small text-muted">Табл. 6.1. Сравнение показателей наблюдения и адаптации.</p>
+    <table>
+      <tr>
+        <th>Показатель</th>
+        <th>Наблюдение</th>
+        <th>Адаптация</th>
+        <th>Δ (абс.)</th>
+        <th>Δ (%)</th>
+      </tr>
+      <tr>
+        <td>P трубное (медиана), атм</td>
+        <td>{{ observation.p_tube_median_fmt }}</td>
+        <td>{{ adaptation.p_tube_median_fmt }}</td>
+        <td class="{{ 'delta-positive' if (comparison.delta_p_tube or 0) >= 0 else 'delta-negative' }}">
+          {{ comparison.delta_p_tube_fmt }}
+        </td>
+        <td>{{ comparison.delta_p_tube_pct_fmt }}</td>
+      </tr>
+      <tr>
+        <td>ΔP (медиана), атм</td>
+        <td>{{ observation.dp_median_fmt }}</td>
+        <td>{{ adaptation.dp_median_fmt }}</td>
+        <td class="{{ 'delta-positive' if (comparison.delta_dp or 0) >= 0 else 'delta-negative' }}">
+          {{ comparison.delta_dp_fmt }}
+        </td>
+        <td>{{ comparison.delta_dp_pct_fmt }}</td>
+      </tr>
+      <tr>
+        <td>Q (медиана), тыс.м³/сут</td>
+        <td>{{ observation.flow_median_fmt }}</td>
+        <td>{{ adaptation.flow_median_fmt }}</td>
+        <td class="{{ 'delta-positive' if (comparison.delta_flow_median or 0) >= 0 else 'delta-negative' }}">
+          {{ comparison.delta_flow_median_fmt }}
+        </td>
+        <td>{{ comparison.delta_flow_median_pct_fmt }}</td>
+      </tr>
+      <tr>
+        <td>Утилизация, %</td>
+        <td>{{ observation.utilization_pct_fmt }}</td>
+        <td>{{ adaptation.utilization_pct_fmt }}</td>
+        <td class="{{ 'delta-positive' if (comparison.delta_utilization_pct or 0) >= 0 else 'delta-negative' }}">
+          {{ comparison.delta_utilization_pct_fmt }}
+        </td>
+        <td>—</td>
+      </tr>
+      <tr>
+        <td>Продувок (шт.)</td>
+        <td>{{ observation.purge_count or 0 }}</td>
+        <td>{{ adaptation.purge_count or 0 }}</td>
+        <td>{{ comparison.delta_purge_count_fmt }}</td>
+        <td>—</td>
+      </tr>
+    </table>
+  </div>
+  {% endif %}
+
+  {% if include_sections.get('conclusions_list', true) and conclusions %}
+  <div class="subsection mt-2">
+    <h3>Выводы</h3>
+    <ul>
+      {% for c in conclusions %}
+      <li>{{ c }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
+{# ═══════════════════════════════════════════════════════════════
+   ПОДПИСИ
+   ═══════════════════════════════════════════════════════════════ #}
+{% if include_sections.get('signatures_table', true) %}
+<div class="section mt-2">
+  <table class="signatures-table" style="border: none; width: 100%;">
+    <tr>
+      <td style="width: 50%;">
+        <p><strong>Исполнитель:</strong></p>
+        <p class="mt-2"><span class="signature-line"></span></p>
+        <p class="text-small text-muted">подпись / дата</p>
+      </td>
+      <td style="width: 50%;">
+        <p><strong>Заказчик:</strong></p>
+        <p class="mt-2"><span class="signature-line"></span></p>
+        <p class="text-small text-muted">подпись / дата</p>
+      </td>
+    </tr>
+  </table>
+</div>
+{% endif %}
+
+<p class="text-center text-small text-muted mt-2">
+  Документ сформирован автоматически системой SurgIl Dashboard · {{ generated_at }}
+</p>
+
+</body>
+</html>

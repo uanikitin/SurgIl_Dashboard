@@ -1,0 +1,318 @@
+{% extends "base.html" %}
+{% block title %}Контроль документации · СУРГИЛ{% endblock %}
+{% block content %}
+<div class="page-dashboard" style="max-width:1500px;margin:0 auto;">
+  <header class="dashboard-header" style="display:flex;align-items:center;gap:12px;">
+    <a href="/" class="back-btn">←</a>
+    <h1>Контроль полноты документации</h1>
+  </header>
+
+  {% if msg %}
+  <div style="margin:12px 0;padding:10px 14px;border-radius:8px;
+       background:{{ '#fee2e2' if msg_type=='error' else '#dcfce7' }};
+       color:{{ '#991b1b' if msg_type=='error' else '#166534' }};">{{ msg }}</div>
+  {% endif %}
+
+  {% if not unlocked %}
+  {# ── Второй пароль: вход / первичная установка ── #}
+  <section style="max-width:420px;margin:60px auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px;background:#fff;">
+    {% if has_password %}
+    <h3 style="margin:0 0 6px;">🔒 Второй пароль</h3>
+    <p style="color:#6b7280;font-size:14px;margin:0 0 14px;">Раздел защищён персональным паролем администратора.</p>
+    <form method="post" action="/doc-control/unlock">
+      <input type="hidden" name="year" value="{{ year }}"><input type="hidden" name="month" value="{{ month }}">
+      <input type="password" name="password" placeholder="Пароль" required autofocus
+             style="width:100%;padding:10px;border:1px solid #d1d5db;border-radius:8px;margin-bottom:10px;">
+      <button type="submit" style="width:100%;padding:10px;background:#2563eb;color:#fff;border:none;border-radius:8px;cursor:pointer;">Открыть доступ</button>
+    </form>
+    {% else %}
+    <h3 style="margin:0 0 6px;">🔑 Задать второй пароль</h3>
+    <p style="color:#6b7280;font-size:14px;margin:0 0 14px;">Персональный пароль для раздела контроля документации (мин. 6 символов).</p>
+    <form method="post" action="/doc-control/set-password">
+      <input type="hidden" name="year" value="{{ year }}"><input type="hidden" name="month" value="{{ month }}">
+      <input type="password" name="new_password" placeholder="Новый пароль" required minlength="6"
+             style="width:100%;padding:10px;border:1px solid #d1d5db;border-radius:8px;margin-bottom:10px;">
+      <button type="submit" style="width:100%;padding:10px;background:#2563eb;color:#fff;border:none;border-radius:8px;cursor:pointer;">Задать и войти</button>
+    </form>
+    {% endif %}
+  </section>
+
+  {% else %}
+  {# ── Селектор месяца ── #}
+  <section style="display:flex;align-items:center;gap:14px;margin:16px 0;flex-wrap:wrap;">
+    <form method="get" action="/doc-control" style="display:flex;gap:8px;align-items:center;">
+      <select name="month" style="padding:7px;border-radius:8px;border:1px solid #d1d5db;">
+        {% for m in range(1,13) %}<option value="{{ m }}" {{ 'selected' if m==month else '' }}>{{ '%02d'|format(m) }}</option>{% endfor %}
+      </select>
+      <input type="number" name="year" value="{{ year }}" style="padding:7px;width:95px;border-radius:8px;border:1px solid #d1d5db;">
+      <button type="submit" style="padding:7px 16px;background:#2563eb;color:#fff;border:none;border-radius:8px;cursor:pointer;">Показать</button>
+    </form>
+    <div id="dc-summary" style="font-size:14px;color:#374151;"></div>
+    <details style="margin-left:auto;font-size:13px;">
+      <summary style="cursor:pointer;color:#6b7280;">Сменить второй пароль</summary>
+      <form method="post" action="/doc-control/set-password" style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;">
+        <input type="hidden" name="year" value="{{ year }}"><input type="hidden" name="month" value="{{ month }}">
+        <input type="password" name="current_password" placeholder="Текущий" required style="padding:6px;border:1px solid #d1d5db;border-radius:6px;">
+        <input type="password" name="new_password" placeholder="Новый (мин. 6)" required minlength="6" style="padding:6px;border:1px solid #d1d5db;border-radius:6px;">
+        <button type="submit" style="padding:6px 12px;border:none;background:#374151;color:#fff;border-radius:6px;cursor:pointer;">Сменить</button>
+      </form>
+    </details>
+  </section>
+
+  <div id="dc-warnings" style="display:none;margin:8px 0;padding:8px 12px;border-radius:8px;background:#fef3c7;color:#92400e;font-size:13px;"></div>
+
+  {# ── Табы ── #}
+  <div style="display:flex;gap:4px;margin:16px 0 12px;border-bottom:1px solid #e5e7eb;">
+    <button class="dc-tab dc-tab-active" data-tab="matrix" onclick="dcSwitchTab('matrix')">Матрица документов</button>
+    <button class="dc-tab" data-tab="financial" onclick="dcSwitchTab('financial')">Финансовый контроль</button>
+  </div>
+
+  <style>
+    .dc-tab{padding:10px 18px;border:none;background:none;font-size:14px;color:#6b7280;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;}
+    .dc-tab:hover{color:#374151;}
+    .dc-tab-active{color:#2563eb;border-bottom-color:#2563eb;font-weight:500;}
+    .dc-table{width:100%;border-collapse:collapse;background:#fff;border-radius:10px;overflow:hidden;}
+    .dc-table th,.dc-table td{border:1px solid #e5e7eb;padding:10px 12px;font-size:14px;vertical-align:top;}
+    .dc-table th{background:#f8fafc;text-align:left;}
+    .dc-cell{cursor:pointer;border-radius:8px;padding:6px 8px;margin-bottom:4px;}
+    .dc-cell:hover{filter:brightness(0.96);}
+    .dc-ok{background:#dcfce7;color:#166534;}
+    .dc-warn{background:#fef3c7;color:#92400e;}
+    .dc-missing{background:#fee2e2;color:#991b1b;}
+    .dc-empty{color:#9ca3af;}
+    .dc-amount{font-size:12.5px;color:#374151;margin-top:2px;}
+    .dc-modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.45);display:none;z-index:60;}
+    .dc-modal{position:fixed;top:6vh;left:50%;transform:translateX(-50%);width:min(720px,94vw);
+      max-height:86vh;overflow:auto;background:#fff;border-radius:12px;padding:20px 22px;z-index:61;display:none;}
+    .dc-check{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid #f1f5f9;}
+    .dc-check .st{flex:0 0 auto;}
+    .dc-fix{font-size:12.5px;color:#2563eb;text-decoration:none;border:1px solid #bfdbfe;border-radius:6px;padding:2px 8px;white-space:nowrap;}
+    .dc-metrics td{border:1px solid #e5e7eb;padding:4px 8px;font-size:13px;}
+  </style>
+
+  {# ── Таб: Матрица документов ── #}
+  <div id="dc-view-matrix">
+    <table class="dc-table" id="dc-matrix">
+      <thead><tr><th style="width:110px;">Скважина</th><th>Наблюдение</th><th>Адаптация</th><th>Оптимизация</th></tr></thead>
+      <tbody><tr><td colspan="4" style="text-align:center;color:#9ca3af;">Загрузка…</td></tr></tbody>
+    </table>
+  </div>
+
+  {# ── Таб: Финансовый контроль ── #}
+  <div id="dc-view-financial" style="display:none;">
+    <div id="dc-fin-summary" style="margin-bottom:12px;padding:10px 14px;background:#f8fafc;border-radius:8px;font-size:14px;"></div>
+    <table class="dc-table" id="dc-fin-table">
+      <thead>
+        <tr>
+          <th style="width:100px;">Скважина</th>
+          <th>Адаптация</th>
+          <th>Оптимизация</th>
+          <th style="width:200px;">Проблемы</th>
+        </tr>
+      </thead>
+      <tbody><tr><td colspan="4" style="text-align:center;color:#9ca3af;">Загрузка…</td></tr></tbody>
+    </table>
+  </div>
+
+  <div class="dc-modal-bg" id="dc-modal-bg" onclick="dcCloseModal()"></div>
+  <div class="dc-modal" id="dc-modal"></div>
+
+  <script>
+  const DC_YEAR = {{ year }}, DC_MONTH = {{ month }};
+  const DC_ICON = {ok:'✅', warn:'⚠️', missing:'❌', na:'➖'};
+  let dcData = null;
+  let dcFinData = null;
+  let dcCurrentTab = 'matrix';
+
+  function dcSwitchTab(tab) {
+    dcCurrentTab = tab;
+    document.querySelectorAll('.dc-tab').forEach(btn => {
+      btn.classList.toggle('dc-tab-active', btn.dataset.tab === tab);
+    });
+    document.getElementById('dc-view-matrix').style.display = tab === 'matrix' ? 'block' : 'none';
+    document.getElementById('dc-view-financial').style.display = tab === 'financial' ? 'block' : 'none';
+    if (tab === 'financial' && !dcFinData) dcLoadFinancial();
+  }
+
+  function dcFmtMoney(v) {
+    if (v == null) return null;
+    return v.toLocaleString('ru-RU', {maximumFractionDigits: 2}) + ' сум';
+  }
+
+  async function dcLoad() {
+    const tbody = document.querySelector('#dc-matrix tbody');
+    try {
+      const r = await fetch(`/api/doc-control/data?year=${DC_YEAR}&month=${DC_MONTH}`);
+      if (!r.ok) throw new Error(await r.text());
+      dcData = await r.json();
+    } catch (e) {
+      tbody.innerHTML = `<tr><td colspan="4" style="color:#991b1b;">Ошибка загрузки: ${e.message}</td></tr>`;
+      return;
+    }
+    // сводка
+    const src = dcData.amount_source === 'act'
+      ? `по акту ${dcData.act ? dcData.act.doc_number : ''}`
+      : 'предварительно, акт не создан';
+    document.getElementById('dc-summary').innerHTML =
+      `Итого к оплате: <b>${dcFmtMoney(dcData.totals.amount) || '—'}</b>` +
+      ` (с НДС ${dcFmtMoney(dcData.totals.amount_with_vat) || '—'}) · <i>${src}</i>`;
+    const warnBox = document.getElementById('dc-warnings');
+    if (dcData.warnings && dcData.warnings.length) {
+      warnBox.style.display = 'block';
+      warnBox.textContent = '⚠ ' + dcData.warnings.join('; ');
+    } else warnBox.style.display = 'none';
+
+    if (!dcData.wells.length) {
+      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#9ca3af;">Нет этапов, пересекающихся с выбранным месяцем</td></tr>';
+      return;
+    }
+    const STAGES = ['Наблюдение', 'Адаптация', 'Оптимизация'];
+    tbody.innerHTML = dcData.wells.map((w, wi) => {
+      const cells = STAGES.map(stage => {
+        const entries = w.stages.filter(s => s.stage === stage);
+        if (!entries.length) return '<td class="dc-empty">—</td>';
+        const inner = entries.map(s => {
+          const si = w.stages.indexOf(s);
+          const period = `${s.dt_start.split('-').reverse().join('.')} — ${s.dt_end ? s.dt_end.split('-').reverse().join('.') : 'тек.'}`;
+          const amount = dcFmtMoney(s.amount);
+          return `<div class="dc-cell dc-${s.worst}" onclick="dcOpenModal(${wi},${si})">
+            ${DC_ICON[s.worst]} <b>${s.readiness_pct == null ? '—' : s.readiness_pct + '%'}</b>
+            <span style="font-size:12px;">${period}</span>
+            ${amount ? `<div class="dc-amount">${amount}${s.amount_source === 'expected' ? ' <i>(предв.)</i>' : ''}</div>` : ''}
+          </div>`;
+        }).join('');
+        return `<td>${inner}</td>`;
+      }).join('');
+      return `<tr><th>№ ${w.well_number}</th>${cells}</tr>`;
+    }).join('');
+  }
+
+  function dcOpenModal(wi, si) {
+    const w = dcData.wells[wi], s = w.stages[si];
+    const checks = s.checks.map(c => {
+      const fix = c.fix_url ? `<a class="dc-fix" href="${c.fix_url}" target="_blank">Создать / исправить →</a>` : '';
+      const approve = (c.id === 'report' && c.report_id && c.state === 'warn')
+        ? `<button class="dc-fix" style="cursor:pointer;background:#dcfce7;border-color:#86efac;color:#166534;" onclick="dcApprove(${c.report_id})">✅ Утвердить</button>` : '';
+      return `<div class="dc-check">
+        <span class="st">${DC_ICON[c.state]}</span>
+        <div style="flex:1;"><b>${c.label}</b>${c.detail ? `<div style="font-size:13px;color:#6b7280;">${c.detail}</div>` : ''}</div>
+        ${fix}${approve}
+      </div>`;
+    }).join('');
+    const metrics = s.metrics ? `
+      <h4 style="margin:14px 0 6px;">Базовые метрики <span style="font-weight:400;color:#9ca3af;font-size:12.5px;">(на момент снапшота ${s.metrics.as_of})</span></h4>
+      <table class="dc-metrics" style="border-collapse:collapse;">
+        ${s.metrics.items.map(m => `<tr><td>${m.label}</td><td style="text-align:right;"><b>${m.value.toLocaleString('ru-RU', {maximumFractionDigits: 2})}</b></td></tr>`).join('')}
+      </table>` : '';
+    const amount = dcFmtMoney(s.amount);
+    document.getElementById('dc-modal').innerHTML = `
+      <div style="display:flex;align-items:center;gap:10px;">
+        <h3 style="margin:0;">Скв. ${w.well_number} · ${s.stage}</h3>
+        <span style="color:#6b7280;font-size:13.5px;">${s.dt_start.split('-').reverse().join('.')} — ${s.dt_end ? s.dt_end.split('-').reverse().join('.') : 'текущий'}</span>
+        <button onclick="dcCloseModal()" style="margin-left:auto;border:none;background:none;font-size:20px;cursor:pointer;color:#6b7280;">✕</button>
+      </div>
+      ${amount ? `<div style="margin:8px 0;font-size:14px;">К оплате: <b>${amount}</b>${s.amount_source === 'expected' ? ' <i style="color:#92400e;">(предварительно, акт не создан)</i>' : ''}</div>` : ''}
+      <div style="margin-top:8px;">${checks}</div>
+      ${metrics}`;
+    document.getElementById('dc-modal-bg').style.display = 'block';
+    document.getElementById('dc-modal').style.display = 'block';
+  }
+
+  function dcCloseModal() {
+    document.getElementById('dc-modal-bg').style.display = 'none';
+    document.getElementById('dc-modal').style.display = 'none';
+  }
+
+  async function dcApprove(reportId) {
+    if (!confirm('Утвердить отчёт? Статус изменится на «утверждён».')) return;
+    try {
+      const r = await fetch(`/api/period-report/${reportId}/approve`, {method: 'POST'});
+      if (!r.ok) throw new Error(await r.text());
+      dcCloseModal();
+      await dcLoad();
+    } catch (e) {
+      alert('Ошибка утверждения: ' + e.message);
+    }
+  }
+
+  dcLoad();
+
+  // ─────────────────────── финансовый контроль ───────────────────────
+
+  async function dcLoadFinancial() {
+    const tbody = document.querySelector('#dc-fin-table tbody');
+    const summaryBox = document.getElementById('dc-fin-summary');
+    try {
+      const r = await fetch(`/api/doc-control/financial?year=${DC_YEAR}&month=${DC_MONTH}`);
+      if (!r.ok) throw new Error(await r.text());
+      dcFinData = await r.json();
+    } catch (e) {
+      tbody.innerHTML = `<tr><td colspan="4" style="color:#991b1b;">Ошибка: ${e.message}</td></tr>`;
+      return;
+    }
+
+    // Сводка
+    const s = dcFinData.summary;
+    const actLabel = dcFinData.act ? `Акт: ${dcFinData.act.doc_number}` : '<span style="color:#92400e;">Акт не создан</span>';
+    summaryBox.innerHTML = `
+      ${actLabel} ·
+      Скважин: <b>${s.total_wells}</b> ·
+      С проблемами: <b style="color:${s.with_issues ? '#dc2626' : '#16a34a'};">${s.with_issues}</b> ·
+      Адаптаций: ${s.adaptation_in_act}/${s.adaptation_expected} ·
+      Оптимизаций: ${s.optimization_in_act}/${s.optimization_expected}
+    `;
+
+    if (!dcFinData.wells.length) {
+      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#9ca3af;">Нет данных за выбранный месяц</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = dcFinData.wells.map(w => {
+      const adaptCell = dcRenderFinCell(w.adaptation, 'adapt');
+      const optCell = dcRenderFinCell(w.optimization, 'opt');
+      const issuesCell = w.issues.length
+        ? `<td style="color:#991b1b;font-size:13px;">${w.issues.map(i => '• ' + i).join('<br>')}</td>`
+        : '<td style="color:#16a34a;">✓</td>';
+      return `<tr><th>№ ${w.well_number}</th>${adaptCell}${optCell}${issuesCell}</tr>`;
+    }).join('');
+  }
+
+  function dcRenderFinCell(data, type) {
+    if (!data) return '<td class="dc-empty">—</td>';
+
+    let cls = '', icon = '', text = '';
+    if (data.status === 'ok') {
+      cls = 'dc-ok'; icon = '✅';
+    } else if (data.status === 'missing') {
+      cls = 'dc-missing'; icon = '❌';
+    } else if (data.status === 'mismatch') {
+      cls = 'dc-warn'; icon = '⚠️';
+    } else if (data.status === 'extra') {
+      cls = 'dc-warn'; icon = '❓';
+    }
+
+    if (type === 'adapt') {
+      if (data.expected) {
+        text = `${data.days} сут · ${data.period}`;
+        if (!data.valid) text += ' <i style="font-size:12px;color:#92400e;">(< мин. срока)</i>';
+      } else if (data.actual) {
+        text = data.note || 'Лишняя строка';
+      }
+    } else { // opt
+      if (data.expected) {
+        text = `${data.expected_days} дн.`;
+        if (data.actual && data.actual_days !== data.expected_days) {
+          text += ` → факт: ${data.actual_days} дн.`;
+        }
+        if (data.period) text += ` <span style="font-size:12px;color:#6b7280;">(${data.period})</span>`;
+      } else if (data.actual) {
+        text = `${data.actual_days} дн. — ${data.note || 'лишняя строка'}`;
+      }
+    }
+
+    return `<td><div class="dc-cell ${cls}">${icon} ${text}</div></td>`;
+  }
+  </script>
+  {% endif %}
+</div>
+{% endblock %}

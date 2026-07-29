@@ -52,11 +52,41 @@ existing_by_number = (db.query(Document)
 # Объединяем (без дубликатов по id)
 ```
 
+### 4. ✓ Новый вердикт "potential" для оценки эффективности адаптации
+
+**Задача:** Добавить вердикт для случая, когда оптимальный режим выше порога, но средний за период ниже — «переходные процессы с потенциалом».
+
+**Условие срабатывания:**
+- `dq >= eff_dq_good` (оптимальный Δ выше порога)
+- `dq_r < eff_dq_good` (средний Δ за период ниже порога)
+
+**Текст вердикта (3 абзаца):**
+1. Контекст: переходные процессы адаптации, подбор ПАВ и режимов
+2. Результат: найдено стабильное окно с приростом дебита
+3. Рекомендация: продолжить с ориентацией на оптимальный режим
+
+**Файлы (PARITY Python ↔ JS):**
+
+| Файл | Изменения |
+|------|-----------|
+| `adaptation_report_service.py:7724` | Определение вердикта в `EFF_EXPERT_VERDICTS` |
+| `adaptation_report_service.py:7811-7813` | Авто-детекция (Адаптация) в `_eff_auto_verdict` |
+| `adaptation_report_service.py:7826-7828` | Авто-детекция (Периоды) в `_eff_auto_verdict` |
+| `adaptation_report_service.py:7888-7892` | Подстановка шаблона в `_eff_compute_verdict` |
+| `chapter_render.js:126` | JS-определение вердикта |
+| `chapter_render.js:197-198` | JS авто-детекция (Адаптация) |
+| `chapter_render.js:206-207` | JS авто-детекция (Периоды) |
+| `chapter_render.js:249-253` | JS подстановка шаблона |
+
+**Логика срабатывания (оба раздела):**
+- Адаптация: `dq >= порог` И `dq_r < порог`
+- Периоды: `dq >= порог` И `dq_r < порог` И `dq_r < порог - tolerance` (не borderline)
+
 ---
 
 ## Where We Are (текущее состояние)
 
-Три фикса применены, сервер перезапущен. Изменения НЕ закоммичены.
+4 фикса применены, сервер перезапущен. Изменения НЕ закоммичены.
 
 ### Изменённые файлы
 
@@ -65,6 +95,8 @@ existing_by_number = (db.query(Document)
 | `backend/services/plotly_png_service.py` | PNG existence check (lines 222-234) |
 | `backend/documents/generator.py` | Absolute paths + logging (lines 541-639) |
 | `backend/documents/services/financial_act.py` | Fallback search by doc_number (lines 464-474) |
+| `backend/services/adaptation_report_service.py` | Вердикт `potential` (lines 7724, 7811-7813, 7885-7889) |
+| `backend/static/js/chapter_render.js` | JS-зеркало вердикта `potential` (lines 126, 197-198, 247-251) |
 
 ---
 

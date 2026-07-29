@@ -3793,7 +3793,8 @@ def collect_report_data(
                     _format_sensor_customer_comparison(ob, render_charts=render_charts, chart_dir=None)
                 )
             elif kind == "pressure_spectrum":
-                observation_blocks_fmt.append(_format_pressure_spectrum(ob))
+                observation_blocks_fmt.append(_format_pressure_spectrum(
+                    ob, report_profile=report_profile, report_lang=report_lang))
             elif kind == "param_correlation":
                 observation_blocks_fmt.append(_format_param_correlation(ob))
             else:
@@ -3817,7 +3818,8 @@ def collect_report_data(
                     _format_sensor_customer_comparison(ab, render_charts=render_charts, chart_dir=None)
                 )
             elif kind == "pressure_spectrum":
-                adaptation_blocks_fmt.append(_format_pressure_spectrum(ab))
+                adaptation_blocks_fmt.append(_format_pressure_spectrum(
+                ab, report_profile=report_profile, report_lang=report_lang))
             elif kind == "param_correlation":
                 adaptation_blocks_fmt.append(_format_param_correlation(ab))
             else:
@@ -4760,7 +4762,8 @@ def collect_report_data(
                 _format_sensor_customer_comparison(ob, render_charts=render_charts, chart_dir=chart_dir)
             )
         elif kind == "pressure_spectrum":
-            observation_blocks_fmt.append(_format_pressure_spectrum(ob))
+            observation_blocks_fmt.append(_format_pressure_spectrum(
+                    ob, report_profile=report_profile, report_lang=report_lang))
         elif kind == "param_correlation":
             observation_blocks_fmt.append(_format_param_correlation(ob))
         elif kind in ("observation_baseline", "observation_period", "observation_segment"):
@@ -4798,7 +4801,8 @@ def collect_report_data(
                 _format_sensor_customer_comparison(ab, render_charts=render_charts, chart_dir=chart_dir)
             )
         elif kind == "pressure_spectrum":
-            adaptation_blocks_fmt.append(_format_pressure_spectrum(ab))
+            adaptation_blocks_fmt.append(_format_pressure_spectrum(
+                ab, report_profile=report_profile, report_lang=report_lang))
         elif kind == "param_correlation":
             adaptation_blocks_fmt.append(_format_param_correlation(ab))
         else:
@@ -5059,6 +5063,75 @@ _REACTION_LABEL_RU = {
     "слабо выраженная": "невысокая",
     "слабая": "невысокая",
 }
+
+
+_REAGENT_NARR_L = {
+    "ru": {
+        "made":      "За период ({d} сут.) сделано {n}",
+        "merged":    " (после группировки близких — {m})",
+        "types":     "Применялось {n} типа реагента.",
+        "top1":      "Чаще всего применялся {name} — {n} ИРВ ({pct}%).",
+        "top2":      "На втором месте — {name} ({n} ИРВ, {pct}%).",
+        "total_qty": "Суммарный расход: {q} (в т.ч. {name} — {qn}).",
+        "rate":      "Темп: {r} вбр./сут (≈ {w} вбр./нед).",
+        "eff1":      "По эффективности лидирует {name} ({score}%), «{cat}».",
+        "eff2":      "На втором месте — {name} ({score}%).",
+        "react1":    "По реакции на вброс лидирует {name} ({score}%), «{cat}».",
+    },
+    "en": {
+        "made":      "Over the period ({d} days) {n} injections were made",
+        "merged":    " ({m} after grouping close ones)",
+        "types":     "{n} reagent types were used.",
+        "top1":      "The most frequently used was {name} — {n} RTI ({pct}%).",
+        "top2":      "Second — {name} ({n} RTI, {pct}%).",
+        "total_qty": "Total consumption: {q} (incl. {name} — {qn}).",
+        "rate":      "Rate: {r} inj./day (≈ {w} inj./week).",
+        "eff1":      "The effectiveness leader is {name} ({score}%), «{cat}».",
+        "eff2":      "Second — {name} ({score}%).",
+        "react1":    "The response leader is {name} ({score}%), «{cat}».",
+    },
+}
+
+
+def _rn(lang: str) -> dict:
+    """Фразы нарратива реагентов на языке отчёта."""
+    return _REAGENT_NARR_L.get(lang, _REAGENT_NARR_L["ru"])
+
+
+def _series_stats(chart_data: list) -> dict:
+    """Показатели периода ПО ТОМУ ЖЕ РЯДУ, который нарисован на графиках.
+
+    Зачем: в снапшоте есть готовые flow_median/dp_median и т.п., но они
+    посчитаны по другому ряду (часовой ряд из collect_stage_stats), чем
+    chart_data, из которого строятся графики и спектр. На скв.98 за май это
+    давало 8.92 в таблице против 8.10 на графике — читатель видит противоречие.
+    Единый источник для ОТОБРАЖАЕМЫХ чисел — chart_data.
+
+    База: активные точки (q>0) — как и написано в подписи стат-таблицы
+    («исключены простои»). Возвращает None-поля, если данных нет.
+    """
+    import statistics as _st
+
+    pts = [p for p in (chart_data or []) if isinstance(p, dict)]
+    def _num(p, k):
+        v = p.get(k)
+        return float(v) if isinstance(v, (int, float)) and v == v else None
+
+    active = [p for p in pts if (_num(p, "q") or 0) > 0]
+    base = active or pts
+    out: dict = {}
+    for key, field in (("flow", "q"), ("dp", "dp"),
+                       ("p_tube", "p_tube"), ("p_line", "p_line")):
+        xs = [v for v in (_num(p, field) for p in base) if v is not None]
+        if not xs:
+            out[f"{key}_median"] = out[f"{key}_avg"] = None
+            out[f"{key}_min"] = out[f"{key}_max"] = None
+            continue
+        out[f"{key}_median"] = _st.median(xs)
+        out[f"{key}_avg"] = sum(xs) / len(xs)
+        out[f"{key}_min"] = min(xs)
+        out[f"{key}_max"] = max(xs)
+    return out
 
 
 def _reaction_label(cat) -> str:
@@ -5669,13 +5742,16 @@ _SPECTRUM_L = {
 # (Медиана/IQR/nIQR/σ/CV/Размах). Асимметрия/Эксцесс — вне brief-набора, не локализуются.
 _SPECTRUM_ROW_LABELS = {
     "ru": {
-        "median": "Медиана, кгс/см$^2$", "iqr": "IQR (P25--P75)",
+        # Название уточнено: медиана СПЕКТРА считается по распределению всех
+        # точек периода и может отличаться от «ΔP медиана» в сравнительной
+        # таблице, где база другая. Одинаковое имя читалось как противоречие.
+        "median": "Медиана распределения, кгс/см$^2$", "iqr": "IQR (P25--P75)",
         "niqr": "nIQR = IQR/медиана", "std": r"$\sigma$ (std)",
         "cv_median": "CV, \\%", "w90": "Размах P10--P90",
         "skewness": "Асимметрия", "kurtosis": "Эксцесс",
     },
     "en": {
-        "median": "Median, kgf/cm$^2$", "iqr": "IQR (P25--P75)",
+        "median": "Distribution median, kgf/cm$^2$", "iqr": "IQR (P25--P75)",
         "niqr": "nIQR = IQR/median", "std": r"$\sigma$ (std)",
         "cv_median": "CV, \\%", "w90": "Range P10--P90",
         "skewness": "Skewness", "kurtosis": "Kurtosis",
@@ -8962,6 +9038,7 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None,
             block_id = b.get("block_id") or "x"
             adapt = snap.get("adaptation") or {}
 
+
             # Берём данные из снапшота — это то, что было проанализировано
             chart_data = adapt.get("chart_data") or []
             events = adapt.get("events_for_chart") or []
@@ -9253,10 +9330,10 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None,
         # → предыдущие периоды скважины → R (текущий) → R★. PARITY: chapter_render.js.
         eff_cols = [c for c in ([
             (show_b1, _L("УзКорГаз (сводки)", report_lang), b1q_t, b1.get("dp_median"), b1down_t, b1.get("utilization_pct"), b1.get("score"), b1a_t),
-            (show_b2, "B2 (Наблюдение)", obs.get("flow_median"), obs.get("dp_median"), obs.get("downtime_hours"), obs.get("utilization_pct"), obs.get("score"), obs.get("flow_avg")),
-            (has_hist and eff_on("series_adapt"), "Адаптация (ист.)", hist.get("flow_median"), hist.get("dp_median"), hist_down, hist.get("utilization_pct"), hist.get("score"), hist.get("flow_avg")),
+            (show_b2, _L("B2 (Наблюдение)", report_lang), obs.get("flow_median"), obs.get("dp_median"), obs.get("downtime_hours"), obs.get("utilization_pct"), obs.get("score"), obs.get("flow_avg")),
+            (has_hist and eff_on("series_adapt"), _L("Адаптация (ист.)", report_lang), hist.get("flow_median"), hist.get("dp_median"), hist_down, hist.get("utilization_pct"), hist.get("score"), hist.get("flow_avg")),
         ] + [
-            _eff_col(True, _tex_escape(pp.get("label") or "Период"), pp.get("metrics") or {})
+            _eff_col(True, _tex_escape(pp.get("label") or _L("Период", report_lang)), pp.get("metrics") or {})
             for pp in (snap.get("prevPeriods") or [])
         ] + [
             (show_r, r_label, ad.get("flow_median"), ad.get("dp_median"), ad.get("downtime_hours"), ad.get("utilization_pct"), ad.get("score"), ad.get("flow_avg")),
@@ -9473,55 +9550,70 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None,
         # ─── Нарратив «Описание словами» (7 пунктов) ───
         narrative = []
         # 1) Вбросов за период
-        txt = f"За период ({period_days} сут.) сделано {total_inj}"
+        RN = _rn(report_lang)
+        txt = RN["made"].format(d=period_days, n=total_inj)
         if merged_inj != total_inj:
-            txt += f" (после группировки близких — {merged_inj})"
+            txt += RN["merged"].format(m=merged_inj)
         txt += "."
         narrative.append(_tex_escape(txt))
         # 2) Типов реагентов
         if scores_rows:
-            narrative.append(_tex_escape(f"Применялось {len(scores_rows)} типа реагента."))
+            narrative.append(_tex_escape(RN["types"].format(n=len(scores_rows))))
         # 3-4) Топ-2 по частоте
         by_cnt = sorted(scores_rows, key=lambda x: -x["irv_count"]) if scores_rows else []
         sum_cnt = sum(r["irv_count"] for r in by_cnt) or 1
         if by_cnt:
             top1 = by_cnt[0]
             pct1 = int(top1["irv_count"] / sum_cnt * 100)
-            narrative.append(_tex_escape(f"Чаще всего применялся {top1['name']} — {top1['irv_count']} ИРВ ({pct1}%)."))
+            narrative.append(_tex_escape(RN["top1"].format(
+                name=top1["name"], n=top1["irv_count"], pct=pct1)))
             if len(by_cnt) > 1 and by_cnt[1]["irv_count"] > 0:
                 top2 = by_cnt[1]
                 pct2 = int(top2["irv_count"] / sum_cnt * 100)
-                narrative.append(_tex_escape(f"На втором месте — {top2['name']} ({top2['irv_count']} ИРВ, {pct2}%)."))
+                narrative.append(_tex_escape(RN["top2"].format(
+                    name=top2["name"], n=top2["irv_count"], pct=pct2)))
         # 5) Суммарный расход
         if some_qty and br:
             br_name = br.get("reagent") or ""
             br_qty = qty_by_reagent.get(br_name, 0)
-            narrative.append(_tex_escape(f"Суммарный расход: {total_qty:.1f} (в т.ч. {br_name} — {br_qty:.1f})."))
+            narrative.append(_tex_escape(RN["total_qty"].format(
+                q=f"{total_qty:.1f}", name=br_name, qn=f"{br_qty:.1f}")))
         # 6) Темп
         if rate_per_day > 0:
-            narrative.append(_tex_escape(f"Темп: {rate_per_day:.2f} вбр./сут (≈ {rate_per_day*7:.1f} вбр./нед)."))
+            narrative.append(_tex_escape(RN["rate"].format(
+                r=f"{rate_per_day:.2f}", w=f"{rate_per_day*7:.1f}")))
         # 7) Лидеры по Эффективности и Реакции (НОВОЕ: раздельные топы)
         if top_by_effectiveness:
             e1 = top_by_effectiveness[0]
             eff_score = e1.get("effectiveness_score")
             eff_cat = e1.get("effectiveness_category") or ""
-            narrative.append(_tex_escape(f"По эффективности лидирует {e1.get('reagent')} ({round(eff_score) if eff_score is not None else '—'}%), «{eff_cat}»."))
+            narrative.append(_tex_escape(RN["eff1"].format(
+                name=e1.get("reagent"),
+                score=round(eff_score) if eff_score is not None else "—",
+                cat=_L(eff_cat, report_lang))))
             if len(top_by_effectiveness) > 1:
                 e2 = top_by_effectiveness[1]
                 eff_score2 = e2.get("effectiveness_score")
-                narrative.append(_tex_escape(f"На втором месте — {e2.get('reagent')} ({round(eff_score2) if eff_score2 is not None else '—'}%)."))
+                narrative.append(_tex_escape(RN["eff2"].format(
+                    name=e2.get("reagent"),
+                    score=round(eff_score2) if eff_score2 is not None else "—")))
         if top_by_reaction:
             r1 = top_by_reaction[0]
             react_score = r1.get("reaction_score")
             # Категория реакции — по скорости отклика (см. _reaction_label).
             react_cat = _reaction_label(r1.get("reaction_category"))
-            narrative.append(_tex_escape(f"По реакции на вброс лидирует {r1.get('reagent')} ({round(react_score) if react_score is not None else '—'}%), «{react_cat}»."))
+            narrative.append(_tex_escape(RN["react1"].format(
+                name=r1.get("reagent"),
+                score=round(react_score) if react_score is not None else "—",
+                cat=_L(react_cat, report_lang))))
         # Fallback для старых снапшотов (без новых топов)
         if not top_by_effectiveness and isinstance(br, dict) and br.get("reagent"):
             sc = br.get("score")
             sc_str = f"{sc*100:.0f}" if sc is not None else "—"
             lvl = br.get("level_name") or ""
-            narrative.append(_tex_escape(f"По эффективности лидирует {br.get('reagent')} (Score {sc_str}), «{lvl}»."))
+            # fallback для старых снапшотов — та же фраза, но со Score
+            narrative.append(_tex_escape(RN["eff1"].format(
+                name=br.get("reagent"), score=sc_str, cat=_L(lvl, report_lang))))
 
         # ─── Плитки (НОВОЕ: раздельные топы по Эффективности и Реакции) ───
         # Эффективность
@@ -9764,6 +9856,22 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None,
 
     # adaptation_period_analysis (полная сводка с 15+ полями)
     adapt = snap.get("adaptation") or {}
+    # ЕДИНЫЙ ИСТОЧНИК ЧИСЕЛ: всё, что печатается по текущему периоду
+    # (плитки, таблица статистики, сравнительная таблица), считается по ряду
+    # chart_data — тому самому, что нарисован на графиках и по которому
+    # построен спектр. Готовые поля снапшота (flow_median/dp_median/…)
+    # посчитаны по другому ряду и расходились с графиком: скв.98 за май
+    # 8.92 в таблице против 8.10 на графике.
+    _ss = _series_stats(adapt.get("chart_data"))
+    if _ss.get("flow_median") is not None:
+        adapt = dict(adapt)
+        adapt.update({k: v for k, v in {
+            "flow_median": _ss["flow_median"], "flow_avg": _ss["flow_avg"],
+            "dp_median":   _ss["dp_median"],   "dp_avg":   _ss["dp_avg"],
+            "p_tube_median": _ss["p_tube_median"], "p_tube_avg": _ss["p_tube_avg"],
+            "p_line_median": _ss["p_line_median"], "p_line_avg": _ss["p_line_avg"],
+            "q_min": _ss["flow_min"], "q_max": _ss["flow_max"],
+        }.items() if v is not None})
     obs = snap.get("observation") or {}
     b1 = snap.get("b1") or {}
     cmp_ = snap.get("comparison") or {}
@@ -9901,7 +10009,8 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None,
                 "p_start":  _fmt_num(_c.get("p_start"), 1),
                 "p_bottom": _fmt_num(_c.get("p_bottom"), 1),
                 "p_end":    _fmt_num(_c.get("p_end"), 1),
-                "source":   _tex_escape(_c.get("source") or "событие"),
+                # источник строки приходит из снапшота по-русски — переводим на выводе
+                "source":   _tex_escape(_L(_c.get("source") or "событие", report_lang)),
             })
         else:
             # Неполная продувка → «Прочие события»: тип «продувка», примечание = описание
@@ -10161,7 +10270,7 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None,
             "min": _fmt_num(srt[0], 2), "max": _fmt_num(srt[-1], 2),
             "sd": _fmt_num(sd, 2),
         }
-    # ЕДИНЫЙ ИСТОЧНИК ЧИСЕЛ. Среднее и медиану берём ИЗ СНАПШОТА — те же
+    # Среднее и медиану берём из adapt (приведён к ряду графиков выше) — те же
     # значения показывают плитки «Сводные показатели» и сравнительная таблица.
     # Раньше таблица считала их сама по активным точкам (q>0) и расходилась с
     # плитками (18.28 против 18.13 на скв.128 за июнь) — в одном документе было

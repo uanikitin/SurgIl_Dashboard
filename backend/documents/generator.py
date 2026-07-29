@@ -182,7 +182,7 @@ class DocumentGenerator:
 
         return {
             "rows": flat,
-            "act_no": m.get("act_no", 1),
+            "act_no": document.doc_number,  # ACT-YY-MM
             "invoice_no": m.get("invoice_no", ""),
             "act_date": (document.period_end.strftime("%d.%m.%Y") if document.period_end else ""),
             "contract_ref": m.get("contract_ref", ""),
@@ -461,8 +461,8 @@ class DocumentGenerator:
 
         h = d.add_paragraph()
         h.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        r = h.add_run(f"Акт приёма-передачи выполненных работ № {ctx['act_no']} от {ctx['act_date']}\n"
-                      f"Act of acceptance of rendered services # {ctx['act_no']} dated {ctx['act_date']}")
+        r = h.add_run(f"Акт приёма-передачи выполненных работ {document.doc_number} от {ctx['act_date']}\n"
+                      f"Act of acceptance of rendered services {document.doc_number} dated {ctx['act_date']}")
         r.bold = True
 
         d.add_paragraph(
@@ -648,13 +648,8 @@ class DocumentGenerator:
         """
         from backend.services.daily_report_service import _get_latex_env, _compile_latex
         ctx = self._prepare_financial_act_context(document)
-        # Формат номера СФ: «СФ-01/2026» (порядковый с нулём / год). Порядковый —
-        # ведущие цифры из invoice_no («1-с» → 1), год — из даты акта.
-        import re
-        seq = re.match(r"\d+", str(ctx.get("invoice_no") or ""))
-        seq_n = int(seq.group()) if seq else (ctx.get("act_no") or 1)
-        year = (ctx.get("act_date") or "")[-4:]
-        ctx["invoice_label"] = f"СФ-{seq_n:02d}/{year}"
+        # Формат номера СФ: из doc_number (INV-YY-MM)
+        ctx["invoice_label"] = document.doc_number
         env = _get_latex_env()
         tex = env.get_template("financial_invoice.tex").render(**ctx)
         pdf = _compile_latex(tex, document.doc_number.replace("/", "-"))

@@ -122,6 +122,29 @@ def compute_baseline_preview(
     raw_layer = None
     if include_raw_chart:
         raw_layer = _build_raw_layer(our_daily_df, raw_minute_df)
+        # ── Добавляем маски коррекции давления для визуализации ──
+        try:
+            from datetime import time, timedelta
+            from backend.services.pressure_mask_service import load_active_masks
+            # Конвертируем период в UTC (Kungrad -5ч)
+            kungrad_offset = timedelta(hours=5)
+            utc_start = datetime.combine(d_from, time(0, 0)) - kungrad_offset
+            utc_end = datetime.combine(d_to, time(23, 59, 59)) - kungrad_offset
+            raw_masks = load_active_masks(well_id, utc_start, utc_end, verified_only=True)
+            # Конвертируем в Kungrad для frontend
+            masks = []
+            for m in raw_masks:
+                masks.append({
+                    "dt_start": (m["dt_start"] + kungrad_offset).isoformat(),
+                    "dt_end": (m["dt_end"] + kungrad_offset).isoformat(),
+                    "problem_type": m.get("problem_type"),
+                    "correction_method": m.get("correction_method"),
+                    "comment": m.get("comment") or "",
+                })
+            if masks and raw_layer and "chart_payload" in raw_layer:
+                raw_layer["chart_payload"]["masks"] = masks
+        except Exception as e:
+            log.warning("compute_baseline_preview: failed to load masks: %s", e)
 
     # ── Layer 2: metrics ─────────────────────────────────────────────────
     metrics_layer = _compute_own_metrics(our_daily_df, obs.our_meta)

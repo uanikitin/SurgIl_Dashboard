@@ -321,6 +321,7 @@
       filter_zeros: "true",
       apply_masks: "true",
       include_raw: "true",
+      _t: Date.now(),  // cache-busting: гарантия свежих данных после сохранения маски
     });
     const r = await fetch(`${API_CHART}/${wellId}?${params}`);
     if (!r.ok) throw new Error(await r.text());

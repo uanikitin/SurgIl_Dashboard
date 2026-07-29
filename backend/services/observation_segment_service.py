@@ -281,6 +281,32 @@ def compute_segment_preview(
     raw_layer = None
     if include_raw_chart:
         raw_layer = {"chart_payload": _build_raw_chart_payload(agg_df)}
+        # ── Добавляем маски коррекции давления для визуализации ──
+        try:
+            from datetime import time, timedelta
+            from backend.services.pressure_mask_service import load_active_masks
+            # Нормализуем даты
+            _d_from = date.fromisoformat(d_from) if isinstance(d_from, str) else d_from
+            _d_to = date.fromisoformat(d_to) if isinstance(d_to, str) else d_to
+            # Конвертируем период в UTC (Kungrad -5ч)
+            kungrad_offset = timedelta(hours=5)
+            utc_start = datetime.combine(_d_from, time(0, 0)) - kungrad_offset
+            utc_end = datetime.combine(_d_to, time(23, 59, 59)) - kungrad_offset
+            raw_masks = load_active_masks(well_id, utc_start, utc_end, verified_only=True)
+            # Конвертируем в Kungrad для frontend
+            masks = []
+            for m in raw_masks:
+                masks.append({
+                    "dt_start": (m["dt_start"] + kungrad_offset).isoformat(),
+                    "dt_end": (m["dt_end"] + kungrad_offset).isoformat(),
+                    "problem_type": m.get("problem_type"),
+                    "correction_method": m.get("correction_method"),
+                    "comment": m.get("comment") or "",
+                })
+            if masks and raw_layer and "chart_payload" in raw_layer:
+                raw_layer["chart_payload"]["masks"] = masks
+        except Exception as e:
+            log.warning("compute_segment_preview: failed to load masks: %s", e)
 
     # ── block_status ──────────────────────────────────────────────────────
     block_status = "ok"

@@ -77,6 +77,8 @@ def get_db_with_blocks():
         db.close()
 
 
+
+
 # ═══════════════════════════════════════════════════════════════════════
 #  HTML-страница
 # ═══════════════════════════════════════════════════════════════════════
@@ -713,6 +715,8 @@ def _list_blocks_payload(db: Session, well_id: int, chapter: str | None = None,
     blocks = svc.list_blocks(db, well_id, chapter=chapter, kinds=kinds)
     for _b in blocks:
         enrich_block_descriptions(_b, db=db)
+    # Обогащаем блоки масками коррекции давления — для Plotly-снапшотов PDF
+    svc.enrich_blocks_with_masks(blocks, well_id, db)
     return {"blocks": blocks}
 
 
@@ -736,6 +740,9 @@ def api_list_blocks(
     from backend.services.segment_descriptions import enrich_block_descriptions
     for _b in blocks:
         enrich_block_descriptions(_b, db=db)
+    # Обогащаем блоки масками коррекции давления (для корректного отображения
+    # графиков в HTML-превью). Без этого графики рендерятся без масок.
+    svc.enrich_blocks_with_masks(blocks, well_id, db)
     return {"blocks": blocks}
 
 

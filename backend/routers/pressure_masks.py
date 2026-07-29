@@ -13,6 +13,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
 from backend.deps import get_current_user
+from backend.services.pressure_cache import pressure_chart_cache
 
 router = APIRouter(prefix="/api/pressure-masks", tags=["pressure-masks"])
 pages_router = APIRouter(tags=["pressure-masks-pages"])
@@ -101,18 +102,41 @@ def _mask_to_dict(m) -> dict:
 
 
 @router.get("")
-def list_masks(well_id: int = Query(...)):
+def list_masks(
+    well_id: int = Query(...),
+    dt_from: str | None = Query(None, description="ISO date/datetime, Kungrad TZ"),
+    dt_to: str | None = Query(None, description="ISO date/datetime, Kungrad TZ"),
+    verified_only: bool = Query(False, description="Only verified masks"),
+):
     from backend.db import SessionLocal
     from backend.models.pressure_mask import PressureMask
 
     db = SessionLocal()
     try:
-        rows = (
-            db.query(PressureMask)
-            .filter(PressureMask.well_id == well_id)
-            .order_by(PressureMask.dt_start)
-            .all()
-        )
+        q = db.query(PressureMask).filter(PressureMask.well_id == well_id)
+
+        # Date range filter (convert Kungrad → UTC for DB query)
+        if dt_from:
+            try:
+                dt_f = datetime.fromisoformat(dt_from.replace("Z", "+00:00"))
+                if dt_f.tzinfo is None:
+                    dt_f = dt_f - KUNGRAD_OFFSET  # Kungrad → UTC
+                q = q.filter(PressureMask.dt_end >= dt_f)
+            except ValueError:
+                pass
+        if dt_to:
+            try:
+                dt_t = datetime.fromisoformat(dt_to.replace("Z", "+00:00"))
+                if dt_t.tzinfo is None:
+                    dt_t = dt_t - KUNGRAD_OFFSET  # Kungrad → UTC
+                q = q.filter(PressureMask.dt_start <= dt_t)
+            except ValueError:
+                pass
+
+        if verified_only:
+            q = q.filter(PressureMask.is_verified == True, PressureMask.is_active == True)
+
+        rows = q.order_by(PressureMask.dt_start).all()
         return [_mask_to_dict(r) for r in rows]
     finally:
         db.close()
@@ -326,6 +350,12 @@ def create_mask(data: dict, current_user: str = Depends(get_current_user)):
         db.add(m)
         db.commit()
         db.refresh(m)
+
+        # Инвалидируем кэш графика давления для этой скважины,
+        # чтобы новая маска сразу применялась при отрисовке графика.
+        pressure_chart_cache.invalidate_well(m.well_id)
+        log.info("[create_mask] invalidated chart cache for well_id=%d", m.well_id)
+
         return _mask_to_dict(m)
     finally:
         db.close()
@@ -360,6 +390,11 @@ def update_mask(mask_id: int, data: dict):
 
         db.commit()
         db.refresh(m)
+
+        # Инвалидируем кэш графика давления при изменении маски
+        pressure_chart_cache.invalidate_well(m.well_id)
+        log.info("[update_mask] invalidated chart cache for well_id=%d", m.well_id)
+
         return _mask_to_dict(m)
     finally:
         db.close()
@@ -380,6 +415,11 @@ def toggle_mask(mask_id: int):
             raise HTTPException(404, "Mask not found")
         m.is_active = not m.is_active
         db.commit()
+
+        # Инвалидируем кэш графика давления при переключении маски
+        pressure_chart_cache.invalidate_well(m.well_id)
+        log.info("[toggle_mask] invalidated chart cache for well_id=%d", m.well_id)
+
         return {"ok": True, "id": m.id, "is_active": m.is_active}
     finally:
         db.close()
@@ -398,8 +438,14 @@ def delete_mask(mask_id: int):
         m = db.query(PressureMask).filter(PressureMask.id == mask_id).first()
         if not m:
             raise HTTPException(404, "Mask not found")
+        well_id = m.well_id  # сохраняем до удаления
         db.delete(m)
         db.commit()
+
+        # Инвалидируем кэш графика давления при удалении маски
+        pressure_chart_cache.invalidate_well(well_id)
+        log.info("[delete_mask] invalidated chart cache for well_id=%d", well_id)
+
         return {"ok": True, "id": mask_id}
     finally:
         db.close()

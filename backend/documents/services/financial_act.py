@@ -397,7 +397,7 @@ def create_invoice_from_act(db: Session, act_id: int,
     meta["invoice_no"] = f"{seq}-c"
     meta["act_ref"] = act.doc_number
 
-    inv_doc_number = f"СФ №{seq} {_period_label_ru(year, month)}"
+    inv_doc_number = f"INV-{year % 100:02d}-{month:02d}"
     inv = Document(
         doc_type_id=dt.id, doc_number=inv_doc_number, well_id=None,
         period_start=act.period_start, period_end=act.period_end,
@@ -462,9 +462,13 @@ def build_financial_act(db: Session, year: int, month: int,
                         Document.period_year == year, Document.period_month == month)
                 .all())
     # Fallback: ищем также по doc_number (может быть документ с другим doc_type_id)
-    period_label = _period_label_ru(year, month)
+    new_format = f"ACT-{year % 100:02d}-{month:02d}"
+    old_format_pattern = f"Акт №% {_period_label_ru(year, month)}"
     existing_by_number = (db.query(Document)
-                          .filter(Document.doc_number.like(f"Акт №% {period_label}"))
+                          .filter(sa.or_(
+                              Document.doc_number == new_format,
+                              Document.doc_number.like(old_format_pattern)
+                          ))
                           .all())
     # Объединяем (без дубликатов по id)
     all_existing_ids = {e.id for e in existing}
@@ -527,7 +531,7 @@ def build_financial_act(db: Session, year: int, month: int,
         "sign_sigs": sign_sigs if sign_sigs is not None else _DEFAULT_SIGS,
     }
 
-    doc_number_new = f"Акт №{seq} {_period_label_ru(year, month)}"
+    doc_number_new = f"ACT-{year % 100:02d}-{month:02d}"
     if keep is not None:
         # пересборка на месте — id сохраняется, СФ остаётся привязанной
         keep.status = "draft"

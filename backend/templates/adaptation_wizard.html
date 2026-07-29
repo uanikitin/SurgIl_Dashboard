@@ -12471,24 +12471,19 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     box.innerHTML = '<div class="wz-loading"><div class="wz-spinner"></div>Генерация PDF'
                   + (brief ? ' (краткий)' : '') + '...</div>';
 
-    let endpoint = '/api/adaptation-report/preview-pdf';
-    let payload;
-    if (brief) {
-      endpoint = '/api/adaptation-report/brief-pdf';
-      const _wid = (state.well && state.well.id) || null;
-      if (!_wid) {
-        box.innerHTML = '<div class="wz-error">Скважина не выбрана</div>';
-        return;
-      }
-      payload = {well_id: _wid, report_lang: lang, brief_segments: true};
-    } else {
-      const built = await _wzBuildPdfBody();
-      if (!built.ok) {
-        box.innerHTML = `<div class="wz-error">${built.error}</div>`;
-        return;
-      }
-      payload = Object.assign({}, built.body, {report_lang: lang});
+    // Краткий отчёт собирается ТЕМ ЖЕ путём и по ТОМУ ЖЕ выбору разделов и
+    // периодов, что и полный: отличие только в report_profile. Почему отказались
+    // от отдельной сборки — plans/handoffs/HANDOFF_brief_report_builder_removed_2026-07-29.md
+    const built = await _wzBuildPdfBody();
+    if (!built.ok) {
+      box.innerHTML = `<div class="wz-error">${built.error}</div>`;
+      return;
     }
+    const endpoint = '/api/adaptation-report/preview-pdf';
+    const payload = Object.assign({}, built.body, {
+      report_lang: lang,
+      report_profile: brief ? 'brief' : 'full',
+    });
 
     try {
       const r = await fetch(endpoint, {

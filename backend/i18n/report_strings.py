@@ -98,6 +98,13 @@ _COMPARE = {
     "Дебит": "Flow rate",
     "Давления и ΔP": "Pressures and ΔP",
     "Режим работы": "Operating mode",
+    # подписи серий в таблице «Оценка эффективности»
+    "B2 (Наблюдение)": "B2 (Observation)",
+    "Адаптация (ист.)": "Adaptation (hist.)",
+    "Период": "Period",
+    "P устьевое": "Wellhead pressure",
+    "событие": "event",
+    "прочее": "other",
     # шапки колонок сравнительной таблицы (LaTeX \shortstack — переводим целиком)
     r"\textbf{\shortstack{УзКорГаз\\(сводки)}}": r"\textbf{\shortstack{UzKorGaz\\(reports)}}",
     r"\textbf{\shortstack{Этап\\Наблюдение}}": r"\textbf{\shortstack{Observation\\stage}}",

@@ -1,0 +1,153 @@
+<!--
+  Модалка: Сопоставление данных мониторинга LoRa и суточных сводок УзКорГаз
+
+  Использование:
+    { % include "components/_sensor_customer_modal.html" % }
+    <script src="/static/js/sensor_customer_comparison.js"></script>
+
+    // Вызов:
+    openSensorCustomerComparison({ wellId: 123, wellNumber: '456', chapter: 'observation' });
+-->
+
+<div id="sensor-customer-modal" class="modal-overlay" style="display:none;">
+  <div class="modal-content" style="max-width:1100px; max-height:90vh; overflow-y:auto;">
+    <div class="modal-header">
+      <h3 style="margin:0;">Сопоставление данных мониторинга LoRa и суточных сводок УзКорГаз</h3>
+      <button type="button" class="modal-close" onclick="closeSensorCustomerModal()">&times;</button>
+    </div>
+
+    <div class="modal-body" style="padding:1rem;">
+      <!-- Выбор периода -->
+      <div class="sc-period-row" style="display:flex; gap:1rem; align-items:center; margin-bottom:1rem; flex-wrap:wrap;">
+        <label>
+          Скважина:
+          <input type="text" id="sc-well-number" readonly style="width:80px; background:#f5f5f5;">
+        </label>
+        <label>
+          С:
+          <input type="date" id="sc-date-from" style="width:150px;">
+        </label>
+        <label>
+          По:
+          <input type="date" id="sc-date-to" style="width:150px;">
+        </label>
+        <button type="button" class="btn btn-primary" onclick="scCompute()">
+          Рассчитать
+        </button>
+        <span id="sc-status" style="font-size:0.85rem; color:#666;"></span>
+      </div>
+
+      <!-- Результаты -->
+      <div id="sc-results" style="display:none;">
+        <!-- Управление отображением (применяется сразу, без пересчёта) -->
+        <div style="display:flex; gap:1rem; align-items:flex-end; flex-wrap:wrap; margin-bottom:0.6rem; font-size:0.85rem;">
+          <label>Стиль графика отклонения:<br>
+            <select id="sc-dev-style" onchange="scRedraw()" style="padding:3px;">
+              <option value="line">Линия с маркерами</option>
+              <option value="area">Заливка области</option>
+              <option value="stem">Отрезки (леденцы)</option>
+              <option value="bar">Столбцы</option>
+            </select></label>
+          <label title="Граница зелёной зоны «в допуске», %">Допуск ±, %:<br>
+            <input type="number" id="sc-dev-tol1" value="15" step="1" min="1" max="100" style="width:70px;" onchange="scRedraw()"></label>
+          <label title="Граница жёлтой зоны «повышенное», %">Повышенное до, %:<br>
+            <input type="number" id="sc-dev-tol2" value="30" step="1" min="2" max="200" style="width:70px;" onchange="scRedraw()"></label>
+        </div>
+
+        <!-- Настройки блока (что включить в отчёт) -->
+        <div class="sc-settings" style="background:#f0f7ff; padding:0.7rem 0.9rem; border-radius:6px; margin-bottom:0.9rem;">
+          <div style="font-weight:600; margin-bottom:0.4rem;">Настройки блока отчёта</div>
+          <div style="display:flex; gap:1.2rem; flex-wrap:wrap;">
+            <label style="display:flex; align-items:center; gap:0.3rem;"><input type="checkbox" id="sc-show-methodology" checked onchange="scRedraw()"> Методика</label>
+            <label style="display:flex; align-items:center; gap:0.3rem;"><input type="checkbox" id="sc-show-q-chart" checked onchange="scRedraw()"> График Q</label>
+            <label style="display:flex; align-items:center; gap:0.3rem;"><input type="checkbox" id="sc-show-dp-chart" checked onchange="scRedraw()"> График ΔP</label>
+            <label style="display:flex; align-items:center; gap:0.3rem;"><input type="checkbox" id="sc-show-trend" checked onchange="scRedraw()"> Характер динамики</label>
+            <label style="display:flex; align-items:center; gap:0.3rem;"><input type="checkbox" id="sc-show-table" checked onchange="scRedraw()"> Таблица</label>
+            <label style="display:flex; align-items:center; gap:0.3rem;"><input type="checkbox" id="sc-show-conclusion" checked onchange="scRedraw()"> Заключение</label>
+          </div>
+        </div>
+
+        <!-- Превью блока — ТОТ ЖЕ рендер, что в отчёте и PDF (паритет) -->
+        <div id="sc-preview" style="min-height:60px;"></div>
+      </div>
+    </div>
+
+    <div class="modal-footer" style="display:flex; justify-content:flex-end; gap:0.5rem; padding:1rem; border-top:1px solid #ddd;">
+      <button type="button" class="btn btn-secondary" onclick="closeSensorCustomerModal()">Отмена</button>
+      <button type="button" class="btn btn-success" id="sc-add-btn" onclick="scAddToReport()" disabled>
+        Добавить в отчёт
+      </button>
+    </div>
+  </div>
+</div>
+
+<style>
+  #sensor-customer-modal .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+  }
+  #sensor-customer-modal.modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+  }
+  #sensor-customer-modal .modal-content {
+    background: #fff;
+    border-radius: 8px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+    width: 95%;
+  }
+  #sensor-customer-modal .modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1rem;
+    border-bottom: 1px solid #ddd;
+    background: #f8f9fa;
+    border-radius: 8px 8px 0 0;
+  }
+  #sensor-customer-modal .modal-close {
+    background: none;
+    border: none;
+    font-size: 1.5rem;
+    cursor: pointer;
+    color: #666;
+  }
+  #sensor-customer-modal .modal-close:hover {
+    color: #000;
+  }
+  #sensor-customer-modal .sc-summary-card {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+  }
+  #sensor-customer-modal .sc-stat {
+    display: flex;
+    flex-direction: column;
+    padding: 0.5rem 0.8rem;
+    background: #fff;
+    border-radius: 4px;
+    border: 1px solid #e0e0e0;
+  }
+  #sensor-customer-modal .sc-stat-label {
+    font-size: 0.75rem;
+    color: #666;
+  }
+  #sensor-customer-modal .sc-stat-value {
+    font-size: 1.1rem;
+    font-weight: 600;
+  }
+  #sensor-customer-modal .delta-pos { color: #c00; }
+  #sensor-customer-modal .delta-neg { color: #080; }
+  #sensor-customer-modal .delta-ok { color: #080; }
+  #sensor-customer-modal .delta-warn { color: #c60; }
+</style>

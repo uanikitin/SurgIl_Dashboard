@@ -207,7 +207,7 @@ G'arezsizlik MFY, To'rtko'l guzari street, building 121
 % ═══════════════════════════════════════════════════════════════
 \BLOCK{ if include_sections.well_info }
 %# Колонтитул раздела (действует со следующей страницы — т.е. на страницах главы).
-\fancyhead[L]{\footnotesize Отчёт Технические данные · Скважина \VAR{well.number}}
+\fancyhead[L]{\footnotesize \BLOCK{ if _lang == 'en' }Technical Data Report · Well \BLOCK{ else }Отчёт Технические данные · Скважина \BLOCK{ endif }\VAR{well.number}}
 \BLOCK{ if cached_chapter_pdfs.well_info }
 \clearpage
 \includepdf[pages=-,pagecommand={\thispagestyle{fancy}}]{\VAR{cached_chapter_pdfs.well_info}}
@@ -388,7 +388,7 @@ G'arezsizlik MFY, To'rtko'l guzari street, building 121
 %  2. АНАЛИЗ ИСХОДНЫХ ДАННЫХ  (toggle: include_sections.customer_data)
 % ═══════════════════════════════════════════════════════════════
 \BLOCK{ if include_sections.customer_data and (cached_chapter_pdfs.customer_data or (customer_chapter and (customer_chapter.ordered or customer_chapter.periods or customer_chapter.comparisons or customer_chapter.segment_blocks or customer_chapter.baselines or customer_chapter.chapter_intros))) }
-\fancyhead[L]{\footnotesize Отчёт Анализ данных УзКорГаз · Скважина \VAR{well.number}}
+\fancyhead[L]{\footnotesize \BLOCK{ if _lang == 'en' }UzKorGaz Data Analysis Report · Well \BLOCK{ else }Отчёт Анализ данных УзКорГаз · Скважина \BLOCK{ endif }\VAR{well.number}}
 \BLOCK{ if cached_chapter_pdfs.customer_data }
 \clearpage
 \includepdf[pages=-,pagecommand={\thispagestyle{fancy}}]{\VAR{cached_chapter_pdfs.customer_data}}
@@ -1263,7 +1263,7 @@ $\triangleright$ \VAR{w}\\
 %    3.5. События за этап
 % ═══════════════════════════════════════════════════════════════
 \BLOCK{ if include_sections.observation }
-\fancyhead[L]{\footnotesize Отчёт Наблюдение · Скважина \VAR{well.number}}
+\fancyhead[L]{\footnotesize \BLOCK{ if _lang == 'en' }Observation Report · Well \BLOCK{ else }Отчёт Наблюдение · Скважина \BLOCK{ endif }\VAR{well.number}}
 \BLOCK{ if cached_chapter_pdfs.observation }
 \clearpage
 \includepdf[pages=-,pagecommand={\thispagestyle{fancy}}]{\VAR{cached_chapter_pdfs.observation}}
@@ -2365,7 +2365,7 @@ $P_\text{лин}$, кгс/см$^2$     & \VAR{ob.p_flowline_avg_fmt} & \VAR{ob.p
 %  4. ЭТАП АДАПТАЦИИ  (toggle: include_sections.adaptation)
 % ═══════════════════════════════════════════════════════════════
 \BLOCK{ if include_sections.adaptation }
-\fancyhead[L]{\footnotesize Отчёт Адаптация · Скважина \VAR{well.number}}
+\fancyhead[L]{\footnotesize \BLOCK{ if _lang == 'en' }Adaptation Report · Well \BLOCK{ else }Отчёт Адаптация · Скважина \BLOCK{ endif }\VAR{well.number}}
 \BLOCK{ if cached_chapter_pdfs.adaptation }
 \clearpage
 \includepdf[pages=-,pagecommand={\thispagestyle{fancy}}]{\VAR{cached_chapter_pdfs.adaptation}}

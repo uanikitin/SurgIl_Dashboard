@@ -4683,9 +4683,23 @@
   }
 
   // ═══ STEP 3: Наблюдение (B2) — полный анализ ═══
+  const WZ3_DEFAULT_CONCLUSION_TEXT = `По результатам этапа наблюдения выполнена комплексная оценка фактического режима эксплуатации скважины. Проведены регистрация и анализ рабочих параметров, исследованы особенности работы скважины, определены и зафиксированы базовые эксплуатационные показатели, которые принимаются в качестве исходного уровня для последующего сравнения и объективной оценки эффективности технологии на этапе адаптации.
+
+Для перехода к этапу адаптации необходимо выполнить комплекс мероприятий, обеспечивающих внедрение технологии и возможность её последующей оценки:
+
+1. Установить систему SMOD-03.001U для непрерывного (on-line) мониторинга устьевых параметров с регистрацией трубного и линейного давления.
+2. Установить на устье скважины устройство дозирования реагентов ШУ-50-35-550 (ТУ У 29.5-40846045-002:2018).
+3. Выполнить оценочные расчёты норм дозирования для различных типов ТПАВ при ударной обработке и периодической подаче.
+4. Провести работы по подбору наиболее эффективного типа реагента, определить оптимальную периодичность подачи и режим дозирования, обеспечивающие наиболее стабильную работу скважины.
+5. По завершении этапа адаптации выполнить детальный сравнительный анализ расчётных и фактических эксплуатационных показателей, оценить технологическую и экономическую эффективность применения технологии.
+6. На основании полученных результатов принять решение о целесообразности дальнейшей оптимизации работы скважины с использованием технологии регулярной подачи ТПАВ.`;
+
   function renderStep3(main) {
     const d = state.steps[3].data;
     if (!d.source) d.source = 'auto';
+    // Инициализация дефолтного завершающего текста
+    if (d.conclusion_enabled === undefined) d.conclusion_enabled = true;
+    if (d.conclusion_text === undefined) d.conclusion_text = WZ3_DEFAULT_CONCLUSION_TEXT;
 
     const m = state.metadata || {};
     const ss = m.stages_status;
@@ -5312,6 +5326,31 @@
         </section>
       </div>
 
+      <!-- 4.5. Завершающий текст раздела «Наблюдение» -->
+      <div class="wz-section" id="wz3-conclusion-section" style="background:#f0fdf4; border:1px solid #86efac; border-radius:8px; padding:16px; margin:12px 0;">
+        <div style="display:flex; align-items:center; gap:12px; margin-bottom:10px;">
+          <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:600; color:#166534;">
+            <input type="checkbox" id="wz3-conclusion-enabled" ${d.conclusion_enabled !== false ? 'checked' : ''}>
+            <span>📝 Завершающий текст раздела</span>
+          </label>
+          <span style="font-size:0.82rem; color:#15803d;">(включается в PDF после всех блоков)</span>
+        </div>
+        <div id="wz3-conclusion-box" style="display:${d.conclusion_enabled !== false ? 'block' : 'none'};">
+          <textarea id="wz3-conclusion-text" rows="12"
+                    style="width:100%; padding:10px; border:1px solid #86efac; border-radius:6px; font-family:inherit; font-size:0.88rem; line-height:1.5; resize:vertical;"
+                    placeholder="Текст завершения раздела «Наблюдение»...">${d.conclusion_text || `По результатам этапа наблюдения выполнена комплексная оценка фактического режима эксплуатации скважины. Проведены регистрация и анализ рабочих параметров, исследованы особенности работы скважины, определены и зафиксированы базовые эксплуатационные показатели, которые принимаются в качестве исходного уровня для последующего сравнения и объективной оценки эффективности технологии на этапе адаптации.
+
+Для перехода к этапу адаптации необходимо выполнить комплекс мероприятий, обеспечивающих внедрение технологии и возможность её последующей оценки:
+
+1. Установить систему SMOD-03.001U для непрерывного (on-line) мониторинга устьевых параметров с регистрацией трубного и линейного давления.
+2. Установить на устье скважины устройство дозирования реагентов ШУ-50-35-550 (ТУ У 29.5-40846045-002:2018).
+3. Выполнить оценочные расчёты норм дозирования для различных типов ТПАВ при ударной обработке и периодической подаче.
+4. Провести работы по подбору наиболее эффективного типа реагента, определить оптимальную периодичность подачи и режим дозирования, обеспечивающие наиболее стабильную работу скважины.
+5. По завершении этапа адаптации выполнить детальный сравнительный анализ расчётных и фактических эксплуатационных показателей, оценить технологическую и экономическую эффективность применения технологии.
+6. На основании полученных результатов принять решение о целесообразности дальнейшей оптимизации работы скважины с использованием технологии регулярной подачи ТПАВ.`}</textarea>
+        </div>
+      </div>
+
       <!-- 5. Прикреплённые анализы — после инструмента сравнения -->
       <div class="wz-section">
         <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
@@ -5550,6 +5589,11 @@
         get_well_id:      () => state.well?.id || null,
         // Динамические даты из state.stageData
         get_pdf_extra_body: _getObsDates,
+        // Завершающий текст раздела «Наблюдение» (checkbox + textarea)
+        get_obs_conclusion: () => ({
+          enabled: state.steps[3].data.conclusion_enabled !== false,
+          text: state.steps[3].data.conclusion_text || '',
+        }),
       });
     }
 
@@ -5628,6 +5672,36 @@
       console.warn('wz3-analyze button not found in DOM at binding time');
     }
     $('wz3-desc')?.addEventListener('input', e => { d.description = e.target.value; });
+
+    // Завершающий текст раздела. Сохраняем в БД (единый источник с PDF-сборкой),
+    // чтобы после обновления страницы текст не терялся и попадал в PDF.
+    let _obsConcSaveTimer = null;
+    function _persistObsConclusion() {
+      const wid = state.well?.id;
+      if (!wid) return;
+      clearTimeout(_obsConcSaveTimer);
+      _obsConcSaveTimer = setTimeout(() => {
+        fetch('/api/adaptation-report/obs-conclusion/' + wid, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: d.conclusion_enabled !== false,
+                                 text: d.conclusion_text || null }),
+        }).catch(() => { /* сохранение не критично для UI */ });
+      }, 400);
+    }
+    $('wz3-conclusion-enabled')?.addEventListener('change', e => {
+      d.conclusion_enabled = e.target.checked;
+      const box = $('wz3-conclusion-box');
+      if (box) box.style.display = e.target.checked ? 'block' : 'none';
+      _persistObsConclusion();
+    });
+    $('wz3-conclusion-text')?.addEventListener('input', e => {
+      d.conclusion_text = e.target.value;
+      _persistObsConclusion();
+    });
+    // Первичное сохранение дефолта/текущего значения (чтобы запись в БД была
+    // даже без ручной правки — тогда PDF-сборка после обновления страницы возьмёт её).
+    _persistObsConclusion();
 
     // Ctrl+Enter в полях даты → анализ
     ['wz3-from','wz3-to'].forEach(id => {
@@ -9582,11 +9656,10 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
         },
       });
     }
-    // «Оценка эффективности» вынесена в ОТДЕЛЬНУЮ плитку (wz5-eff-tile) —
-    // формируется и настраивается независимо; в общий предпросмотр не добавляем.
+    // «Оценка эффективности» вынесена в ОТДЕЛЬНУЮ плитку (wz5-sec-effectiveness) —
+    // формируется и настраивается независимо; НЕ дублируем здесь (id='wz5-eff-tile' уже есть в sec-effectiveness).
     box.innerHTML =
       '<div id="wz5-chapter-live"></div>'
-      + '<div id="wz5-eff-tile"></div>'
       + '<details class="wz5-acc"><summary>⭐ Окно R★ (выбор кандидата)</summary><div id="wz5-rstar-block"></div></details>'
       + '<div id="wz5-actions-block"></div>';
     if (blocks.length && window.renderChapter) {
@@ -11737,6 +11810,19 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
           <input type="checkbox" id="wz-use-cached-chapters" checked>
           Использовать сохранённые PDF глав
         </label>
+        <label style="font-size:0.82rem; color:#374151; display:flex; align-items:center; gap:6px; cursor:pointer;"
+               title="Краткий отчёт — отдельная сборка из снапшотов: все главы в сжатом виде, свой титул и своя сплошная нумерация. Полный отчёт при этом не меняется.">
+          <input type="checkbox" id="wz-brief-profile">
+          Краткий отчёт
+        </label>
+        <label style="font-size:0.82rem; color:#374151; display:flex; align-items:center; gap:6px; cursor:pointer;"
+               title="Язык документа. Английская версия краткого отчёта переведена частично: выводы и часть описаний пока на русском.">
+          Язык:
+          <select id="wz-report-lang" style="font-size:0.82rem; padding:2px 4px;">
+            <option value="ru" selected>Русский</option>
+            <option value="en">English</option>
+          </select>
+        </label>
         <span id="wz-generate-info" style="font-size:0.82rem; color:#6b7280;"></span>
       </div>
 
@@ -12250,6 +12336,8 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       obs_from: obsFrom, obs_to: obsTo,
       adapt_from: adaptFrom, adapt_to: adaptTo,
       obs_description: state.steps[3].data.description || null,
+      obs_conclusion_enabled: state.steps[3].data.conclusion_enabled !== false,
+      obs_conclusion_text: state.steps[3].data.conclusion_text || null,
       adapt_description: state.steps[5].data.description || null,
       with_charts: true, with_reagent: !!state.steps[5].include,
       optimal_mode: 'auto', optimal_window_days: optD,
@@ -12376,18 +12464,36 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
 
   async function generatePdf() {
     const box = $('wz-pdf-preview');
-    box.innerHTML = '<div class="wz-loading"><div class="wz-spinner"></div>Генерация PDF...</div>';
+    // Краткий отчёт — ОТДЕЛЬНЫЙ эндпоинт и отдельная сборка из снапшотов
+    // (backend/services/brief_report_service.py). Полный собирается как прежде.
+    const brief = !!($('wz-brief-profile') || {}).checked;
+    const lang = (($('wz-report-lang') || {}).value) || 'ru';
+    box.innerHTML = '<div class="wz-loading"><div class="wz-spinner"></div>Генерация PDF'
+                  + (brief ? ' (краткий)' : '') + '...</div>';
 
-    const built = await _wzBuildPdfBody();
-    if (!built.ok) {
-      box.innerHTML = `<div class="wz-error">${built.error}</div>`;
-      return;
+    let endpoint = '/api/adaptation-report/preview-pdf';
+    let payload;
+    if (brief) {
+      endpoint = '/api/adaptation-report/brief-pdf';
+      const _wid = (state.well && state.well.id) || null;
+      if (!_wid) {
+        box.innerHTML = '<div class="wz-error">Скважина не выбрана</div>';
+        return;
+      }
+      payload = {well_id: _wid, report_lang: lang, brief_segments: true};
+    } else {
+      const built = await _wzBuildPdfBody();
+      if (!built.ok) {
+        box.innerHTML = `<div class="wz-error">${built.error}</div>`;
+        return;
+      }
+      payload = Object.assign({}, built.body, {report_lang: lang});
     }
 
     try {
-      const r = await fetch('/api/adaptation-report/preview-pdf', {
+      const r = await fetch(endpoint, {
         method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(built.body),
+        body: JSON.stringify(payload),
       });
       if (!r.ok) {
         const err = await r.json().catch(() => ({}));
@@ -14142,8 +14248,8 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
           <div style="font-size:0.82rem;color:#854d0e;margin-top:5px;">Текст:
             <textarea id="pr-eff-custom-text" rows="5" placeholder="Свой текст заключения" style="width:100%;padding:3px 6px;border:1px solid #fde68a;border-radius:5px;margin-top:3px;font-family:inherit;font-size:0.82rem;">${_effEsc(el._effCustomText)}</textarea>
           </div>
-          <button id="pr-eff-custom-fill" class="wz-btn" style="margin-top:5px;font-size:0.78rem;">📋 Подставить текущий текст (для правки)</button>
-          <span style="color:#92702a;font-size:0.75rem;margin-left:6px;">— вставит текст выбранного варианта, дальше правьте вручную</span>
+          <button id="pr-eff-custom-fill" class="wz-btn" style="margin-top:5px;font-size:0.78rem;">📋 Вставить авто-текст (заменит введённое)</button>
+          <span style="color:#92702a;font-size:0.75rem;margin-left:6px;">— вставит сгенерированный текст в поле; дальше правьте вручную</span>
         </div>
         <div style="margin-top:6px;font-size:0.82rem;color:#854d0e;">
           <label style="cursor:pointer;"><input type="checkbox" id="pr-eff-extnote"${el._effExtNote ? ' checked' : ''}> Комментарий о внешних факторах</label>

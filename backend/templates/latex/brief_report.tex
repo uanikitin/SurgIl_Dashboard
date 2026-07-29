@@ -1,0 +1,183 @@
+\#{ СОКРАЩЁННЫЙ ОТЧЁТ — самостоятельный документ. Полный отчёт (adaptation_report.tex) НЕ затрагивается: другой файл, другой путь кода. Своя сплошная нумерация глав и блоков. Рендер блоков переиспользует _attached_blocks.tex (единый источник, инвариант PARITY). }
+\documentclass[10pt]{article}
+\usepackage{fontspec}
+\IfFontExistsTF{Times New Roman}{\setmainfont{Times New Roman}}{\setmainfont{Liberation Serif}}
+\BLOCK{ set _lang = report_lang if report_lang is defined else 'ru' }
+\usepackage[main=russian,english]{babel}
+\usepackage{geometry}
+\geometry{a4paper, margin=1.5cm}
+
+\usepackage{longtable, array, booktabs, tabularx}
+\usepackage{ragged2e}
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{xcolor}
+\usepackage{colortbl}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{tcolorbox}
+\usepackage{enumitem}
+\usepackage{needspace}
+
+%# ─── Плитки метрик: те же макросы, что в полном отчёте (копия, не импорт —
+%#     чтобы правки короткого отчёта физически не могли задеть полный). ───
+\definecolor{tilebd}{HTML}{FB923C}
+\definecolor{tilebg}{HTML}{FFFAF0}
+\definecolor{tiletit}{HTML}{C2410C}
+\definecolor{tilesub}{HTML}{9CA3AF}
+\newlength{\kmTileWidth}\setlength{\kmTileWidth}{0.176\textwidth}
+\newlength{\kmTileH}\setlength{\kmTileH}{1.15cm}
+\newlength{\rtTileH}\setlength{\rtTileH}{1.7cm}
+\newcommand{\kmTile}[5]{%
+  \fcolorbox{tilebd}{tilebg}{%
+    \begin{minipage}[t][\kmTileH][t]{\kmTileWidth}\centering
+      {\scriptsize\color{tiletit}\textbf{#1}\strut}\\[0.3em]
+      {\footnotesize\textbf{#2}\strut}\\[0.15em]
+      {\footnotesize\textbf{#3}\strut}\\[0.3em]
+      {\tiny\color{tilesub}#4\strut}\\[0.05em]
+      {\tiny\color{tilesub}#5\strut}%
+    \end{minipage}%
+  }%
+}
+\newlength{\rtTileW}\setlength{\rtTileW}{0.303\textwidth}
+\newcommand{\rtTile}[6]{%
+  \fcolorbox{tilebd}{tilebg}{%
+    \begin{minipage}[t][\rtTileH][t]{\rtTileW}\centering
+      {\scriptsize\color{tiletit}\textbf{#1}\strut}\\[0.35em]
+      {\footnotesize\textbf{#2}\strut}\\[0.1em]
+      {\tiny\color{tilesub}#3\strut}\\[0.05em]
+      {\tiny\color{tilesub}#4\strut}\\[0.3em]
+      {\footnotesize\textbf{#5}\strut}\\[0.05em]
+      {\tiny\color{tilesub}#6\strut}%
+    \end{minipage}%
+  }%
+}
+\definecolor{tileBlue}{HTML}{1D4ED8}\definecolor{tileBlueBg}{HTML}{EFF6FF}
+\definecolor{tileOrange}{HTML}{EA580C}\definecolor{tileOrangeBg}{HTML}{FFF7ED}
+\definecolor{tileGreen}{HTML}{059669}\definecolor{tileGreenBg}{HTML}{ECFDF5}
+\definecolor{tilePurple}{HTML}{7C3AED}\definecolor{tilePurpleBg}{HTML}{F5F3FF}
+\definecolor{tileCyan}{HTML}{0891B2}\definecolor{tileCyanBg}{HTML}{ECFEFF}
+\definecolor{tileRed}{HTML}{DC2626}\definecolor{tileRedBg}{HTML}{FEF2F2}
+\definecolor{verdictRed}{HTML}{DC2626}
+\newcommand{\kmTileC}[5]{%
+  {\setlength{\fboxsep}{5pt}\setlength{\fboxrule}{0.7pt}%
+  \fcolorbox{#1}{#2}{%
+    \begin{minipage}[t][1.25cm][c]{\dimexpr\kmTileWidth-2\fboxsep-2\fboxrule\relax}\centering
+      {\scriptsize\color{black!55}\textbf{#3}}\\[0.35em]
+      {\large\bfseries\color{#1}#4}\\[0.25em]
+      {\tiny\color{black!45}#5}%
+    \end{minipage}%
+  }}%
+}
+
+\newcolumntype{P}[1]{>{\RaggedRight\arraybackslash\footnotesize}m{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash\footnotesize}m{#1}}
+\newcolumntype{R}[1]{>{\RaggedLeft\arraybackslash\footnotesize}m{#1}}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize \BLOCK{ if _lang == 'en' }Summary Report · Well \BLOCK{ else }Краткий отчёт · Скважина \BLOCK{ endif }\VAR{well.number}}
+\fancyhead[R]{\footnotesize \thepage\ / \pageref{LastPage}}
+\fancyfoot[C]{\scriptsize \BLOCK{ if _lang == 'en' }Generated \BLOCK{ else }Сформировано \BLOCK{ endif }\VAR{generated_at}}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.35em}
+
+\begin{document}
+\BLOCK{ if _lang == 'en' }\selectlanguage{english}\BLOCK{ endif }
+
+%# ─── Титул: тот же, что у полного отчёта — УТВЕРЖДАЮ, подпись, печать ────
+\thispagestyle{empty}
+\vspace*{0.2em}
+
+\hspace*{0.06\textwidth}%
+\begin{minipage}{0.56\textwidth}
+\centering
+{\large\bfseries \BLOCK{ if _lang == 'en' }APPROVED BY\BLOCK{ else }УТВЕРЖДАЮ\BLOCK{ endif }}\par\vspace{0.4em}
+{\normalsize \VAR{cover.signatory_title}}\par\vspace{1.9em}
+%# подпись + печать (поверх) на линии-черте; боксы нулевой ширины не сдвигают линию
+\makebox[0pt][l]{\hspace{1.1cm}\raisebox{-0.15em}{\includegraphics[height=1.7cm]{\VAR{cover.sign_path}}}}%
+\makebox[0pt][l]{\hspace{-0.3cm}\raisebox{-0.9em}{\includegraphics[height=3.2cm]{\VAR{cover.seal_path}}}}%
+\makebox[5.4cm]{\hrulefill}\hspace{0.4em}{\normalsize\bfseries \VAR{cover.signatory_name}}\par\vspace{1.5em}
+\makebox[5.4cm]{\hrulefill}\hspace{0.4em}{\normalsize \VAR{cover.year}\,\BLOCK{ if _lang == 'en' }y.\BLOCK{ else }г\BLOCK{ endif }}\par
+\end{minipage}
+
+\vspace{2.6em}
+\begin{center}
+{\Large\bfseries \BLOCK{ if _lang == 'en' }REPORT\BLOCK{ else }ОТЧЁТ\BLOCK{ endif }}\par\vspace{0.5em}
+{\large\bfseries \BLOCK{ if _lang == 'en' }ON OPTIMISATION OF WELL No.\VAR{well.number} WITH SURFACTANT TREATMENT\BLOCK{ else }ПО ОПТИМИЗАЦИИ РАБОТЫ СКВАЖИНЫ №\VAR{well.number} С ПРИМЕНЕНИЕМ ТПАВ\BLOCK{ endif }}\par\vspace{0.3em}
+\BLOCK{ if cover.field_upper }{\large\bfseries \BLOCK{ if _lang == 'en' }\VAR{cover.field_upper} FIELD\BLOCK{ else }МЕСТОРОЖДЕНИЕ \VAR{cover.field_upper}\BLOCK{ endif }}\par\BLOCK{ endif }
+\vspace{1.4em}
+\BLOCK{ if cover.period_start }{\normalsize\bfseries \BLOCK{ if _lang == 'en' }period \BLOCK{ else }период \BLOCK{ endif }\VAR{cover.period_start} --- \VAR{cover.period_end}}\BLOCK{ endif }
+\end{center}
+\newpage
+
+%# ─── Главы: сквозная СВОЯ нумерация (1, 2, 3…) ───────────────────────────
+\BLOCK{ set _ch = namespace(n=0) }
+%% for chapter in chapters
+\BLOCK{ set _ch.n = _ch.n + 1 }
+\section*{\VAR{_ch.n}. \VAR{chapter.title}}
+\addcontentsline{toc}{section}{\VAR{_ch.n}. \VAR{chapter.title}}
+\BLOCK{ set attached_blocks = chapter.blocks }
+\BLOCK{ set attached_title = '' }
+\BLOCK{ set attached_show_title = false }
+\BLOCK{ set attached_sec = _ch.n }
+\BLOCK{ set attached_fig = _ch.n }
+\BLOCK{ include '_attached_blocks.tex' }
+%% endfor
+
+%# ─── Периоды: у КАЖДОГО свой титул, как в полном отчёте ──────────────────
+%% for period in periods
+\BLOCK{ set _ch.n = _ch.n + 1 }
+\newpage
+\thispagestyle{empty}
+\vspace*{0.2em}
+
+\hspace*{0.06\textwidth}%
+\begin{minipage}{0.56\textwidth}
+\centering
+{\large\bfseries \BLOCK{ if _lang == 'en' }APPROVED BY\BLOCK{ else }УТВЕРЖДАЮ\BLOCK{ endif }}\par\vspace{0.4em}
+{\normalsize \VAR{cover.signatory_title}}\par\vspace{1.9em}
+\makebox[0pt][l]{\hspace{1.1cm}\raisebox{-0.15em}{\includegraphics[height=1.7cm]{\VAR{cover.sign_path}}}}%
+\makebox[0pt][l]{\hspace{-0.3cm}\raisebox{-0.9em}{\includegraphics[height=3.2cm]{\VAR{cover.seal_path}}}}%
+\makebox[5.4cm]{\hrulefill}\hspace{0.4em}{\normalsize\bfseries \VAR{cover.signatory_name}}\par\vspace{1.5em}
+\makebox[5.4cm]{\hrulefill}\hspace{0.4em}{\normalsize \VAR{period.year}\,\BLOCK{ if _lang == 'en' }y.\BLOCK{ else }г\BLOCK{ endif }}\par
+\end{minipage}
+
+\vspace{2.6em}
+\begin{center}
+{\normalsize\bfseries \BLOCK{ if _lang == 'en' }Report No.\BLOCK{ else }Отчёт №\BLOCK{ endif }\VAR{loop.index}}\par\vspace{0.4em}
+{\Large\bfseries \BLOCK{ if _lang == 'en' }REPORT\BLOCK{ else }ОТЧЁТ\BLOCK{ endif }}\par\vspace{0.5em}
+{\large\bfseries \BLOCK{ if _lang == 'en' }ON OPTIMISATION OF WELL No.\VAR{well.number} WITH SURFACTANT TREATMENT\BLOCK{ else }ПО ОПТИМИЗАЦИИ РАБОТЫ СКВАЖИНЫ №\VAR{well.number} С ПРИМЕНЕНИЕМ ТПАВ\BLOCK{ endif }}\par\vspace{0.3em}
+\BLOCK{ if cover.field_upper }{\large\bfseries \BLOCK{ if _lang == 'en' }\VAR{cover.field_upper} FIELD\BLOCK{ else }МЕСТОРОЖДЕНИЕ \VAR{cover.field_upper}\BLOCK{ endif }}\par\BLOCK{ endif }
+\vspace{1.4em}
+{\normalsize\bfseries \BLOCK{ if _lang == 'en' }period \BLOCK{ else }период \BLOCK{ endif }\VAR{period.period_start} --- \VAR{period.period_end}}
+\end{center}
+\newpage
+
+\section*{\VAR{_ch.n}. \VAR{period.title}}
+\addcontentsline{toc}{section}{\VAR{_ch.n}. \VAR{period.title}}
+\BLOCK{ set attached_blocks = period.blocks }
+\BLOCK{ set attached_title = '' }
+\BLOCK{ set attached_show_title = false }
+\BLOCK{ set attached_sec = _ch.n }
+\BLOCK{ set attached_fig = _ch.n }
+\BLOCK{ include '_attached_blocks.tex' }
+%% endfor
+
+%# ─── Подписи ─────────────────────────────────────────────────────────────
+\vspace{1.5em}
+\noindent
+\begin{tabularx}{\textwidth}{XX}
+\BLOCK{ if _lang == 'en' }\textbf{Contractor} & \textbf{Customer}\BLOCK{ else }\textbf{Исполнитель} & \textbf{Заказчик}\BLOCK{ endif } \\[2em]
+\hrulefill & \hrulefill \\
+\BLOCK{ if _lang == 'en' }(signature, name) & (signature, name)\BLOCK{ else }(подпись, расшифровка) & (подпись, расшифровка)\BLOCK{ endif } \\[1em]
+\hrulefill & \hrulefill \\
+\BLOCK{ if _lang == 'en' }(date) & (date)\BLOCK{ else }(дата) & (дата)\BLOCK{ endif } \\
+\end{tabularx}
+
+\end{document}

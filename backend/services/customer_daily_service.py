@@ -282,19 +282,22 @@ def _enrich_adaptation_intro(
             model = names[0] if names else "SMOD"
             serials_str = ", ".join(serials) if serials else "—"
 
+            # Формулировка задана заказчиком (правка 2026-07-29): вместо
+            # «с целью адаптации технологии… работы по выбору реагента» —
+            # прямое описание того, что фактически делалось на скважине.
             intro_text = (
-                f"В период с {date_from_fmt} по {date_to_fmt} с целью адаптации технологии "
-                f"к условиям скважины №{well_number} проводились работы по выбору "
-                f"оптимального реагента, оптимальной концентрации и периода дозирования. "
+                f"В период с {date_from_fmt} по {date_to_fmt} в рамках оптимизации "
+                f"работы скважины проводилось дозирование ТПАВ с выбранной "
+                f"периодичностью. "
                 f"Параметры работы скважины фиксировались в режиме реального времени "
                 f"датчиками {model} (серийные номера: {serials_str}). "
                 f"Частота опроса — 1 измерение в минуту."
             )
         else:
             intro_text = (
-                f"В период с {date_from_fmt} по {date_to_fmt} с целью адаптации технологии "
-                f"к условиям скважины №{well_number} проводились работы по выбору "
-                f"оптимального реагента, оптимальной концентрации и периода дозирования."
+                f"В период с {date_from_fmt} по {date_to_fmt} в рамках оптимизации "
+                f"работы скважины проводилось дозирование ТПАВ с выбранной "
+                f"периодичностью."
             )
 
         # Модифицируем snapshot in-place
@@ -423,14 +426,113 @@ def _enrich_adaptation_segment_analysis(
     return block
 
 
+def _enrich_segment_analysis_change_dp(block: dict[str, Any]) -> dict[str, Any]:
+    """Динамическое вычисление change_dp_pct для сегментов, если оно отсутствует.
+
+    Старые блоки segment_analysis хранят change_dp_pct=None (баг в вычислении).
+    Эта функция заполняет недостающие значения на лету при загрузке блока.
+
+    change_dp_pct = (curr.mean_dp - prev.mean_dp) / |prev.mean_dp| * 100
+    """
+    import math
+
+    if block.get("kind") != "segment_analysis":
+        return block
+
+    snap = block.get("data_snapshot") or {}
+    segments = snap.get("segments_extended") or []
+    if not segments:
+        return block
+
+    # Проверяем, нужно ли вычислять (хотя бы один сегмент >0 без change_dp_pct)
+    needs_compute = False
+    for i, seg in enumerate(segments):
+        if i == 0:
+            continue
+        if seg.get("change_dp_pct") is None and seg.get("mean_dp") is not None:
+            needs_compute = True
+            break
+
+    if not needs_compute:
+        return block
+
+    # Вычисляем change_dp_pct для каждого сегмента
+    for i, seg in enumerate(segments):
+        if i == 0:
+            # Первый сегмент — нет предыдущего
+            continue
+
+        if seg.get("change_dp_pct") is not None:
+            # Уже вычислено
+            continue
+
+        prev_seg = segments[i - 1]
+        curr_dp = seg.get("mean_dp")
+        prev_dp = prev_seg.get("mean_dp")
+
+        if (curr_dp is not None and prev_dp is not None
+                and math.isfinite(curr_dp) and math.isfinite(prev_dp)
+                and prev_dp != 0):
+            seg["change_dp_pct"] = round(
+                (curr_dp - prev_dp) / abs(prev_dp) * 100, 1
+            )
+
+    return block
+
+
+def _load_well_events_map(db: Session, well_id: int) -> tuple[str | None, dict]:
+    """(well_number, db_events) для скважины. Зависит ТОЛЬКО от скважины,
+    поэтому вызывающий цикл кэширует результат (см. _enrich_events_from_db
+    с параметром _cache) — иначе N+1 по числу блоков."""
+    try:
+        well_row = db.execute(text(
+            "SELECT number FROM wells WHERE id = :wid"
+        ), {"wid": well_id}).fetchone()
+        if not well_row:
+            return None, {}
+        well_number = str(well_row[0])
+    except Exception:
+        return None, {}
+
+    try:
+        rows = db.execute(text("""
+            SELECT
+                TO_CHAR(event_time, 'YYYY-MM-DD"T"HH24:MI') as t,
+                event_type, reagent, qty, description, p_tube, p_line
+            FROM events
+            WHERE well = :wno
+              AND event_type IN ('purge', 'reagent', 'equip', 'other')
+        """), {"wno": well_number}).fetchall()
+    except Exception:
+        return well_number, {}
+
+    db_events: dict = {}
+    for r in rows:
+        key = str(r[0])[:16] if r[0] else None
+        if key:
+            db_events[key] = {
+                "event_type": r[1],
+                "reagent": r[2],
+                "qty": float(r[3]) if r[3] else None,
+                "description": r[4],
+                "p_tube": float(r[5]) if r[5] else None,
+                "p_line": float(r[6]) if r[6] else None,
+            }
+    return well_number, db_events
+
+
 def _enrich_events_from_db(
     db: Session,
     block: dict,
+    _cache: dict | None = None,
 ) -> dict:
     """Обогащает события в snapshot данными из таблицы events.
 
     Для событий которые не содержат p_tube, p_line, reagent, qty, description —
     подтягиваем их из БД по времени события.
+
+    _cache: {well_id: (well_number, db_events)} — общий на цикл по блокам одной
+    скважины (well_number/db_events зависят только от скважины). Убирает N+1.
     """
     snap = block.get("data_snapshot") or {}
     adapt = snap.get("adaptation") or {}
@@ -442,42 +544,17 @@ def _enrich_events_from_db(
     if not well_id:
         return block
 
-    # Получаем номер скважины
-    try:
-        well_row = db.execute(text(
-            "SELECT number FROM wells WHERE id = :wid"
-        ), {"wid": well_id}).fetchone()
-        if not well_row:
-            return block
-        well_number = str(well_row[0])
-    except Exception:
+    # well_number + db_events зависят только от скважины — берём из кэша цикла
+    if _cache is not None and well_id in _cache:
+        well_number, db_events = _cache[well_id]
+    else:
+        well_number, db_events = _load_well_events_map(db, well_id)
+        if _cache is not None:
+            _cache[well_id] = (well_number, db_events)
+    if not well_number:
         return block
 
-    # Загружаем все события из БД для этой скважины
     try:
-        rows = db.execute(text("""
-            SELECT
-                TO_CHAR(event_time, 'YYYY-MM-DD"T"HH24:MI') as t,
-                event_type, reagent, qty, description, p_tube, p_line
-            FROM events
-            WHERE well = :wno
-              AND event_type IN ('purge', 'reagent', 'equip', 'other')
-        """), {"wno": well_number}).fetchall()
-
-        # Индексируем по времени (первые 16 символов: YYYY-MM-DDTHH:MM)
-        db_events = {}
-        for r in rows:
-            key = str(r[0])[:16] if r[0] else None
-            if key:
-                db_events[key] = {
-                    "event_type": r[1],
-                    "reagent": r[2],
-                    "qty": float(r[3]) if r[3] else None,
-                    "description": r[4],
-                    "p_tube": float(r[5]) if r[5] else None,
-                    "p_line": float(r[6]) if r[6] else None,
-                }
-
         # Обогащаем события
         for ev in events:
             t = ev.get("t") or ev.get("ts") or ev.get("event_time")
@@ -503,6 +580,172 @@ def _enrich_events_from_db(
                     ev["label"] = ev.get("reagent") or ev.get("description") or ""
     except Exception:
         log.exception("_enrich_events_from_db failed for block %s", block.get("id"))
+
+    return block
+
+
+def _refresh_unitool_if_masks_changed(db: Session, block: dict[str, Any]) -> dict[str, Any]:
+    """Обновляет unitool.daily если маски изменились после создания блока.
+
+    Если блок содержит unitool.daily и маски были добавлены/верифицированы
+    после created_at блока, перезагружает данные UniTool используя тот же
+    flow-rate API (compute_full_flow + build_chart_payload) и агрегацию
+    как на фронте.
+
+    НЕ модифицирует БД — только возвращаемый объект.
+    """
+    snap = block.get("data_snapshot")
+    if not snap or not isinstance(snap, dict):
+        return block
+
+    unitool = snap.get("unitool")
+    if not unitool or not unitool.get("daily"):
+        return block
+
+    # Период из params или snapshot
+    params = block.get("params") or {}
+    d_from = params.get("date_from") or snap.get("date_from")
+    d_to = params.get("date_to") or snap.get("date_to")
+    if not d_from or not d_to:
+        return block
+
+    well_id = block.get("well_id")
+    if not well_id:
+        return block
+
+    block_created = block.get("created_at")
+    if not isinstance(block_created, datetime):
+        return block
+
+    # Проверяем есть ли маски новее блока
+    try:
+        from datetime import time, timedelta
+        kungrad_offset = timedelta(hours=5)
+
+        # Парсим даты (Кунградское время)
+        if isinstance(d_from, str):
+            d_from_dt = datetime.fromisoformat(d_from)
+        else:
+            d_from_dt = datetime.combine(d_from, time(0, 0))
+        if isinstance(d_to, str):
+            d_to_dt = datetime.fromisoformat(d_to)
+        else:
+            d_to_dt = datetime.combine(d_to, time(23, 59, 59))
+
+        # Конвертируем в UTC для запроса масок (как делает API)
+        utc_start = d_from_dt - kungrad_offset
+        utc_end = d_to_dt - kungrad_offset
+
+        # Ищем маски для периода которые новее блока
+        mask_check = db.execute(
+            text("""
+                SELECT COUNT(*) as cnt FROM pressure_mask
+                WHERE well_id = :wid
+                  AND dt_end >= :start AND dt_start <= :end
+                  AND is_active = true AND is_verified = true
+                  AND (created_at > :block_time OR verified_at > :block_time)
+            """),
+            {
+                "wid": well_id,
+                "start": utc_start,
+                "end": utc_end,
+                "block_time": block_created,
+            },
+        ).fetchone()
+
+        if not mask_check or mask_check.cnt == 0:
+            return block  # Масок новее блока нет
+
+        log.info(
+            "[list_blocks] Refreshing unitool for block %s (well %s, %s..%s): "
+            "%d masks newer than block",
+            block.get("id"), well_id, d_from, d_to, mask_check.cnt,
+        )
+
+        # Используем тот же pipeline что и /api/flow-rate/calculate
+        from backend.services.flow_rate.full_pipeline import (
+            compute_full_flow,
+            build_chart_payload,
+        )
+
+        result = compute_full_flow(
+            well_id,
+            utc_start.isoformat(),
+            utc_end.isoformat(),
+            smooth=True,
+        )
+        df = result.get("df")
+        if df is None or df.empty:
+            return block
+
+        # Получаем данные в том же формате что API (chart payload)
+        chart = build_chart_payload(df)
+        timestamps = chart.get("timestamps", [])
+        p_tube_hourly = chart.get("p_tube", [])
+        p_line_hourly = chart.get("p_line", [])
+        flow_rate_hourly = chart.get("flow_rate", [])
+
+        if not timestamps:
+            return block
+
+        # Агрегируем по суткам — точно как на фронте в _buildPeriodSnapshot:
+        # dayBuckets[dk] = { pt: [], pl: [], dp: [], q: [] }
+        day_buckets: dict = {}
+        for i, ts_str in enumerate(timestamps):
+            dk = ts_str[:10]  # YYYY-MM-DD
+            if dk not in day_buckets:
+                day_buckets[dk] = {"pt": [], "pl": [], "dp": [], "q": []}
+            pt = p_tube_hourly[i] if i < len(p_tube_hourly) else None
+            pl = p_line_hourly[i] if i < len(p_line_hourly) else None
+            q = flow_rate_hourly[i] if i < len(flow_rate_hourly) else None
+            if pt is not None:
+                day_buckets[dk]["pt"].append(pt)
+            if pl is not None:
+                day_buckets[dk]["pl"].append(pl)
+            # dp = p_tube - p_line (как на фронте)
+            if pt is not None and pl is not None:
+                day_buckets[dk]["dp"].append(pt - pl)
+            if q is not None:
+                day_buckets[dk]["q"].append(q)
+
+        def _avg(arr):
+            return sum(arr) / len(arr) if arr else None
+
+        day_keys = sorted(day_buckets.keys())
+        fresh_daily = {
+            "dates": day_keys,
+            "p_tube": [
+                round(_avg(day_buckets[k]["pt"]), 4) if day_buckets[k]["pt"] else None
+                for k in day_keys
+            ],
+            "p_line": [
+                round(_avg(day_buckets[k]["pl"]), 4) if day_buckets[k]["pl"] else None
+                for k in day_keys
+            ],
+            "dp": [
+                round(_avg(day_buckets[k]["dp"]), 4) if day_buckets[k]["dp"] else None
+                for k in day_keys
+            ],
+            "q": [
+                round(_avg(day_buckets[k]["q"]), 4) if day_buckets[k]["q"] else None
+                for k in day_keys
+            ],
+        }
+
+        # Обновляем snapshot (копия, не трогаем БД)
+        import copy
+        new_snap = copy.deepcopy(snap)
+        new_snap["unitool"]["daily"] = fresh_daily
+        new_snap["_unitool_refreshed"] = True  # флаг для отладки
+
+        block = dict(block)  # копия
+        block["data_snapshot"] = new_snap
+
+    except Exception as exc:
+        log.warning(
+            "[list_blocks] Failed to refresh unitool for block %s: %s",
+            block.get("id"), exc,
+        )
 
     return block
 
@@ -547,13 +790,16 @@ def list_blocks(
     rows = db.execute(text(query), params_dict).mappings().fetchall()
 
     result = []
+    _ev_cache: dict = {}  # {well_id: (well_number, db_events)} — убирает N+1 по блокам
     for r in rows:
         block = dict(r)
         # Обогащаем adaptation блоки динамическим intro и segment_analysis
         block = _enrich_adaptation_intro(db, block)
         block = _enrich_adaptation_segment_analysis(db, block)
+        # segment_analysis: вычисляем change_dp_pct если его нет (баг в старых блоках)
+        block = _enrich_segment_analysis_change_dp(block)
         # Обогащаем события данными из таблицы events (p_tube, p_line, reagent, qty, description)
-        block = _enrich_events_from_db(db, block)
+        block = _enrich_events_from_db(db, block, _ev_cache)
         # sensor_customer_comparison: дополняем снапшот производными полями анализа
         # (analysis/trend_character/methodology/deviation_summary/conclusion), если
         # их нет — старые блоки тоже показывают весь анализ в отчёте (HTML и PDF).
@@ -563,6 +809,10 @@ def list_blocks(
                 enrich_scc_snapshot(block["data_snapshot"])
             except Exception:
                 pass
+        # period_analysis/baseline: обновляем unitool.daily если маски изменились
+        # после создания блока (данные должны отражать актуальные маски)
+        if block.get("kind") in ("period_analysis", "baseline"):
+            block = _refresh_unitool_if_masks_changed(db, block)
         result.append(block)
     return result
 
@@ -745,6 +995,77 @@ def reorder_blocks(db: Session, block_ids: list[int]) -> dict[str, Any]:
     return {"ok": True, "updated": result.rowcount}
 
 
+def enrich_blocks_with_masks(blocks: list[dict], well_id: int, db: Session) -> None:
+    """Добавляет маски коррекции давления в data_snapshot.adaptation.masks.
+
+    Для блоков period_full_analysis и adaptation_period_analysis, у которых
+    есть chart_data, но нет масок, загружает маски из БД за период графика.
+    Это гарантирует отображение масок в HTML-превью и PDF.
+    """
+    from datetime import timedelta
+
+    # Kungrad timezone offset (+5h)
+    TZ_OFFSET_HOURS = 5
+
+    for b in blocks:
+        kind = b.get("kind", "")
+        if kind not in ("period_full_analysis", "adaptation_period_analysis"):
+            continue
+
+        snap = b.get("data_snapshot") or {}
+        adapt = snap.get("adaptation") or {}
+        chart_data = adapt.get("chart_data") or []
+        masks = adapt.get("masks") or []
+
+        # Если уже есть маски или нет данных для графика — пропускаем
+        if masks or not chart_data:
+            continue
+
+        # Извлекаем диапазон дат из chart_data
+        try:
+            first_t = chart_data[0].get("t", "")
+            last_t = chart_data[-1].get("t", "")
+            if not first_t or not last_t:
+                continue
+            # Парсим даты (формат: 2026-04-18T00:00)
+            dt_from = datetime.fromisoformat(first_t.replace("Z", ""))
+            dt_to = datetime.fromisoformat(last_t.replace("Z", ""))
+        except (ValueError, IndexError):
+            continue
+
+        # Загружаем маски из БД
+        try:
+            rows = db.execute(text("""
+                SELECT id, problem_type, correction_method, dt_start, dt_end, reason
+                FROM pressure_mask
+                WHERE well_id = :wid
+                  AND is_active = true
+                  AND is_verified = true
+                  AND dt_start <= :dt_to
+                  AND dt_end >= :dt_from
+                ORDER BY dt_start
+            """), {"wid": well_id, "dt_from": dt_from, "dt_to": dt_to}).fetchall()
+
+            # Формат для JS: dt_start/dt_end с timezone Kungrad (+5h)
+            loaded_masks = []
+            for r in rows:
+                loaded_masks.append({
+                    "dt_start": (r.dt_start + timedelta(hours=TZ_OFFSET_HOURS)).isoformat() if r.dt_start else None,
+                    "dt_end": (r.dt_end + timedelta(hours=TZ_OFFSET_HOURS)).isoformat() if r.dt_end else None,
+                    "problem_type": r.problem_type,
+                    "correction_method": r.correction_method,
+                    "comment": r.reason or "",
+                })
+
+            if loaded_masks:
+                if "adaptation" not in snap:
+                    snap["adaptation"] = {}
+                snap["adaptation"]["masks"] = loaded_masks
+                b["data_snapshot"] = snap
+        except Exception as exc:
+            log.warning("Failed to enrich block %s with masks: %s", b.get("id"), exc)
+
+
 def get_blocks_for_report(db: Session, well_id: int) -> list[dict[str, Any]]:
     """Только активные блоки (in_report=True), отсортированы для PDF.
 
@@ -767,13 +1088,20 @@ def get_blocks_for_report(db: Session, well_id: int) -> list[dict[str, Any]]:
     """), {"wid": well_id}).mappings().fetchall()
 
     result = []
+    _ev_cache: dict = {}  # {well_id: (well_number, db_events)} — убирает N+1 по блокам
     for r in rows:
         block = dict(r)
         # Обогащаем adaptation блоки (intro, segment_analysis) — как в list_blocks
         block = _enrich_adaptation_intro(db, block)
         block = _enrich_adaptation_segment_analysis(db, block)
-        block = _enrich_events_from_db(db, block)
+        # segment_analysis: вычисляем change_dp_pct если его нет (баг в старых блоках)
+        block = _enrich_segment_analysis_change_dp(block)
+        block = _enrich_events_from_db(db, block, _ev_cache)
         result.append(block)
+
+    # Обогащаем блоки масками коррекции давления (для PDF-графиков)
+    enrich_blocks_with_masks(result, well_id, db)
+
     return result
 
 
@@ -1600,9 +1928,9 @@ def _load_masked_daily_pressure(
     except Exception as exc:
         log.warning("[masked_daily] mask apply error: %s", exc)
 
-    # False-zeros защита (LoRa SMOD-PT-60 даёт 0.0 ~4% времени).
-    df["p_tube"] = df["p_tube"].where(df["p_tube"] > 0)
-    df["p_line"] = df["p_line"].where(df["p_line"] > 0)
+    # NB: false zeros уже отфильтрованы в clean_pressure (до масок).
+    # НЕ фильтруем повторно — маски типа zero_all ставят настоящие нули,
+    # которые должны остаться в данных (парность с compute_full_flow).
 
     # ΔP считаем построчно с фильтром рабочих часов.
     valid = (

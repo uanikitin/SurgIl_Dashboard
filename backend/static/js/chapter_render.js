@@ -19,6 +19,60 @@
   // Динамическая загрузка масок давления для существующих снапшотов
   // ────────────────────────────────────────────────────────────────────────────
   var _chapterCfg = {};  // Хранит cfg.wellId для динамической загрузки
+
+  // ── i18n подписей ГРАФИКОВ (запекаются в PNG при сборке PDF) ──────────────
+  // cfg.reportLang: 'ru' (дефолт) | 'en'. Русская версия не меняется никогда:
+  // ключ словаря — сама русская строка, при 'ru' _t() возвращает её как есть.
+  // Единый источник терминов — docs/tz/GLOSSARY_report_en.md; правится синхронно
+  // с латех-шаблонами и Python-форматтерами, иначе документ станет разноязычным.
+  const CHART_I18N = {
+    'Давления, кгс/см²': 'Pressures, kgf/cm²',
+    'Перепад ΔP, кгс/см²': 'Differential pressure ΔP, kgf/cm²',
+    'Дебит Q, тыс.м³/сут': 'Gas flow rate Q, 10³ m³/day',
+    'кгс/см²': 'kgf/cm²',
+    'тыс.м³/сут': '10³ m³/day',
+    'P устье': 'P wh',
+    'P линия': 'P fl',
+    'Вброс': 'Injection',
+    'R★ оптимальное окно': 'R★ optimal window',
+    'Медиана: ': 'Median: ',
+    'ч': 'h',
+    '70 — хороший': '70 — good',
+    '45 — средний': '45 — medium',
+    'Дата вброса': 'Injection date',
+    'P устьевое — наложение': 'Wellhead pressure — overlay',
+    'ΔP — наложение': 'Differential pressure ΔP — overlay',
+    '% времени': '% of time',
+    'Текущий': 'Current',
+    'Спектр ': 'Spectrum ',
+    'Q, тыс.м³/сут': 'Q, 10³ m³/day',
+    'Q общий': 'Total Q',
+    'Q рабочий': 'Operating Q',
+    'Сегмент ': 'Segment ',
+    'нет данных': 'no data',
+    'УзКорГаз (сводки)': 'UzKorGaz (reports)',
+    'B2 (Наблюдение)': 'B2 (Observation)',
+    'Адаптация (ист.)': 'Adaptation (hist.)',
+    'Адаптация': 'Adaptation',
+    'R★ (Оптимум)': 'R★ (Optimum)',
+    'Период ': 'Period ',
+    'Эффект относительно базы (': 'Effect vs baseline (',
+    '; пунктир — ': '; dotted — ',
+    ' к Адапт.': ' vs Adapt.',
+    // подписи масок давления
+    'Гидрат': 'Hydrate', 'Нет связи': 'No signal', 'Сбой датчика': 'Sensor fault',
+    'ГДИС': 'Well test', 'Перекл. ГСП': 'GSP switch', 'Остановка': 'Shutdown',
+    'Обслуж. шлейфа': 'Flowline maint.', 'Деградация': 'Degradation',
+    'Продувка': 'Blowdown', 'Ручная': 'Manual',
+    // сокращения методов коррекции
+    'мед.1д': 'med.1d', 'мед.3д': 'med.3d', 'интерп.': 'interp.',
+    'инт.+шум': 'interp.+noise', 'мост': 'bridge', 'сезон': 'seasonal',
+    'исключ.': 'excl.', 'прим.': 'note',
+  };
+  function _t(ru) {
+    if (_chapterCfg.reportLang !== 'en') return ru;
+    return Object.prototype.hasOwnProperty.call(CHART_I18N, ru) ? CHART_I18N[ru] : ru;
+  }
   var _maskCache = {};   // Кеш масок: key = "wellId|dateFrom|dateTo"
 
   /**
@@ -587,14 +641,33 @@
     'charts_grid',     // альтернативная раскладка 2×2
   ]);
 
+  // Профиль «brief» (сокращённый отчёт, 2 стр. на главу): части, которые
+  // принудительно выключаются независимо от сохранённых в снапшоте флагов.
+  // ЗЕРКАЛО гейтов `not _brief` в backend/templates/latex/_attached_blocks.tex —
+  // инвариант PARITY HTML<->PDF (CLAUDE.md). Правится ТОЛЬКО вместе с .tex.
+  // Выключается видимость, значения снапшота не меняются.
+  const _PARTS_BRIEF_OFF = new Set([
+    'prefix_note', 'suffix_note', 'description',   // тексты-комментарии
+    'descriptions', 'detailed', 'cp_descriptions', // описания сегментов словами
+    'changepoints',                                // таблица точек перелома
+    'methodology',                                 // методики/формулы
+    'monthly_descriptions', 'overlap_text',        // помесячные тексты
+    'show_table',                                  // посуточная таблица LoRa
+    'interpretation',                              // текст-интерпретация
+  ]);
+
   function _getPartsForBlock(b) {
     const defs = PART_LABELS[b.kind] || [];
     const saved = (b.params && b.params.parts) || {};
     const out = {};
+    const brief = _chapterCfg.reportProfile === 'brief';
     for (const [key] of defs) {
       // Дефолт: true, кроме _PARTS_DEFAULT_OFF
       const defaultVal = !_PARTS_DEFAULT_OFF.has(key);
       out[key] = (key in saved) ? !!saved[key] : defaultVal;
+      // brief перекрывает сохранённый выбор: сокращённый отчёт не показывает
+      // эти части ни при каких настройках блока (см. _PARTS_BRIEF_OFF).
+      if (brief && _PARTS_BRIEF_OFF.has(key)) out[key] = false;
     }
     return out;
   }
@@ -962,8 +1035,8 @@
     masks.forEach(function (m, idx) {
       const color = MASK_COLORS[m.problem_type] || '#7b1fa2';
       const fillColor = color.startsWith('#') ? hexToRgba(color, 0.15) : color;
-      const label = MASK_LABELS[m.problem_type] || m.problem_type || '';
-      const method = METHOD_SHORT[m.correction_method] || m.correction_method || '';
+      const label = _t(MASK_LABELS[m.problem_type] || m.problem_type || '');
+      const method = _t(METHOD_SHORT[m.correction_method] || m.correction_method || '');
       const text = label + (method ? ' (' + method + ')' : '');
       shapes.push({
         type: 'rect',
@@ -2615,7 +2688,7 @@
       if (!el || !baseSig || !baseSig.bin_edges || baseSig.bin_edges.length < 2) return;
       const norm = !!withOverlays && hasOverlays;
       const per = snap.period || {};
-      const baseName = norm ? ('Текущий (' + (per.from || '') + '—' + (per.to || '') + ')') : title;
+      const baseName = norm ? (_t('Текущий') + ' (' + (per.from || '') + '—' + (per.to || '') + ')') : title;
       let traces = mkTraces(baseSig, colorFor(baseSig), baseName, 'solid', 0.82, norm);
       const gt = gaussianTrace(baseSig, norm); if (gt) traces.push(gt);
       const shapes = [];
@@ -2627,14 +2700,14 @@
           const osig = (ov.signals || {})[key];
           if (!osig || !osig.bin_edges || osig.bin_edges.length < 2) return;
           const pc = OVERLAY_PALETTE[idx % OVERLAY_PALETTE.length];
-          traces = traces.concat(mkTraces(osig, { line: pc, fill: hexToRgba(pc, 0.08) }, ov.label || ('Спектр ' + (idx + 1)), 'dot', 0.55, norm));
+          traces = traces.concat(mkTraces(osig, { line: pc, fill: hexToRgba(pc, 0.08) }, ov.label || (_t('Спектр ') + (idx + 1)), 'dot', 0.55, norm));
           const om = osig.metrics || {};
           if (om.median != null) shapes.push({ type: 'line', xref: 'x', yref: 'paper', x0: om.median, x1: om.median, y0: 0, y1: 1, line: { color: pc, width: 1, dash: 'dot' } });
           const r = xRange(osig);
           if (xr && r) xr = [Math.min(xr[0], r[0]), Math.max(xr[1], r[1])];
         });
       }
-      const xaxis = Object.assign({ title: { text: 'кгс/см²', font: { size: 9 } } }, gridStyle);
+      const xaxis = Object.assign({ title: { text: _t('кгс/см²'), font: { size: 9 } } }, gridStyle);
       if (xr) { xaxis.range = xr; } else { xaxis.rangemode = 'tozero'; }
       try {
         Plotly.newPlot(el, traces, {
@@ -2643,7 +2716,7 @@
           showlegend: norm,
           legend: norm ? { orientation: 'h', y: 1.16, x: 0, font: { size: 9 } } : undefined,
           xaxis: xaxis,
-          yaxis: Object.assign({ title: { text: norm ? '% времени' : 'мин', font: { size: 9 } }, rangemode: 'tozero' }, gridStyle), shapes,
+          yaxis: Object.assign({ title: { text: norm ? _t('% времени') : 'мин', font: { size: 9 } }, rangemode: 'tozero' }, gridStyle), shapes,
         }, cfg);
       } catch (e) { console.warn('ps-chart', e); }
     }
@@ -2652,8 +2725,8 @@
     draw(idPrefix + 'chart-dp', sigs.dp, 'dp', 'ΔP', false);
     // Наложение — отдельные графики ниже (если выбраны спектры для сравнения).
     if (hasOverlays) {
-      draw(idPrefix + 'chart-ptube-cmp', sigs.p_tube, 'p_tube', 'P устьевое — наложение', true);
-      draw(idPrefix + 'chart-dp-cmp', sigs.dp, 'dp', 'ΔP — наложение', true);
+      draw(idPrefix + 'chart-ptube-cmp', sigs.p_tube, 'p_tube', _t('P устьевое — наложение'), true);
+      draw(idPrefix + 'chart-dp-cmp', sigs.dp, 'dp', _t('ΔP — наложение'), true);
     }
   }
 
@@ -3974,11 +4047,26 @@
         const sd = Math.sqrt(xs.reduce((s, x) => s + (x - mean) ** 2, 0) / n);
         return { mean, median, min: srt[0], max: srt[n - 1], sd };
       };
+      // ЕДИНЫЙ ИСТОЧНИК ЧИСЕЛ (зеркало _stat_row_snap в
+      // adaptation_report_service.py): среднее и медиану берём ИЗ СНАПШОТА —
+      // те же значения показывают плитки и сравнительная таблица. Раньше они
+      // считались здесь по активным точкам и расходились с плитками
+      // (18.28 против 18.13). Мин/макс/σ остаются расчётными.
+      const _snapRow = (key, meanV, medianV, minV, maxV) => {
+        const r = _stat(key);
+        if (!r) return null;
+        if (meanV != null && !isNaN(meanV)) r.mean = Number(meanV);
+        if (medianV != null && !isNaN(medianV)) r.median = Number(medianV);
+        if (minV != null && !isNaN(minV)) r.min = Number(minV);
+        if (maxV != null && !isNaN(maxV)) r.max = Number(maxV);
+        return r;
+      };
       const sRows = [
-        ['Дебит Q, тыс.м³/сут', _stat('q')],
-        ['P трубное, кгс/см²', _stat('p_tube')],
-        ['P линейное, кгс/см²', _stat('p_line')],
-        ['Перепад ΔP, кгс/см²', _stat('dp')],
+        ['Дебит Q, тыс.м³/сут', _snapRow('q', adapt.flow_avg, adapt.flow_median,
+                                         adapt.q_min, adapt.q_max)],
+        ['P трубное, кгс/см²', _snapRow('p_tube', adapt.p_tube_avg, adapt.p_tube_median)],
+        ['P линейное, кгс/см²', _snapRow('p_line', adapt.p_line_avg, adapt.p_line_median)],
+        ['Перепад ΔP, кгс/см²', _snapRow('dp', adapt.dp_avg, adapt.dp_median)],
       ].filter(r => r[1]);
       if (sRows.length) {
         const thS = 'padding:5px 8px; border-bottom:2px solid #d1d5db; text-align:right; font-size:0.74rem; color:#6b7280; background:#f9fafb;';
@@ -4780,13 +4868,38 @@
         }
         vparts.push({ lead: 'Фактический результат', body });
       }
-    } else if (rq != null && bqAvg != null) {
-      const dqf = rq - bqAvg;
-      const pctf = bqAvg ? (dqf / bqAvg * 100) : null;
+    } else if (rq != null || (adCum != null && adDays)) {
+      // Адаптация: формат унифицирован с периодом — показываем и среднее, и медиану.
       let body = '';
       if (adCum != null && adDays) body += `За ${adDays} сут адаптации скважина дала ≈ ${fmt(adCum, 1)} тыс.м³ газа (накопленная добыча этапа). `;
-      body += `Среднесуточный дебит вырос с ${fmt(bqAvg)} тыс.м³/сут (наблюдение, B2) до ${fmt(rq)} тыс.м³/сут (адаптация, R) — увеличение ${fmtSgn(dqf)} тыс.м³/сут${pctf != null ? ` (${fmtSgn(pctf, 1)}%)` : ''}.`;
-      if (adDays) { const extra = dqf * adDays; body += ` Относительно режима наблюдения за этот период дополнительно получено ≈ ${fmt(extra, 1)} тыс.м³.`; }
+      if (rq != null) {
+        const padAvg = ad.flow_avg, padMed = ad.flow_median;
+        const mm = [];
+        if (padAvg != null) mm.push(`среднее ${fmt(padAvg)}`);
+        if (padMed != null) mm.push(`медиана ${fmt(padMed)}`);
+        body += `Среднесуточный дебит адаптации: ${mm.join(', ')} тыс.м³/сут.`;
+        // Дельты относительно наблюдения (B2) — и среднее, и медиана.
+        const _mmDelta = (label, srcAvg, srcMed) => {
+          const parts = [];
+          if (padAvg != null && srcAvg != null) {
+            const pct = srcAvg ? `, ${fmtSgn((padAvg - srcAvg) / srcAvg * 100, 1)}%` : '';
+            parts.push(`среднее ${fmt(srcAvg)}→${fmt(padAvg)} (${fmtSgn(padAvg - srcAvg)} тыс.м³/сут${pct})`);
+          }
+          if (padMed != null && srcMed != null) {
+            const pct = srcMed ? `, ${fmtSgn((padMed - srcMed) / srcMed * 100, 1)}%` : '';
+            parts.push(`медиана ${fmt(srcMed)}→${fmt(padMed)} (${fmtSgn(padMed - srcMed)} тыс.м³/сут${pct})`);
+          }
+          return parts.length ? `${label}: ${parts.join(', ')}` : null;
+        };
+        const dl = [_mmDelta('наблюдения (B2)', obs.flow_avg, obs.flow_median)];
+        const dlc = dl.filter(Boolean);
+        if (dlc.length) body += ` Изменение относительно ${dlc.join('; относительно ')}.`;
+        // Дополнительная добыча за период (по среднему, как раньше).
+        if (adDays && padAvg != null && bqAvg != null) {
+          const extra = (padAvg - bqAvg) * adDays;
+          body += ` Относительно режима наблюдения за этот период дополнительно получено ≈ ${fmt(extra, 1)} тыс.м³.`;
+        }
+      }
       vparts.push({ lead: 'Фактический результат', body });
     }
     // 2. Переходные режимы — только для адаптации (для периода не выводим)
@@ -5840,7 +5953,7 @@
       try {
         window.Plotly.newPlot(scEl, traces, {
           margin: { l: 48, r: 14, t: 10, b: 70 }, bargap: 0.3,
-          xaxis: { type: 'date', title: { text: 'Дата вброса', font: { size: 12 }, standoff: 8 }, tickfont: { size: 11 } },
+          xaxis: { type: 'date', title: { text: _t('Дата вброса'), font: { size: 12 }, standoff: 8 }, tickfont: { size: 11 } },
           yaxis: { title: { text: 'Score (0–100)', font: { size: 12 } }, range: [0, 100], tickfont: { size: 11 } },
           font: { size: 12 }, legend: { orientation: 'h', y: -0.32, x: 0.5, xanchor: 'center', font: { size: 11 } },
           shapes: [
@@ -5848,8 +5961,8 @@
             { type: 'line', xref: 'paper', x0: 0, x1: 1, y0: 45, y1: 45, line: { color: '#ca8a04', dash: 'dash', width: 1.5 } },
           ],
           annotations: [
-            { x: 1, xref: 'paper', y: 70, text: '70 — хороший', showarrow: false, xanchor: 'right', yanchor: 'bottom', font: { size: 11, color: '#16a34a' }, bgcolor: 'rgba(255,255,255,0.85)' },
-            { x: 1, xref: 'paper', y: 45, text: '45 — средний', showarrow: false, xanchor: 'right', yanchor: 'bottom', font: { size: 11, color: '#ca8a04' }, bgcolor: 'rgba(255,255,255,0.85)' },
+            { x: 1, xref: 'paper', y: 70, text: _t('70 — хороший'), showarrow: false, xanchor: 'right', yanchor: 'bottom', font: { size: 11, color: '#16a34a' }, bgcolor: 'rgba(255,255,255,0.85)' },
+            { x: 1, xref: 'paper', y: 45, text: _t('45 — средний'), showarrow: false, xanchor: 'right', yanchor: 'bottom', font: { size: 11, color: '#ca8a04' }, bgcolor: 'rgba(255,255,255,0.85)' },
           ],
         }, { displaylogo: false, responsive: true });
       } catch (e) { /* no-op */ }
@@ -5902,7 +6015,7 @@
         window.Plotly.newPlot(ivEl, ivTraces, {
           margin: { l: 48, r: 12, t: 8, b: 24 },
           xaxis: { tickfont: { size: 10 }, dtick: 5, range: xRange, showticklabels: false },
-          yaxis: { title: { text: 'ч', font: { size: 11 } }, tickfont: { size: 10 }, rangemode: 'tozero' },
+          yaxis: { title: { text: _t('ч'), font: { size: 11 } }, tickfont: { size: 10 }, rangemode: 'tozero' },
           font: { size: 11 }, showlegend: true,
           legend: { orientation: 'h', y: 1.15, x: 0.5, xanchor: 'center', font: { size: 9 } },
         }, { displaylogo: false, responsive: true });
@@ -5952,7 +6065,7 @@
     const histAdapt = snap.histAdaptation || null;
     const hasHistAdapt = histAdapt && histAdapt.flow_median != null;
     const scheme = EFF_SCHEMES[(snap.display || {}).eff_color_scheme] || EFF_SCHEMES.default;
-    const periodLabel = snap.periodTitle || 'Адаптация';
+    const periodLabel = snap.periodTitle || _t('Адаптация');
     const down = (o) => (o.shutdown_min_total != null) ? o.shutdown_min_total / 60 : num(o.downtime_hours);
     const mk = (kind, label, o, color, delta) => ({
       kind: kind, label: label, delta: delta,
@@ -5962,16 +6075,16 @@
       color: color,
     });
     const ser = [];
-    if (on('series_b1')) ser.push(mk('b1', 'УзКорГаз (сводки)', b1, scheme.b1, false));
-    if (on('series_b2')) ser.push(mk('b2', 'B2 (Наблюдение)', obs, scheme.b2, false));
-    if (hasHistAdapt && on('series_adapt')) ser.push(mk('adapt', 'Адаптация (ист.)', histAdapt, scheme.adapt, true));
+    if (on('series_b1')) ser.push(mk('b1', _t('УзКорГаз (сводки)'), b1, scheme.b1, false));
+    if (on('series_b2')) ser.push(mk('b2', _t('B2 (Наблюдение)'), obs, scheme.b2, false));
+    if (hasHistAdapt && on('series_adapt')) ser.push(mk('adapt', _t('Адаптация (ист.)'), histAdapt, scheme.adapt, true));
     (snap.prevPeriods || []).forEach((pp, i) => {
-      const s = mk('prev', pp.label || ('Период ' + (i + 1)), pp.metrics || {}, EFF_PREV_COLORS[i % EFF_PREV_COLORS.length], true);
+      const s = mk('prev', pp.label || (_t('Период ') + (i + 1)), pp.metrics || {}, EFF_PREV_COLORS[i % EFF_PREV_COLORS.length], true);
       s.sublabel = pp.sublabel || '';
       ser.push(s);
     });
     if (on('series_r')) ser.push(mk('r', 'R (' + periodLabel + ')', ad, scheme.r, true));
-    if (on('series_rstar')) ser.push(mk('rstar', 'R★ (Оптимум)', opt, scheme.rstar, true));
+    if (on('series_rstar')) ser.push(mk('rstar', _t('R★ (Оптимум)'), opt, scheme.rstar, true));
     return ser;
   }
 
@@ -6082,6 +6195,17 @@
       const lbls = vals.map(x => x == null ? '' : x.toFixed(dec) + ' ' + unit);
       const txtPos = horiz ? 'middle right' : 'top center';
       const effAnns = [], effShapes = [];
+      // ── Обычные бары (bar) ──
+      if (baseStyle === 'bar') {
+        const bd = horiz ? { orientation: 'h', y: cats, x: vals } : { x: cats, y: vals };
+        traces = [Object.assign({ type: 'bar', marker: { color: colors, line: { width: 0 } }, width: 0.55,
+          text: lbls, textposition: 'outside', textfont: { size: 12, color: '#374151' }, cliponaxis: false,
+          hovertemplate: '%{' + (horiz ? 'y' : 'x') + '}<br>%{' + (horiz ? 'x' : 'y') + ':.' + dec + 'f} ' + unit + '<extra></extra>' }, bd)];
+        const TINT = { 'eff-q': 'rgba(79,70,229,0.045)', 'eff-dp': 'rgba(13,148,136,0.05)', 'eff-down': 'rgba(225,29,72,0.045)' };
+        layout = Object.assign({ font: { size: 13 }, showlegend: false, bargap: 0.35, plot_bgcolor: TINT[suffix] || '#fff', paper_bgcolor: '#fff' }, axes(unit));
+        try { Plotly.newPlot(el, traces, layout, cfg); } catch (e) { console.warn('eff bar ' + suffix, e); }
+        return;
+      }
       if (baseStyle === 'lollipop') {
         const lc = [], lv = [];
         cats.forEach((c, i) => { if (vals[i] != null) { lc.push(c, c, null); lv.push(0, vals[i], null); } });
@@ -6138,9 +6262,9 @@
       try { Plotly.newPlot(el, traces, layout, cfg); } catch (e) { console.warn('eff ' + suffix, e); }
     };
     // betterUp: рост хорош для Q и ΔP (больше дебит/вынос воды), плох для простоев.
-    plot('eff-q', 'q', 'тыс.м³/сут', 2, true);
-    plot('eff-dp', 'dp', 'кгс/см²', 2, true);
-    plot('eff-down', 'down', 'ч', 1, false);
+    plot('eff-q', 'q', _t('тыс.м³/сут'), 2, true);
+    plot('eff-dp', 'dp', _t('кгс/см²'), 2, true);
+    plot('eff-down', 'down', _t('ч'), 1, false);
   }
 
 
@@ -6208,7 +6332,7 @@
       });
       if (!xs.length) return null;
       return {
-        x: xs, y: ys, mode: 'markers', name: 'Вброс',
+        x: xs, y: ys, mode: 'markers', name: _t('Вброс'),
         marker: { color: '#059669', size: 10, symbol: 'diamond' },
         text: texts, hovertemplate: '%{text}<extra></extra>',
         showlegend: true,
@@ -6228,18 +6352,18 @@
         const pMax = Math.max(...allP) * 1.05;
 
         const traces = [
-          { x: dates, y: pTube, name: 'P устье', mode: 'lines', line: {color: '#ef4444', width: 1.5} },
-          { x: dates, y: pLine, name: 'P линия', mode: 'lines', line: {color: '#3b82f6', width: 1.5} },
+          { x: dates, y: pTube, name: _t('P устье'), mode: 'lines', line: {color: '#ef4444', width: 1.5} },
+          { x: dates, y: pLine, name: _t('P линия'), mode: 'lines', line: {color: '#3b82f6', width: 1.5} },
         ];
         const reagentTrace = makeReagentTrace(pTube);
         if (reagentTrace) traces.push(reagentTrace);
 
         Plotly.newPlot(elPres, traces, {
-          ...layout, title: { text: 'Давления, кгс/см²', font: {size: 12} },
+          ...layout, title: { text: _t('Давления, кгс/см²'), font: {size: 12} },
           shapes: makeEventShapes(pMin, pMax),
           annotations: maskAnnotations,
           xaxis: xRange ? { range: xRange } : {},
-          yaxis: { title: 'кгс/см²', range: [pMin, pMax] },
+          yaxis: { title: _t('кгс/см²'), range: [pMin, pMax] },
         }, cfg);
       } catch (e) { console.warn('adapt chart pres', e); }
     }
@@ -6265,11 +6389,11 @@
         }
 
         Plotly.newPlot(elDp, traces, {
-          ...layout, title: { text: 'Перепад ΔP, кгс/см²', font: {size: 12} },
+          ...layout, title: { text: _t('Перепад ΔP, кгс/см²'), font: {size: 12} },
           shapes: makeEventShapes(dpMin, dpMax),
           annotations: maskAnnotations,
           xaxis: xRange ? { range: xRange } : {},
-          yaxis: { title: 'кгс/см²', range: [dpMin, dpMax] },
+          yaxis: { title: _t('кгс/см²'), range: [dpMin, dpMax] },
         }, cfg);
       } catch (e) { console.warn('adapt chart dp', e); }
     }
@@ -6300,7 +6424,7 @@
         if (qMed != null) {
           traces.push({
             x: [dates[0], dates[dates.length - 1]], y: [qMed, qMed],
-            mode: 'lines', name: `Медиана: ${qMed.toFixed(1)}`,
+            mode: 'lines', name: _t('Медиана: ') + qMed.toFixed(1),
             line: {color: '#f59e0b', width: 1.5, dash: 'dash'},
           });
         }
@@ -6312,16 +6436,18 @@
         if (_opt.date_from && _opt.date_to) {
           _flowShapes.push({ type: 'rect', xref: 'x', yref: 'paper',
             x0: _opt.date_from, x1: _opt.date_to, y0: 0, y1: 1,
-            fillcolor: 'rgba(34,197,94,0.13)', line: { width: 0 }, layer: 'below' });
+            fillcolor: 'rgba(34,197,94,0.22)',
+            line: { width: 1.2, color: '#16a34a', dash: 'dot' }, layer: 'below' });
           _flowAnnos.push({ x: _opt.date_from, xref: 'x', y: 1, yref: 'paper',
-            text: 'R★', showarrow: false, xanchor: 'left', yanchor: 'top',
-            font: { size: 11, color: '#15803d' }, bgcolor: 'rgba(255,255,255,0.8)' });
+            text: _t('R★ оптимальное окно'), showarrow: false, xanchor: 'left', yanchor: 'top',
+            font: { size: 11, color: '#15803d' }, bgcolor: 'rgba(255,255,255,0.85)',
+            bordercolor: '#16a34a', borderwidth: 0.8, borderpad: 2 });
         }
         Plotly.newPlot(elFlow, traces, {
-          ...layout, title: { text: 'Дебит Q, тыс.м³/сут', font: {size: 12} },
+          ...layout, title: { text: _t('Дебит Q, тыс.м³/сут'), font: {size: 12} },
           shapes: _flowShapes, annotations: _flowAnnos,
           xaxis: xRange ? { range: xRange } : {},
-          yaxis: { title: 'тыс.м³/сут', range: [qMin, qMax] },
+          yaxis: { title: _t('тыс.м³/сут'), range: [qMin, qMax] },
         }, cfg);
       } catch (e) { console.warn('adapt chart flow', e); }
     }
@@ -7137,7 +7263,7 @@
     if (cd.q_total && cd.q_total.length) {
       traces.push({
         x: cd.dates, y: cd.q_total,
-        name: 'Q общий',
+        name: _t('Q общий'),
         mode: 'lines+markers',
         marker: { size: 4, color: '#1f77b4' },
         line: { color: '#1f77b4', width: 1 },
@@ -7149,7 +7275,7 @@
     if (cd.q_working && cd.q_working.length) {
       traces.push({
         x: cd.dates, y: cd.q_working,
-        name: 'Q рабочий',
+        name: _t('Q рабочий'),
         mode: 'lines+markers',
         marker: { size: 3, symbol: 'square', color: '#22c55e' },
         line: { color: '#22c55e', width: 1 },
@@ -7168,7 +7294,7 @@
       var yTrend = xDates.map(function(_, j) { return intercept + slope * j; });
       traces.push({
         x: xDates, y: yTrend,
-        name: 'Сегмент ' + (seg.num || i + 1),
+        name: _t('Сегмент ') + (seg.num || i + 1),
         mode: 'lines',
         line: { color: color, width: 2 },
         hoverinfo: 'skip',
@@ -7200,7 +7326,7 @@
       margin: { l: 55, r: 20, t: 30, b: 50 },
       legend: { orientation: 'h', y: -0.12 },
       xaxis: { title: '', tickangle: -45 },
-      yaxis: { title: 'Q, тыс.м³/сут' },
+      yaxis: { title: _t('Q, тыс.м³/сут') },
     };
 
     try {
@@ -7756,6 +7882,10 @@
     cfg = cfg || {};
     // Сохраняем wellId для динамической загрузки масок
     if (cfg.wellId) _chapterCfg.wellId = cfg.wellId;
+    // Профиль сборки: 'full' (дефолт) | 'brief'. Зеркало report_profile
+    // в LaTeX-шаблоне — PARITY HTML<->PDF.
+    _chapterCfg.reportProfile = cfg.reportProfile || 'full';
+    _chapterCfg.reportLang = cfg.reportLang || 'ru';
     var content = $(cfg.containerId);
     var counter = cfg.countId ? $(cfg.countId) : null;
     if (!content) return;

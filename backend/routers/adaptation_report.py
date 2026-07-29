@@ -99,6 +99,95 @@ def _ensure_state_table(db: Session) -> None:
     _STATE_TABLE_INITIALIZED = True
 
 
+_OBSCONC_TABLE_INITIALIZED = False
+
+
+def _ensure_obsconc_table(db: Session) -> None:
+    """Таблица persist завершающего текста наблюдения. Отдельная (НЕ в
+    adaptation_report_state, который клиент перезаписывает целиком → гонка).
+    Создаётся в рантайме, как adaptation_report_state (без alembic)."""
+    global _OBSCONC_TABLE_INITIALIZED
+    if _OBSCONC_TABLE_INITIALIZED:
+        return
+    db.execute(text("""
+        CREATE TABLE IF NOT EXISTS observation_conclusion (
+            well_id    INTEGER PRIMARY KEY REFERENCES wells(id) ON DELETE CASCADE,
+            enabled    BOOLEAN NOT NULL DEFAULT TRUE,
+            body       TEXT,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    """))
+    db.commit()
+    _OBSCONC_TABLE_INITIALIZED = True
+
+
+def _tex_multiline(s: str) -> str:
+    """Экранировать текст + сохранить переносы для LaTeX: пустая строка → абзац
+    (LaTeX сам разбивает), одиночный перенос внутри абзаца → `\\\\` (перенос
+    строки). Без этого многострочный текст (напр. нумерованный список выводов)
+    сливается в один абзац. Паритет с HTML, где `\\n`→`<br>`."""
+    from backend.services.daily_report_service import _tex_escape as _esc
+    import re
+    esc = _esc(s or "")
+    paras = re.split(r"\n[ \t]*\n", esc)          # абзацы по пустой строке
+    out = []
+    for p in paras:
+        p = p.strip("\n")
+        if not p.strip():
+            continue
+        out.append(re.sub(r"\n", r" \\\\ ", p))   # одиночный перенос → \\
+    return "\n\n".join(out)
+
+
+def save_obs_conclusion(db: Session, well_id: int, enabled, body) -> None:
+    """Сохранить завершающий текст наблюдения (единый источник для сервера)."""
+    _ensure_obsconc_table(db)
+    db.execute(text("""
+        INSERT INTO observation_conclusion (well_id, enabled, body, updated_at)
+        VALUES (:wid, :en, :body, CURRENT_TIMESTAMP)
+        ON CONFLICT (well_id) DO UPDATE
+        SET enabled = EXCLUDED.enabled, body = EXCLUDED.body,
+            updated_at = CURRENT_TIMESTAMP
+    """), {"wid": well_id, "en": bool(enabled), "body": body})
+    db.commit()
+
+
+def load_obs_conclusion(db: Session, well_id: int):
+    """(enabled, body) из БД или (None, None) если не сохранён."""
+    try:
+        _ensure_obsconc_table(db)
+        row = db.execute(text(
+            "SELECT enabled, body FROM observation_conclusion WHERE well_id = :wid"
+        ), {"wid": well_id}).fetchone()
+    except Exception:
+        log.exception("load_obs_conclusion failed for well %s", well_id)
+        return None, None
+    if not row:
+        return None, None
+    return bool(row[0]), row[1]
+
+
+class _ObsConclusionBody(BaseModel):
+    enabled: bool = True
+    text: str | None = None
+
+
+@router.get("/obs-conclusion/{well_id}")
+def api_get_obs_conclusion(well_id: int, db: Session = Depends(get_db)):
+    """Сохранённый завершающий текст наблюдения (для восстановления после
+    перезагрузки страницы — единый источник с PDF-сборкой)."""
+    en, body = load_obs_conclusion(db, well_id)
+    return {"well_id": well_id, "enabled": en, "text": body}
+
+
+@router.put("/obs-conclusion/{well_id}")
+def api_put_obs_conclusion(well_id: int, body: _ObsConclusionBody,
+                           db: Session = Depends(get_db)):
+    """Сохранить завершающий текст наблюдения (вызывается wizard при правке)."""
+    save_obs_conclusion(db, well_id, body.enabled, body.text)
+    return {"ok": True, "well_id": well_id}
+
+
 @router.get("/state/{well_id}")
 def api_get_state(well_id: int, db: Session = Depends(get_db)):
     _ensure_state_table(db)
@@ -357,6 +446,8 @@ class CustomDatesRequest(BaseModel):
     with_charts: bool = True
     with_reagent: bool = True
     obs_description: str | None = None
+    obs_conclusion_enabled: bool = True
+    obs_conclusion_text: str | None = None
     adapt_description: str | None = None
     # Оптимальный режим
     optimal_mode: str = "auto"           # "auto" | "manual" | "off"
@@ -398,6 +489,15 @@ class CustomDatesRequest(BaseModel):
     # chapter_pdf_cache), подключаются через \includepdf вместо пересчёта.
     # По умолчанию включено; UI даёт чекбокс для принудительной полной пересборки.
     use_cached_chapters: bool = True
+    # Профиль сборки: "full" — полный отчёт (дефолт), "brief" — сокращённый
+    # (2 стр. на главу; скрытие контента — гейтами в adaptation_report.tex).
+    report_profile: str = "full"
+    # Сегментный анализ в сокращённом отчёте (report_profile="brief"):
+    # подробности, включается по желанию. В full-профиле не влияет ни на что.
+    brief_segments: bool = True
+    # Язык отчёта: "ru" (по умолчанию) | "en". Неизвестное значение → "ru".
+    # Прокидывается тем же маршрутом, что report_profile (см. GLOSSARY_report_en.md).
+    report_lang: str = "ru"
     # Порядковый номер периодного отчёта («Отчёт №N» на титуле) — проставляется
     # при внутренней пересборке одного периода в рамках общей сборки (см.
     # _build_full_report_cached). Для обычного превью (Шаг 8) не используется.
@@ -1026,9 +1126,17 @@ def _normalize_sections(
             if k not in out:
                 out[k] = bool(v)
         return out
-    # charts_compare по умолчанию ВЫКЛ — «Графики этапов (сравнение)» убраны из
-    # сборки как артефакт старой версии (включается только явным sections-ключом).
+    # charts_compare — удалённый артефакт старой версии: даёт ВТОРУЮ §5
+    # («5. Графики этапов (сравнение)» вдобавок к «5. Сравнительный анализ»,
+    # оба нумеруются 5 в sec-словаре). Форсируем OFF даже если старый
+    # сохранённый вариант отчёта хранит charts_compare=True.
     out = {k: bool(src.get(k, k != "charts_compare")) for k in _SECTION_KEYS}
+    out["charts_compare"] = False
+    # comparison (§5 «Сравнительный анализ этапов») — убран из общего отчёта
+    # по требованию: раздел оказывался орфаном после блока подписей в конце.
+    # Форсируем OFF в сборке; standalone-превью главы (only_chapter='comparison')
+    # не затрагивается — тот путь идёт через ветку only_chapter выше.
+    out["comparison"] = False
     # Дополнительно: пропускаем все остальные ключи, не входящие в дефолтную
     # 6-ку — это атомарные блок-флаги от UI шага 7. Не валидируем имена, чтобы
     # каталог можно было расширять только в JS + LaTeX без правок здесь.
@@ -1042,6 +1150,8 @@ def _build_pdf_response(
     db, well_id: int, *,
     obs_from=None, obs_to=None, adapt_from=None, adapt_to=None,
     obs_description=None, adapt_description=None,
+    obs_conclusion_enabled: bool = True,
+    obs_conclusion_text: str | None = None,
     optimal_mode="auto", optimal_window_days=3,
     optimal_from=None, optimal_to=None,
     include_customer_chapter=False, customer_periods=None,
@@ -1054,6 +1164,9 @@ def _build_pdf_response(
     period_report_id: int | None = None,
     period_report_ids: list[int] | None = None,
     use_cached_chapters: bool = False,
+    report_profile: str = "full",
+    brief_segments: bool = True,
+    report_lang: str = "ru",
     period_report_no: int | None = None,
     _cache_req: dict | None = None,
 ):
@@ -1079,16 +1192,38 @@ def _build_pdf_response(
     )
     from backend.services.adaptation_report_service import KUNGRAD_OFFSET
 
+    # Неизвестное значение профиля → трактуем как "full" (без исключения).
+    if report_profile not in ("full", "brief"):
+        report_profile = "full"
+    # Неизвестное значение языка → трактуем как "ru" (без исключения).
+    if report_lang not in ("ru", "en"):
+        report_lang = "ru"
+
+    # Единый источник завершающего текста наблюдения — БД (observation_conclusion).
+    # Сохранён на эндпоинте preview_pdf_post; здесь читаем и перекрываем param,
+    # чтобы ЛЮБАЯ серверная сборка (кэш/сборный/фон) брала один и тот же текст.
+    # Fallback на param — только пока запись в БД ещё не создана.
+    _db_en, _db_txt = load_obs_conclusion(db, well_id)
+    if _db_txt is not None:
+        obs_conclusion_text = _db_txt
+    if _db_en is not None:
+        obs_conclusion_enabled = _db_en
+
     if only_chapter is None and use_cached_chapters:
         return _build_full_report_cached(
             db, well_id,
             obs_from=obs_from, obs_to=obs_to, adapt_from=adapt_from, adapt_to=adapt_to,
             obs_description=obs_description, adapt_description=adapt_description,
+            obs_conclusion_enabled=obs_conclusion_enabled,
+            obs_conclusion_text=obs_conclusion_text,
             optimal_mode=optimal_mode, optimal_window_days=optimal_window_days,
             optimal_from=optimal_from, optimal_to=optimal_to,
             include_customer_chapter=include_customer_chapter, customer_periods=customer_periods,
             sections=sections, with_charts=with_charts, with_reagent=with_reagent,
             period_report_ids=period_report_ids,
+            report_profile=report_profile,
+            brief_segments=brief_segments,
+            report_lang=report_lang,
         )
 
     _ensure_dirs()
@@ -1102,10 +1237,15 @@ def _build_pdf_response(
         "obs_from": obs_from, "obs_to": obs_to,
         "adapt_from": adapt_from, "adapt_to": adapt_to,
         "obs_description": obs_description, "adapt_description": adapt_description,
+        "obs_conclusion_enabled": obs_conclusion_enabled,
+        "obs_conclusion_text": obs_conclusion_text,
         "optimal_mode": optimal_mode, "optimal_window_days": optimal_window_days,
         "optimal_from": optimal_from, "optimal_to": optimal_to,
         "with_reagent": with_reagent,
         "customer_periods": customer_periods,
+        "report_profile": report_profile,
+        "brief_segments": brief_segments,
+        "report_lang": report_lang,
     }
 
     # Список сохранённых отчётов за период для общего документа. Приоритет —
@@ -1147,6 +1287,9 @@ def _build_pdf_response(
             # Все period-блоки (всех отчётов); фильтр/группировка по
             # resolved_period_ids выполняется в _finalize_pdf_response.
             period_report_id=None,
+            report_profile=report_profile,
+            brief_segments=brief_segments,
+            report_lang=report_lang,
         )
         if not data.get("ok"):
             raise HTTPException(status_code=400, detail=data.get("error"))
@@ -1199,6 +1342,8 @@ def _build_pdf_response(
                     chapter=_chart_chapter,
                     kinds=_kinds,
                     scale=3,
+                    profile=report_profile,
+                    lang=report_lang,
                 )
                 data["plotly_charts"] = plotly_charts
             except Exception:
@@ -1217,6 +1362,11 @@ def _build_pdf_response(
             resolved_period_ids=resolved_period_ids,
             period_report_no=period_report_no,
             cache_req=_req_for_cache,
+            obs_conclusion_enabled=obs_conclusion_enabled,
+            obs_conclusion_text=obs_conclusion_text,
+            report_profile=report_profile,
+            brief_segments=brief_segments,
+            report_lang=report_lang,
         )
     finally:
         # TemporaryDirectory.cleanup() удаляет все PNG главы 2 разом —
@@ -1238,6 +1388,11 @@ def _finalize_pdf_response(
     cached_chapter_pdfs: dict | None = None,
     cached_period_pdfs: list | None = None,
     skip_block_formatting: bool = False,
+    obs_conclusion_enabled: bool = True,
+    obs_conclusion_text: str | None = None,
+    report_profile: str = "full",
+    brief_segments: bool = True,
+    report_lang: str = "ru",
 ):
     """Финализация PDF после collect_report_data (вынесено из _build_pdf_response
     чтобы избежать вложенного finally с raise HTTPException).
@@ -1504,10 +1659,35 @@ def _finalize_pdf_response(
     # Только для превью главы period (only_chapter='period'); адаптацию/полный отчёт не трогаем.
     from backend.settings import settings as _settings
     is_period_report = (only_chapter == "period")
+    # Метка периода для колонтитула: «Июнь 2026» если период внутри одного
+    # месяца, иначе «Июнь–Июль 2026». Даты в periods_list — строки %d.%m.%Y.
+    _RU_MONTHS_NOM = (
+        "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
+        "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь",
+    )
+
+    def _period_month_label(start: str, end: str) -> str:
+        try:
+            d1 = _dt.strptime(start, "%d.%m.%Y")
+            d2 = _dt.strptime(end, "%d.%m.%Y")
+        except Exception:
+            return ""
+        if (d1.year, d1.month) == (d2.year, d2.month):
+            return f"{_RU_MONTHS_NOM[d1.month - 1]} {d1.year}"
+        return f"{_RU_MONTHS_NOM[d1.month - 1]}–{_RU_MONTHS_NOM[d2.month - 1]} {d2.year}"
+
+    period_label = ""
     cover = None
     if is_period_report:
         _img = Path(__file__).resolve().parent.parent / "static" / "img"
         _p0 = periods_list[0] if periods_list else {}
+        period_label = _period_month_label(
+            _p0.get("period_start") or "", _p0.get("period_end") or "",
+        )
+        # Название месяца в колонтитуле/титуле — на языке отчёта.
+        if report_lang == "en" and period_label:
+            from backend.i18n.report_strings import month_en as _month_en
+            period_label = _month_en(period_label)
         _field = _settings.REPORT_FIELD_NAME
         _pend = _p0.get("period_end") or ""
         cover = {
@@ -1529,6 +1709,7 @@ def _finalize_pdf_response(
     context = {
         "doc_number": f"PREVIEW-{well_id}",
         "is_period_report": is_period_report,
+        "period_label": period_label,
         "cover": cover,
         "generated_at": now_kungrad.strftime("%d.%m.%Y %H:%M"),
         "well": well_ctx,
@@ -1562,6 +1743,9 @@ def _finalize_pdf_response(
         # Plotly → PNG маппинг {chart_id: abs_png_path}
         "plotly_charts": data.get("plotly_charts") or {},
         "include_sections": _inc,
+        "report_profile": report_profile,
+        "brief_segments": brief_segments,
+        "report_lang": report_lang,
         # only_chapter — гейт заголовка титула (см. .tex): для превью одной
         # главы заголовок скрыт, чтобы при сборке из кэша не дублироваться.
         "only_chapter": only_chapter,
@@ -1569,6 +1753,11 @@ def _finalize_pdf_response(
         # период-отчётов, подключаемых через \includepdf. Пусто в обычном режиме.
         "cached_chapter_pdfs": cached_chapter_pdfs,
         "cached_period_pdfs": cached_period_pdfs,
+        # Завершающий текст раздела «Наблюдение» — checkbox + textarea из wizard step 3.
+        # Многострочный: пустая строка → абзац, одиночный перенос → \\ (иначе
+        # пункты «1. 2. 3.» слипаются в один абзац, как было).
+        "obs_conclusion_enabled": obs_conclusion_enabled,
+        "obs_conclusion_text": _tex_multiline(obs_conclusion_text or ""),
     }
 
     env = _get_latex_env()
@@ -1594,7 +1783,8 @@ def _finalize_pdf_response(
             from backend.services import chapter_pdf_cache as _cpc
             if only_chapter == "period" and len(resolved_period_ids or []) == 1:
                 _cpc.save_period_pdf(db, well_id, resolved_period_ids[0], pdf_path,
-                                     report_no=period_report_no)
+                                     report_no=period_report_no, profile=report_profile,
+                                     brief_segments=brief_segments, lang=report_lang)
             elif only_chapter != "period":
                 _cpc.save_chapter_pdf(db, well_id, only_chapter, pdf_path, cache_req or {})
         except Exception:
@@ -1666,6 +1856,7 @@ def _build_full_report_cached(
     db, well_id: int, *,
     obs_from=None, obs_to=None, adapt_from=None, adapt_to=None,
     obs_description=None, adapt_description=None,
+    obs_conclusion_enabled: bool = True, obs_conclusion_text=None,
     optimal_mode="auto", optimal_window_days=3,
     optimal_from=None, optimal_to=None,
     include_customer_chapter=False, customer_periods=None,
@@ -1673,6 +1864,9 @@ def _build_full_report_cached(
     with_charts: bool = True,
     with_reagent: bool = True,
     period_report_ids: list[int] | None = None,
+    report_profile: str = "full",
+    brief_segments: bool = True,
+    report_lang: str = "ru",
 ):
     """Финальная сборка PDF из кэша глав (only_chapter=None, use_cached_chapters=True).
 
@@ -1697,10 +1891,17 @@ def _build_full_report_cached(
         "obs_from": obs_from, "obs_to": obs_to,
         "adapt_from": adapt_from, "adapt_to": adapt_to,
         "obs_description": obs_description, "adapt_description": adapt_description,
+        # Завершающий текст наблюдения влияет на контент главы observation →
+        # входит в подпись кэша, иначе правка текста не сбрасывает кэш главы.
+        "obs_conclusion_enabled": obs_conclusion_enabled,
+        "obs_conclusion_text": obs_conclusion_text,
         "optimal_mode": optimal_mode, "optimal_window_days": optimal_window_days,
         "optimal_from": optimal_from, "optimal_to": optimal_to,
         "with_reagent": with_reagent,
         "customer_periods": customer_periods,
+        "report_profile": report_profile,
+        "brief_segments": brief_segments,
+        "report_lang": report_lang,
     }
     _inc = _normalize_sections(sections, only_chapter=None)
 
@@ -1731,12 +1932,17 @@ def _build_full_report_cached(
                     db, well_id,
                     obs_from=obs_from, obs_to=obs_to, adapt_from=adapt_from, adapt_to=adapt_to,
                     obs_description=obs_description, adapt_description=adapt_description,
+                    obs_conclusion_enabled=obs_conclusion_enabled,
+                    obs_conclusion_text=obs_conclusion_text,
                     optimal_mode=optimal_mode, optimal_window_days=optimal_window_days,
                     optimal_from=optimal_from, optimal_to=optimal_to,
                     include_customer_chapter=include_customer_chapter, customer_periods=customer_periods,
                     sections=sections, with_charts=with_charts, with_reagent=with_reagent,
                     only_chapter=_chapter,
                     use_cached_chapters=False,
+                    report_profile=report_profile,
+                    brief_segments=brief_segments,
+                    report_lang=report_lang,
                     _cache_req=_cache_req,
                 )
             except Exception:
@@ -1765,7 +1971,10 @@ def _build_full_report_cached(
         )
         for _no, _pid in enumerate(_ordered, start=1):
             try:
-                valid = _cpc.is_period_cache_valid(db, well_id, _pid, expected_no=_no)
+                valid = _cpc.is_period_cache_valid(db, well_id, _pid, expected_no=_no,
+                                                    profile=report_profile,
+                                                    brief_segments=brief_segments,
+                                                    lang=report_lang)
             except Exception:
                 log.exception("is_period_cache_valid failed for well %s report %s", well_id, _pid)
                 valid = False
@@ -1785,6 +1994,9 @@ def _build_full_report_cached(
                         period_report_no=_no,
                         sections=sections, with_charts=with_charts, with_reagent=with_reagent,
                         use_cached_chapters=False,
+                        report_profile=report_profile,
+                        brief_segments=brief_segments,
+                        report_lang=report_lang,
                         _cache_req={},
                     )
                 except Exception:
@@ -1794,7 +2006,8 @@ def _build_full_report_cached(
                     periods_rebuilt.append(_pid)
             else:
                 periods_from_cache.append(_pid)
-            _pp = _cpc.get_period_pdf_path(well_id, _pid)
+            _pp = _cpc.get_period_pdf_path(well_id, _pid, profile=report_profile,
+                                            brief_segments=brief_segments, lang=report_lang)
             if _pp:
                 _pr = _pr_rows[_pid]
                 cached_period_pdfs.append({
@@ -1839,6 +2052,9 @@ def _build_full_report_cached(
             cached_chapter_pdfs=cached_chapter_pdfs,
             cached_period_pdfs=cached_period_pdfs,
             skip_block_formatting=True,
+            report_profile=report_profile,
+            brief_segments=brief_segments,
+            report_lang=report_lang,
         )
     finally:
         try:
@@ -1910,6 +2126,46 @@ def _chapter_html_pdf_response(db: Session, well_id: int, chapter: str):
     return resp
 
 
+class BriefReportRequest(BaseModel):
+    """Запрос сокращённого отчёта (отдельная сборка из снапшотов)."""
+    well_id: int
+    # 'ru' (дефолт) | 'en'
+    report_lang: str = "ru"
+    # Сегментный анализ — подробности, включается по желанию.
+    brief_segments: bool = True
+    # Какие периодные отчёты включить. Пусто/None → все утверждённые.
+    period_report_ids: list[int] | None = None
+
+
+@router.post("/brief-pdf")
+def brief_pdf_post(req: BriefReportRequest, db: Session = Depends(get_db)):
+    """PDF сокращённого отчёта: все главы + периоды, всё из снапшотов.
+
+    ОТДЕЛЬНЫЙ путь сборки (backend/services/brief_report_service.py + свой
+    шаблон brief_report.tex). Полный отчёт не затрагивается: у него свой
+    эндпоинт /preview-pdf и свой шаблон.
+    """
+    from backend.services.brief_report_service import build_brief_pdf
+
+    lang = req.report_lang if req.report_lang in ("ru", "en") else "ru"
+    try:
+        pdf_path = build_brief_pdf(
+            db, req.well_id, report_lang=lang,
+            brief_segments=req.brief_segments,
+            period_report_ids=req.period_report_ids or None,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception:
+        log.exception("brief-pdf failed for well %s", req.well_id)
+        raise HTTPException(status_code=500, detail="Не удалось собрать сокращённый отчёт")
+
+    fname = f"brief_report_well_{req.well_id}_{lang}.pdf"
+    resp = FileResponse(path=str(pdf_path), media_type="application/pdf", filename=fname)
+    resp.headers["Content-Disposition"] = f'inline; filename="{fname}"'
+    return resp
+
+
 @router.post("/preview-pdf")
 def preview_pdf_post(
     req: CustomDatesRequest,
@@ -1922,12 +2178,22 @@ def preview_pdf_post(
     но НЕ деливерабл (не даёт editable .tex). По требованию пользователя (A)
     кнопка использует LaTeX-путь.
     """
+    # Persist завершающего текста наблюдения → БД (единый источник). Дальше
+    # _build_pdf_response читает его из БД, поэтому кэш/сборный/фон видят один текст.
+    if req.obs_conclusion_text is not None:
+        try:
+            save_obs_conclusion(db, req.well_id,
+                                req.obs_conclusion_enabled, req.obs_conclusion_text)
+        except Exception:
+            log.exception("save_obs_conclusion failed for well %s", req.well_id)
     return _build_pdf_response(
         db, req.well_id,
         obs_from=req.obs_from, obs_to=req.obs_to,
         adapt_from=req.adapt_from, adapt_to=req.adapt_to,
         obs_description=req.obs_description,
         adapt_description=req.adapt_description,
+        obs_conclusion_enabled=req.obs_conclusion_enabled,
+        obs_conclusion_text=req.obs_conclusion_text,
         optimal_mode=req.optimal_mode,
         optimal_window_days=req.optimal_window_days,
         optimal_from=req.optimal_from,
@@ -1943,6 +2209,9 @@ def preview_pdf_post(
         period_report_id=req.period_report_id,
         period_report_ids=req.period_report_ids,
         use_cached_chapters=req.use_cached_chapters,
+        report_profile=req.report_profile,
+        brief_segments=req.brief_segments,
+        report_lang=req.report_lang,
         period_report_no=req.period_report_no,
     )
 
@@ -1973,6 +2242,9 @@ def preview_html_post(
         sections=req.sections,
         with_charts=req.with_charts,
         with_reagent=req.with_reagent,
+        report_profile=req.report_profile,
+        brief_segments=req.brief_segments,
+        report_lang=req.report_lang,
     )
 
 
@@ -1987,6 +2259,9 @@ def _build_html_response(
     sections=None,
     with_charts: bool = True,
     with_reagent: bool = True,
+    report_profile: str = "full",
+    brief_segments: bool = True,
+    report_lang: str = "ru",
 ):
     """Генерация HTML-отчёта для предпросмотра/печати."""
     from datetime import datetime as _dt
@@ -2051,6 +2326,9 @@ def _build_html_response(
                 "warnings": data.get("warnings", []),
                 "conclusions": data.get("conclusions", []),
                 "include_sections": include_sections,
+                "report_profile": report_profile,
+                "brief_segments": brief_segments,
+                "report_lang": report_lang,
                 "doc_number": doc_number,
                 "generated_at": generated_at,
             },

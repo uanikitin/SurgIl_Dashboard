@@ -21,6 +21,7 @@ PDF главы, если относящиеся к ней блоки (customer_r
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import shutil
@@ -33,6 +34,65 @@ from sqlalchemy.orm import Session
 log = logging.getLogger(__name__)
 
 CACHE_ROOT = Path(__file__).resolve().parent.parent / "generated" / "pdf" / "chapters"
+
+# ── Сигнатура рендер-слоя (инвалидация кэша при правках шаблона/кода) ──
+# Инвалидация по updated_at блоков НЕ ловит правки шаблона/кода рендера: у
+# шаблонных глав (well_info и т.п.) блоков нет → их кэш валиден вечно, и
+# \includepdf вклеивает старый PDF без новых разделов. Поэтому в мету пишем
+# сигнатуру рендер-слоя; при её изменении глава пересобирается.
+#
+# В хэш входят: (1) LaTeX-шаблоны отчёта; (2) содержимое Python-модулей
+# рендер-слоя (данные/снапшот → LaTeX/PNG главы) — правишь любой из них →
+# кэш инвалидируется АВТОМАТИЧЕСКИ (не надо помнить про бамп версии).
+# Все services/*_renderer.py подхватываются глобом — новые рендереры
+# добавлять в список не нужно.
+#
+# RENDER_VERSION — ручной бэкстоп: бампить, если правишь рендер-логику в файле,
+# которого НЕТ в списке ниже (редко). Обычные правки рендера — покрыты авто-хэшем.
+RENDER_VERSION = "1"
+_BACKEND_DIR = Path(__file__).resolve().parent.parent           # .../backend
+_TEMPLATES_DIR = _BACKEND_DIR / "templates" / "latex"
+# Корневой шаблон отчёта + включаемый им (Jinja \BLOCK{ include }) _attached_blocks.
+_RENDER_TEMPLATES = ("adaptation_report.tex", "_attached_blocks.tex")
+# Python-модули рендер-слоя (пути относительно backend/). *_renderer.py — глобом.
+_RENDER_CODE_FILES = (
+    "routers/adaptation_report.py",
+    "services/adaptation_report_service.py",
+    "services/customer_daily_service.py",
+    "services/plotly_png_service.py",
+    "services/comparison_service.py",
+    "services/reagent_effectiveness_service.py",
+    "services/segment_analysis_service.py",
+    "services/segment_descriptions.py",
+    "services/observation_snapshot_service.py",
+)
+
+
+def _render_source_entries() -> list[tuple[str, Path]]:
+    """(rel-ключ, путь) всех исходников рендер-слоя. rel-ключ стабилен между
+    машинами (в хэш идёт он, не абсолютный путь). Сортировка → детерминизм."""
+    entries: dict[str, Path] = {}
+    for name in _RENDER_TEMPLATES:
+        entries[f"templates/latex/{name}"] = _TEMPLATES_DIR / name
+    for rel in _RENDER_CODE_FILES:
+        entries[rel] = _BACKEND_DIR / rel
+    for p in _BACKEND_DIR.glob("services/*_renderer.py"):
+        entries[f"services/{p.name}"] = p
+    return sorted(entries.items())
+
+
+def render_signature() -> str:
+    """Хэш рендер-слоя: RENDER_VERSION + содержимое LaTeX-шаблонов + Python-модулей
+    рендера. Меняется при правке любого из них → кэш глав/периодов инвалидируется."""
+    h = hashlib.md5()
+    h.update(RENDER_VERSION.encode())
+    for rel, path in _render_source_entries():
+        h.update(rel.encode())
+        try:
+            h.update(path.read_bytes())
+        except Exception:
+            h.update(b"<missing>")
+    return h.hexdigest()[:16]
 
 # Правила маршрутизации блок → глава, зеркалят routing в
 # adaptation_report_service.collect_report_data (ветки fast_block_only и
@@ -77,25 +137,27 @@ _CHAPTER_BLOCK_RULES: dict[str, dict] = {
 # пока подпись совпадает (well_info/works — подпись пустая, инвалидация
 # только вручную/через блоки).
 _PARAMS_KEYS_BY_CHAPTER: dict[str, tuple[str, ...]] = {
-    "well_info": (),
-    "customer_data": ("customer_periods",),
-    "observation": ("obs_from", "obs_to", "obs_description", "dp_threshold"),
+    "well_info": ("report_profile", "brief_segments", "report_lang"),
+    "customer_data": ("customer_periods", "report_profile", "brief_segments", "report_lang"),
+    "observation": ("obs_from", "obs_to", "obs_description", "dp_threshold",
+                    "obs_conclusion_enabled", "obs_conclusion_text",
+                    "report_profile", "brief_segments", "report_lang"),
     "adaptation": (
         "adapt_from", "adapt_to", "adapt_description",
         "optimal_mode", "optimal_window_days", "optimal_from", "optimal_to",
-        "dp_threshold", "with_reagent",
+        "dp_threshold", "with_reagent", "report_profile", "brief_segments", "report_lang",
     ),
     "charts_compare": (
         "obs_from", "obs_to", "adapt_from", "adapt_to",
         "optimal_mode", "optimal_window_days", "optimal_from", "optimal_to",
-        "dp_threshold",
+        "dp_threshold", "report_profile", "brief_segments", "report_lang",
     ),
     "comparison": (
         "obs_from", "obs_to", "adapt_from", "adapt_to",
         "optimal_mode", "optimal_window_days", "optimal_from", "optimal_to",
-        "dp_threshold",
+        "dp_threshold", "report_profile", "brief_segments", "report_lang",
     ),
-    "works": (),
+    "works": ("report_profile", "brief_segments", "report_lang"),
 }
 
 # 7 канонических «глав группы A» — сквозная нумерация в мастер-документе.
@@ -133,9 +195,18 @@ def chapter_paths(well_id: int, chapter: str) -> tuple[Path, Path]:
     return d / f"{chapter}.pdf", d / f"{chapter}.json"
 
 
-def period_paths(well_id: int, report_id: int) -> tuple[Path, Path]:
+def period_paths(well_id: int, report_id: int, profile: str = "full",
+                  brief_segments: bool = True, lang: str = "ru") -> tuple[Path, Path]:
     d = _well_dir(well_id)
-    key = f"period_{report_id}"
+    # Суффикс только для не-"full" — не инвалидирует уже накопленный кэш полных отчётов.
+    key = f"period_{report_id}" if profile == "full" else f"period_{report_id}_{profile}"
+    # brief_segments=False меняет контент раздела «Сегментный анализ» только в
+    # profile != "full" — доп. суффикс, иначе коллизия с дефолтом (True).
+    if profile != "full" and not brief_segments:
+        key += "_noseg"
+    # Суффикс языка только для не-"ru" — не инвалидирует накопленный русский кэш.
+    if lang != "ru":
+        key += f"_{lang}"
     return d / f"{key}.pdf", d / f"{key}.json"
 
 
@@ -195,6 +266,10 @@ def is_chapter_cache_valid(db: Session, well_id: int, chapter: str, req: dict) -
     meta = _read_meta(meta_path)
     if meta is None:
         return False
+    # Шаблон/код рендера изменился (или мета старого формата без render_sig) →
+    # пересобрать, иначе новые разделы шаблона не попадут в PDF.
+    if meta.get("render_sig") != render_signature():
+        return False
     if meta.get("params_sig") != params_signature(chapter, req):
         return False
     try:
@@ -225,6 +300,7 @@ def save_chapter_pdf(db: Session, well_id: int, chapter: str, src_pdf_path: Path
         "built_at": datetime.utcnow().isoformat(),
         "params_sig": params_signature(chapter, req),
         "max_block_updated_at": cur_max,
+        "render_sig": render_signature(),
     }
     tmp_meta = meta_path.with_suffix(".json.tmp")
     tmp_meta.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
@@ -237,12 +313,18 @@ def get_chapter_pdf_path(well_id: int, chapter: str) -> Path | None:
 
 
 def is_period_cache_valid(db: Session, well_id: int, report_id: int,
-                          expected_no: int | None = None) -> bool:
-    pdf_path, meta_path = period_paths(well_id, report_id)
+                          expected_no: int | None = None,
+                          profile: str = "full",
+                          brief_segments: bool = True,
+                          lang: str = "ru") -> bool:
+    pdf_path, meta_path = period_paths(well_id, report_id, profile, brief_segments, lang)
     if not pdf_path.exists() or not meta_path.exists():
         return False
     meta = _read_meta(meta_path)
     if meta is None:
+        return False
+    # Шаблон/код рендера изменился (или мета старого формата) → пересобрать.
+    if meta.get("render_sig") != render_signature():
         return False
     # «Отчёт №N» зашит в титул PDF при сборке; N зависит от НАБОРА выбранных
     # периодов (хронологический порядок). Удалили/добавили период — номера
@@ -272,8 +354,11 @@ def is_period_cache_valid(db: Session, well_id: int, report_id: int,
 
 
 def save_period_pdf(db: Session, well_id: int, report_id: int, src_pdf_path: Path,
-                    report_no: int | None = None) -> None:
-    pdf_path, meta_path = period_paths(well_id, report_id)
+                    report_no: int | None = None,
+                    profile: str = "full",
+                    brief_segments: bool = True,
+                    lang: str = "ru") -> None:
+    pdf_path, meta_path = period_paths(well_id, report_id, profile, brief_segments, lang)
     pdf_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_pdf = pdf_path.with_suffix(".pdf.tmp")
     shutil.copyfile(src_pdf_path, tmp_pdf)
@@ -295,12 +380,16 @@ def save_period_pdf(db: Session, well_id: int, report_id: int, src_pdf_path: Pat
         "period_report_updated_at": pr.updated_at.isoformat() if pr else None,
         "max_block_updated_at": cur_max,
         "report_no": report_no,
+        "render_sig": render_signature(),
     }
     tmp_meta = meta_path.with_suffix(".json.tmp")
     tmp_meta.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
     tmp_meta.replace(meta_path)
 
 
-def get_period_pdf_path(well_id: int, report_id: int) -> Path | None:
-    pdf_path, _ = period_paths(well_id, report_id)
+def get_period_pdf_path(well_id: int, report_id: int, profile: str = "full",
+                        brief_segments: bool = True, lang: str = "ru") -> Path | None:
+    # profile/lang обязательны к передаче наравне с is_period_cache_valid/save_period_pdf —
+    # иначе для profile="brief"/lang="en" здесь читался бы файл full/ru-кэша (см. period_paths).
+    pdf_path, _ = period_paths(well_id, report_id, profile, brief_segments, lang)
     return pdf_path if pdf_path.exists() else None

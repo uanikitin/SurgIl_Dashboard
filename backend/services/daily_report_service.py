@@ -1580,9 +1580,9 @@ def _load_masked_hourly(
     except Exception as exc:
         log.warning("[_load_masked_hourly] mask apply error: %s", exc)
 
-    # Filter false zeros
-    df["p_tube"] = df["p_tube"].where(df["p_tube"] > 0)
-    df["p_line"] = df["p_line"].where(df["p_line"] > 0)
+    # NB: false zeros уже отфильтрованы в clean_pressure (до масок).
+    # НЕ фильтруем повторно — маски типа zero_all ставят настоящие нули,
+    # которые должны остаться в данных (парность с compute_full_flow).
 
     # Resample to hourly averages (matching previous pressure_hourly granularity)
     hourly = df[["p_tube", "p_line"]].resample("1h").mean().dropna(

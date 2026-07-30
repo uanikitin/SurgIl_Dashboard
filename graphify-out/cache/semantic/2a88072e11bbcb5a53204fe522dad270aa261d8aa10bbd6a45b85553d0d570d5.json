@@ -1,0 +1,1 @@
+{"nodes": [{"id": "codemap_vulture", "label": "Vulture Dead Code Finder", "file_type": "code", "source_file": ".codemap-venv/bin/vulture", "source_location": null, "source_url": null, "captured_at": null, "author": null, "contributor": null}], "edges": [], "hyperedges": []}

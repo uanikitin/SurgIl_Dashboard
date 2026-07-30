@@ -528,13 +528,36 @@
     var evData = window.wellEventsData || {};
     var eventColors = evData.eventColors || {};
     var reagentColors = evData.reagentColors || {};
-    var cutoffMs = Date.now() - currentDays * 24 * 60 * 60 * 1000;
+
+    // Определяем границы периода для фильтрации событий
+    // ВАЖНО: используем serverNowIso (Кунградское время +5) для согласования
+    // с временем событий, которое тоже хранится в Кунградском времени.
+    // Date.now() возвращает UTC, что приводит к расхождению в ~2-5 часов.
+    var startMs, endMs;
+    if (currentStart && currentEnd) {
+      // Конкретный период задан — используем его
+      startMs = new Date(currentStart).getTime();
+      endMs = new Date(currentEnd).getTime();
+    } else {
+      // Период по умолчанию: последние N дней от серверного времени
+      var serverNow = window.serverNowIso
+        ? new Date(normalizeTime(window.serverNowIso)).getTime()
+        : Date.now();
+      endMs = serverNow;
+      startMs = endMs - currentDays * 24 * 60 * 60 * 1000;
+    }
+
+    /** Проверяет, попадает ли событие в текущий период */
+    function inPeriod(timeStr) {
+      if (!timeStr) return false;
+      var ts = new Date(normalizeTime(timeStr)).getTime();
+      return ts >= startMs && ts <= endMs;
+    }
 
     // Не-reagent события → вертикальные линии
     var eventsByType = {};
     (evData.timelineEvents || []).forEach(function (ev) {
-      if (!ev.t) return;
-      if (new Date(normalizeTime(ev.t)).getTime() < cutoffMs) return;
+      if (!inPeriod(ev.t)) return;
       var type = (ev.type || 'other').toLowerCase();
       if (!eventsByType[type]) eventsByType[type] = [];
       eventsByType[type].push(ev);
@@ -564,8 +587,7 @@
     // Реагенты → scatter circles
     var injByReagent = {};
     (evData.timelineInjections || []).forEach(function (inj) {
-      if (!inj.t) return;
-      if (new Date(normalizeTime(inj.t)).getTime() < cutoffMs) return;
+      if (!inPeriod(inj.t)) return;
       var name = inj.reagent || 'Реагент';
       if (!injByReagent[name]) injByReagent[name] = [];
       injByReagent[name].push(inj);

@@ -51,6 +51,7 @@ SEGMENT_THRESHOLDS = {
     "edge_margin_days":               2,    # минимальный отступ от края периода
     "merge_close_cp_days":            5,    # объединение близких переломов
     "min_segment_days":               3,    # минимальная длина сегмента
+    "min_n_segments":                 2,    # минимум сегментов (fallback через ruptures)
 
     # Кластеры простоев
     "shutdown_min_per_day":      600.0,   # мин/сут — порог problem_days
@@ -94,6 +95,9 @@ SEGMENT_THRESHOLDS = {
 
     # Q_working влияние
     "q_working_softer_ratio":      0.5,    # |δQ_раб|/|δQ_общ| < X ⇒ простои влияют
+
+    # Расширенные метрики периода
+    "mode_slope_threshold":        0.05,   # тыс.м³/сут/сут — порог rise/stable/decline
 
     # ─── ПАВ-балл — пороги нормировки и весов признаков ───
     # Каждый признак ∈ [0..1]; финальный балл = base × penalty × 100, ∈ [0..100]
@@ -583,6 +587,27 @@ def _detect_changepoints_extended(y: np.ndarray, shutdown: np.ndarray | None = N
 # ════════════════════════════════════════════════════════════════════
 # 5. Построение сегментов + интерпретация
 # ════════════════════════════════════════════════════════════════════
+
+def _calc_segment_days(start_date, end_date) -> float:
+    """Вычисляет длительность сегмента в днях из дат начала и конца.
+
+    Не зависит от интервала измерений — использует разницу timestamps.
+
+    Args:
+        start_date: дата начала (datetime, Timestamp, str)
+        end_date: дата конца
+
+    Returns:
+        Количество дней (float). Минимум 0.001 для защиты от деления на 0.
+    """
+    try:
+        diff = pd.Timestamp(end_date) - pd.Timestamp(start_date)
+        days = diff.total_seconds() / 86400.0
+        return max(0.001, days)
+    except Exception:
+        return 1.0
+
+
 def _segment_trends_extended(dates: np.ndarray, q_total: np.ndarray, q_working: np.ndarray,
                               shutdown: np.ndarray, dp: np.ndarray,
                               changepoints: list[int],
@@ -728,7 +753,7 @@ def _segment_trends_extended(dates: np.ndarray, q_total: np.ndarray, q_working: 
             "end_idx": end_idx,
             "start_date": seg_dates[0],
             "end_date": seg_dates[-1],
-            "days": len(seg_q_total),
+            "days": _calc_segment_days(seg_dates[0], seg_dates[-1]),
             # Q общий
             "slope": slope_total,
             "intercept": intercept_total,
@@ -1144,7 +1169,7 @@ def _segment_trends(dates: np.ndarray, y: np.ndarray,
             "intercept": intercept,
             "mean_level": mean_level,
             "change_pct": change_pct,
-            "days": len(seg_y),
+            "days": _calc_segment_days(seg_dates[0], seg_dates[-1]),
         })
         prev_mean = mean_level
 
@@ -1188,6 +1213,23 @@ def _segment_analysis(df: pd.DataFrame) -> dict:
         dp=dp if np.isfinite(dp).any() else None,
         choke=choke,
     )
+
+    # === Fallback: гарантируем минимум сегментов через ruptures ===
+    min_n_segments = int(_segth("min_n_segments"))
+    n_segments_current = len(changepoints) + 1
+    if n_segments_current < min_n_segments and len(q_total) >= min_n_segments * 3:
+        try:
+            import ruptures as rpt
+            n_bkps_needed = min_n_segments - 1 - len(changepoints)
+            if n_bkps_needed > 0:
+                min_seg_size = max(3, int(_segth("min_segment_days")))
+                algo = rpt.Binseg(model="l2", min_size=min_seg_size).fit(q_total)
+                bkps_ruptures = algo.predict(n_bkps=n_bkps_needed)
+                # ruptures возвращает индексы END каждого сегмента (включая len)
+                bkps_ruptures = [bp for bp in bkps_ruptures if bp < len(q_total)]
+                changepoints = sorted(set(changepoints) | set(bkps_ruptures))
+        except Exception:
+            pass  # ruptures не установлен или ошибка — используем текущие changepoints
 
     # Находим кластеры простоев для маркировки сегментов
     shutdown_clusters = _find_shutdown_clusters(
@@ -1504,6 +1546,7 @@ def _segment_analysis(df: pd.DataFrame) -> dict:
         "segments": [
             {
                 "num": i + 1,
+                "start_idx": s["start_idx"],  # для сопоставления с changepoints
                 "start": pd.Timestamp(s["start_date"]).strftime("%d.%m.%Y"),
                 "end": pd.Timestamp(s["end_date"]).strftime("%d.%m.%Y"),
                 "days": s["days"],
@@ -1511,6 +1554,10 @@ def _segment_analysis(df: pd.DataFrame) -> dict:
                 "mean_q_working": round(s["mean_q_working"], 2),
                 "slope": round(s["slope"], 3) if not np.isnan(s["slope"]) else None,
                 "change_pct": round(s["change_q_pct"], 1) if s["change_q_pct"] is not None else None,
+                "change_dp_pct": (round(s["change_dp_pct"], 1)
+                                  if s.get("change_dp_pct") is not None
+                                  and np.isfinite(s.get("change_dp_pct", float("nan")))
+                                  else None),
                 "mean_shutdown": round(s["mean_shutdown"], 0),
                 "working_pct": round(s["working_pct"], 1),
                 "mean_dp": round(s["mean_dp"], 2) if np.isfinite(s["mean_dp"]) else None,
@@ -2489,5 +2536,1078 @@ CAUSES_NORMS = {
     "drops_dramatic":     2.0,  # резких падений Q на 30 дней
     "gradual_decline":   30.0,  # |drift_pct| (% за период)
 }
+
+
+# ════════════════════════════════════════════════════════════════════
+# 13. Расширенные метрики периода
+# ════════════════════════════════════════════════════════════════════
+
+
+def _classify_segment_mode(slope: float) -> str:
+    """Классифицирует сегмент по наклону: rise/stable/decline.
+
+    Args:
+        slope: наклон тренда (тыс.м³/сут за сут)
+
+    Returns:
+        "rise", "stable" или "decline"
+    """
+    threshold = _segth("mode_slope_threshold")
+    if slope > threshold:
+        return "rise"
+    elif slope < -threshold:
+        return "decline"
+    else:
+        return "stable"
+
+
+def _compute_period_trend(df: pd.DataFrame) -> dict:
+    """Общий тренд периода: OLS регрессия + Theil-Sen + интерпретация.
+
+    Args:
+        df: DataFrame с колонкой дебита (q_gas_total, flow_rate_mean или flow_rate)
+
+    Returns:
+        {slope_ols, intercept_ols, r2, p_value, slope_theil_sen, interpretation}
+    """
+    if df is None or df.empty:
+        return {
+            "slope_ols": None,
+            "intercept_ols": None,
+            "r2": None,
+            "p_value": None,
+            "slope_theil_sen": None,
+            "interpretation": "недостаточно данных",
+        }
+
+    # Поддержка разных названий колонки дебита
+    q_col = None
+    for col in ["q_gas_total", "flow_rate_mean", "flow_rate", "q_total"]:
+        if col in df.columns:
+            q_col = col
+            break
+    if q_col is None:
+        return {
+            "slope_ols": None,
+            "intercept_ols": None,
+            "r2": None,
+            "p_value": None,
+            "slope_theil_sen": None,
+            "interpretation": "недостаточно данных",
+        }
+
+    q = df[q_col].values
+    # Фильтруем NaN
+    valid_mask = np.isfinite(q)
+    if valid_mask.sum() < 3:
+        return {
+            "slope_ols": None,
+            "intercept_ols": None,
+            "r2": None,
+            "p_value": None,
+            "slope_theil_sen": None,
+            "interpretation": "недостаточно данных",
+        }
+
+    q_valid = q[valid_mask]
+    x_valid = np.arange(len(q))[valid_mask]
+
+    # OLS регрессия
+    slope_ols, intercept_ols = _linreg_full(x_valid, q_valid)
+
+    # R² и p-value
+    y_pred = slope_ols * x_valid + intercept_ols
+    ss_res = np.sum((q_valid - y_pred) ** 2)
+    ss_tot = np.sum((q_valid - np.mean(q_valid)) ** 2)
+    r2 = 1 - (ss_res / ss_tot) if ss_tot > 1e-9 else 0.0
+
+    # p-value упрощённый (t-статистика)
+    n = len(q_valid)
+    if n > 2:
+        se = np.sqrt(ss_res / (n - 2)) / np.sqrt(np.sum((x_valid - np.mean(x_valid)) ** 2))
+        t_stat = abs(slope_ols / se) if se > 1e-9 else 0.0
+        # Приближённая формула для p-value (двусторонний тест)
+        from math import erfc
+        p_value = erfc(t_stat / np.sqrt(2))
+    else:
+        p_value = 1.0
+
+    # Theil-Sen (робастная регрессия)
+    slope_theil_sen = None
+    try:
+        from scipy.stats import theilslopes
+        res = theilslopes(q_valid, x_valid)
+        slope_theil_sen = res.slope
+    except (ImportError, Exception):
+        # Fallback: используем OLS
+        slope_theil_sen = slope_ols
+
+    # Интерпретация
+    threshold = _segth("mode_slope_threshold")
+    if slope_ols > threshold:
+        interpretation = "рост"
+    elif slope_ols < -threshold:
+        interpretation = "деградация"
+    else:
+        interpretation = "стабильный"
+
+    return {
+        "slope_ols": float(slope_ols),
+        "intercept_ols": float(intercept_ols),
+        "r2": float(r2),
+        "p_value": float(p_value),
+        "slope_theil_sen": float(slope_theil_sen) if slope_theil_sen is not None else None,
+        "interpretation": interpretation,
+    }
+
+
+def _get_segment_hours(seg: dict) -> float:
+    """Получить длительность сегмента в часах.
+
+    Поддерживает оба формата: hours (новый) и days (legacy, конвертируется).
+    """
+    if "hours" in seg and seg["hours"]:
+        return float(seg["hours"])
+    if "days" in seg and seg["days"]:
+        # Legacy: days на самом деле были точками (часами), не днями
+        # Но если значение > 100, это скорее всего уже часы
+        val = float(seg["days"])
+        if val > 100:
+            return val  # уже часы
+        return val * 24  # конвертируем дни в часы
+    return 1.0
+
+
+def _fmt_duration(hours: float) -> str:
+    """Форматирует длительность: 'X ч' или 'X ч (Y.Z сут)' если ≥24."""
+    if hours < 24:
+        return f"{hours:.0f} ч"
+    days = hours / 24
+    return f"{hours:.0f} ч ({days:.1f} сут)"
+
+
+def _compute_mode_distribution(segments: list[dict]) -> dict:
+    """Распределение времени по типам режимов (rise/stable/decline).
+
+    Args:
+        segments: список сегментов с полями slope_total, hours (или days)
+
+    Returns:
+        {rise_hours, stable_hours, decline_hours, rise_pct, ..., avg_segment_hours, ...}
+    """
+    if not segments:
+        return {
+            "rise_hours": 0, "stable_hours": 0, "decline_hours": 0,
+            "rise_days": 0, "stable_days": 0, "decline_days": 0,
+            "rise_pct": 0.0, "stable_pct": 0.0, "decline_pct": 0.0,
+            "rise_count": 0, "stable_count": 0, "decline_count": 0,
+            "avg_segment_hours": 0.0, "median_segment_hours": 0.0,
+            "avg_segment_days": 0.0, "median_segment_days": 0.0,
+            "min_segment_hours": 0, "max_segment_hours": 0,
+        }
+
+    rise_hours = 0
+    stable_hours = 0
+    decline_hours = 0
+    rise_count = 0
+    stable_count = 0
+    decline_count = 0
+
+    all_hours = []
+
+    for seg in segments:
+        slope = seg.get("slope_total")
+        hours = _get_segment_hours(seg)
+        if slope is None or not np.isfinite(slope) or hours <= 0:
+            continue
+
+        mode = _classify_segment_mode(slope)
+        all_hours.append(hours)
+
+        if mode == "rise":
+            rise_hours += hours
+            rise_count += 1
+        elif mode == "decline":
+            decline_hours += hours
+            decline_count += 1
+        else:
+            stable_hours += hours
+            stable_count += 1
+
+    total_hours = rise_hours + stable_hours + decline_hours
+
+    avg_hours = float(np.mean(all_hours)) if all_hours else 0.0
+    median_hours = float(np.median(all_hours)) if all_hours else 0.0
+
+    return {
+        # Новый формат (часы)
+        "rise_hours": rise_hours,
+        "stable_hours": stable_hours,
+        "decline_hours": decline_hours,
+        "avg_segment_hours": avg_hours,
+        "median_segment_hours": median_hours,
+        "min_segment_hours": int(min(all_hours)) if all_hours else 0,
+        "max_segment_hours": int(max(all_hours)) if all_hours else 0,
+        # Legacy (дни) — для обратной совместимости
+        "rise_days": rise_hours / 24,
+        "stable_days": stable_hours / 24,
+        "decline_days": decline_hours / 24,
+        "avg_segment_days": avg_hours / 24,
+        "median_segment_days": median_hours / 24,
+        # Проценты и счётчики
+        "rise_pct": 100.0 * rise_hours / total_hours if total_hours > 0 else 0.0,
+        "stable_pct": 100.0 * stable_hours / total_hours if total_hours > 0 else 0.0,
+        "decline_pct": 100.0 * decline_hours / total_hours if total_hours > 0 else 0.0,
+        "rise_count": rise_count,
+        "stable_count": stable_count,
+        "decline_count": decline_count,
+        # Форматированные строки
+        "rise_fmt": _fmt_duration(rise_hours),
+        "stable_fmt": _fmt_duration(stable_hours),
+        "decline_fmt": _fmt_duration(decline_hours),
+        "avg_segment_fmt": _fmt_duration(avg_hours),
+    }
+
+
+def _compute_mode_frequency(segments: list[dict], total_hours: float) -> dict:
+    """Частота смены режима K = changes / period.
+
+    Args:
+        segments: список сегментов
+        total_hours: длительность периода в часах
+
+    Returns:
+        {changes_count, period_hours, period_days, k_per_day, k_per_month, interpretation}
+    """
+    total_days = total_hours / 24 if total_hours > 0 else 1
+    if not segments or len(segments) < 2:
+        return {
+            "changes_count": 0,
+            "period_hours": total_hours,
+            "period_days": total_days,
+            "k_per_day": 0.0,
+            "k_per_month": 0.0,
+            "interpretation": "устойчивый",
+        }
+
+    changes_count = 0
+    prev_mode = None
+
+    for seg in segments:
+        slope = seg.get("slope_total")
+        if slope is None or not np.isfinite(slope):
+            continue
+
+        mode = _classify_segment_mode(slope)
+        if prev_mode is not None and mode != prev_mode:
+            changes_count += 1
+        prev_mode = mode
+
+    k_per_day = changes_count / total_days if total_days > 0 else 0.0
+    k_per_month = k_per_day * 30.0
+
+    # Интерпретация
+    if k_per_day < 0.2:
+        interpretation = "устойчивый"
+    elif k_per_day < 0.5:
+        interpretation = "умеренный"
+    else:
+        interpretation = "нестабильный"
+
+    return {
+        "changes_count": changes_count,
+        "period_hours": total_hours,
+        "period_days": total_days,
+        "k_per_day": float(k_per_day),
+        "k_per_month": float(k_per_month),
+        "interpretation": interpretation,
+    }
+
+
+def _compute_speeds(segments: list[dict]) -> tuple[dict, dict]:
+    """Средние скорости деградации и восстановления.
+
+    Args:
+        segments: список сегментов
+
+    Returns:
+        (degradation_dict, recovery_dict)
+    """
+    decline_slopes = []
+    decline_days = 0
+    rise_slopes = []
+    rise_days = 0
+
+    for seg in segments:
+        slope = seg.get("slope_total")
+        days = seg.get("days", 0)
+        if slope is None or not np.isfinite(slope) or days <= 0:
+            continue
+
+        mode = _classify_segment_mode(slope)
+        if mode == "decline":
+            decline_slopes.append(slope)
+            decline_days += days
+        elif mode == "rise":
+            rise_slopes.append(slope)
+            rise_days += days
+
+    degradation = {
+        "avg_speed": float(np.mean(decline_slopes)) if decline_slopes else None,
+        "max_speed": float(min(decline_slopes)) if decline_slopes else None,  # min потому что отрицательные
+        "segments_count": len(decline_slopes),
+        "total_days": decline_days,
+    }
+
+    recovery = {
+        "avg_speed": float(np.mean(rise_slopes)) if rise_slopes else None,
+        "max_speed": float(max(rise_slopes)) if rise_slopes else None,
+        "segments_count": len(rise_slopes),
+        "total_days": rise_days,
+    }
+
+    return degradation, recovery
+
+
+def _compute_recovery_index(segments: list[dict]) -> dict:
+    """Recovery Index = Σ(slope × days для rise) / |Σ(slope × days для decline)|.
+
+    Args:
+        segments: список сегментов
+
+    Returns:
+        {ri, rise_integral, decline_integral, interpretation}
+    """
+    rise_integral = 0.0
+    decline_integral = 0.0
+
+    for seg in segments:
+        slope = seg.get("slope_total")
+        days = seg.get("days", 0)
+        if slope is None or not np.isfinite(slope) or days <= 0:
+            continue
+
+        mode = _classify_segment_mode(slope)
+        if mode == "rise":
+            rise_integral += slope * days
+        elif mode == "decline":
+            decline_integral += slope * days  # отрицательный
+
+    decline_integral_abs = abs(decline_integral)
+
+    # Вычисление RI
+    if decline_integral_abs < 1e-6:
+        # Нет снижения
+        if rise_integral > 1e-6:
+            ri = 10.0  # cap at 10 для визуализации (бесконечность)
+            interpretation = "восстановление преобладает"
+        else:
+            ri = None
+            interpretation = "нет изменений"
+    else:
+        ri = rise_integral / decline_integral_abs
+        ri = min(ri, 10.0)  # cap
+
+        if ri > 1.0:
+            interpretation = "восстановление преобладает"
+        elif ri > 0.9:
+            interpretation = "баланс"
+        else:
+            interpretation = "деградация преобладает"
+
+    return {
+        "ri": float(ri) if ri is not None else None,
+        "rise_integral": float(rise_integral),
+        "decline_integral": float(decline_integral_abs),
+        "interpretation": interpretation,
+    }
+
+
+def _compute_oscillation(segments: list[dict], q_median: float) -> dict:
+    """Амплитуда колебаний между соседними сегментами.
+
+    Args:
+        segments: список сегментов
+        q_median: медианный Q за период
+
+    Returns:
+        {delta_avg, delta_max, delta_rel_pct, interpretation}
+    """
+    if len(segments) < 2:
+        return {
+            "delta_avg": 0.0,
+            "delta_max": 0.0,
+            "delta_rel_pct": 0.0,
+            "interpretation": "низкая",
+        }
+
+    deltas = []
+    for i in range(1, len(segments)):
+        prev_q = segments[i - 1].get("mean_q_total")
+        curr_q = segments[i].get("mean_q_total")
+        if prev_q is None or curr_q is None or not np.isfinite(prev_q) or not np.isfinite(curr_q):
+            continue
+        deltas.append(abs(curr_q - prev_q))
+
+    if not deltas:
+        return {
+            "delta_avg": 0.0,
+            "delta_max": 0.0,
+            "delta_rel_pct": 0.0,
+            "interpretation": "низкая",
+        }
+
+    delta_avg = float(np.mean(deltas))
+    delta_max = float(max(deltas))
+
+    # Нормировка
+    if q_median > 1e-3:
+        delta_rel_pct = (delta_avg / q_median) * 100.0
+    else:
+        delta_rel_pct = 0.0
+
+    # Интерпретация
+    if delta_rel_pct < 10.0:
+        interpretation = "низкая"
+    elif delta_rel_pct < 25.0:
+        interpretation = "умеренная"
+    else:
+        interpretation = "высокая"
+
+    return {
+        "delta_avg": delta_avg,
+        "delta_max": delta_max,
+        "delta_rel_pct": float(delta_rel_pct),
+        "interpretation": interpretation,
+    }
+
+
+def _compute_stability_score(
+    mode_dist: dict,
+    freq: dict,
+    osc: dict,
+    trend: dict,
+    ri: dict,
+    avg_segment_days: float,
+) -> dict:
+    """Stability Score 0-100 с breakdown.
+
+    Формула:
+        Score = w1×f1(avg_days) + w2×f2(1-K) + w3×f3(stable_pct) +
+                w4×f4(1-delta) + w5×f5(R²) + w6×f6(RI)
+
+    Args:
+        mode_dist: результат _compute_mode_distribution
+        freq: результат _compute_mode_frequency
+        osc: результат _compute_oscillation
+        trend: результат _compute_period_trend
+        ri: результат _compute_recovery_index
+        avg_segment_days: средняя длительность сегмента
+
+    Returns:
+        {score, breakdown, interpretation, color}
+    """
+    # Веса компонентов
+    w1 = 0.25  # avg_segment_days
+    w2 = 0.20  # 1 - K_norm
+    w3 = 0.20  # stable_pct
+    w4 = 0.15  # 1 - delta_rel_norm
+    w5 = 0.10  # R²
+    w6 = 0.10  # RI (capped)
+
+    # Функции нормировки f(x) → [0, 1]
+    # f1: avg_segment_days
+    f1 = min(avg_segment_days / 14.0, 1.0) if avg_segment_days > 0 else 0.0
+
+    # f2: 1 - K_norm (K=0 → 1.0, K≥0.5 → 0.0)
+    k_per_day = freq.get("k_per_day", 0.0)
+    f2 = max(0.0, 1.0 - k_per_day / 0.5)
+
+    # f3: stable_pct
+    stable_pct = mode_dist.get("stable_pct", 0.0)
+    f3 = stable_pct / 100.0
+
+    # f4: 1 - delta_rel_norm (delta=0% → 1.0, delta≥25% → 0.0)
+    delta_rel_pct = osc.get("delta_rel_pct", 0.0)
+    f4 = max(0.0, 1.0 - delta_rel_pct / 25.0)
+
+    # f5: R²
+    r2 = trend.get("r2", 0.0) if trend.get("r2") is not None else 0.0
+    f5 = max(0.0, min(r2, 1.0))
+
+    # f6: RI (capped at 1.0)
+    ri_val = ri.get("ri", 0.0) if ri.get("ri") is not None else 0.0
+    f6 = min(ri_val, 1.0)
+
+    # Итоговый score
+    score_raw = w1 * f1 + w2 * f2 + w3 * f3 + w4 * f4 + w5 * f5 + w6 * f6
+    score = int(round(score_raw * 100.0))
+    score = max(0, min(100, score))
+
+    # Интерпретация
+    if score >= 80:
+        interpretation = "устойчивый"
+        color = "#22c55e"  # зелёный
+    elif score >= 60:
+        interpretation = "умеренный"
+        color = "#eab308"  # жёлтый
+    elif score >= 40:
+        interpretation = "нестабильный"
+        color = "#f97316"  # оранжевый
+    else:
+        interpretation = "критический"
+        color = "#ef4444"  # красный
+
+    return {
+        "score": score,
+        "breakdown": {
+            "segment_duration": round(f1, 3),
+            "mode_stability": round(f2, 3),
+            "stable_ratio": round(f3, 3),
+            "amplitude": round(f4, 3),
+            "trend_fit": round(f5, 3),
+            "recovery": round(f6, 3),
+        },
+        "interpretation": interpretation,
+        "color": color,
+    }
+
+
+def _compute_quality_score(
+    segments: list[dict],
+    baseline: dict | None,
+) -> dict:
+    """Quality Score 0-100: сравнение текущих показателей с baseline (наблюдение).
+
+    Логика:
+      - ΔP ниже baseline = улучшение (реагент работает)
+      - Q выше baseline = улучшение
+
+    Формула:
+      dp_delta = (baseline_dp - current_dp) / baseline_dp  # >0 = улучшение
+      q_delta = (current_q - baseline_q) / baseline_q      # >0 = улучшение
+
+      Score = 50 + 30 × clip(dp_delta × 5, -1, 1) + 20 × clip(q_delta × 5, -1, 1)
+
+    Примеры:
+      - ΔP на 20% ниже + Q на 20% выше baseline → Score ≈ 100
+      - ΔP = baseline, Q = baseline → Score = 50
+      - ΔP на 20% выше + Q на 20% ниже baseline → Score ≈ 0
+
+    Args:
+        segments: список сегментов текущего периода
+        baseline: dict с ключами dp_median, q_median (из observation шага 3)
+
+    Returns:
+        {score, dp_delta_pct, q_delta_pct, interpretation, color, has_baseline}
+    """
+    if not baseline:
+        return {
+            "score": None,
+            "dp_delta_pct": None,
+            "q_delta_pct": None,
+            "interpretation": "нет baseline",
+            "color": "#9ca3af",
+            "has_baseline": False,
+        }
+
+    baseline_dp = baseline.get("dp_median") or baseline.get("dp_avg")
+    baseline_q = baseline.get("q_median") or baseline.get("q_total_median") or baseline.get("q_avg")
+
+    if not baseline_dp or not baseline_q or baseline_dp <= 0 or baseline_q <= 0:
+        return {
+            "score": None,
+            "dp_delta_pct": None,
+            "q_delta_pct": None,
+            "interpretation": "baseline неполный",
+            "color": "#9ca3af",
+            "has_baseline": False,
+        }
+
+    # Текущие медианы из сегментов
+    dp_values = [s.get("mean_dp") for s in segments
+                 if s.get("mean_dp") is not None and np.isfinite(s.get("mean_dp"))]
+    q_values = [s.get("mean_q_total") for s in segments
+                if s.get("mean_q_total") is not None and np.isfinite(s.get("mean_q_total"))]
+
+    if not dp_values or not q_values:
+        return {
+            "score": None,
+            "dp_delta_pct": None,
+            "q_delta_pct": None,
+            "interpretation": "нет данных периода",
+            "color": "#9ca3af",
+            "has_baseline": True,
+        }
+
+    current_dp = float(np.median(dp_values))
+    current_q = float(np.median(q_values))
+
+    # Дельты (положительные = улучшение)
+    dp_delta = (baseline_dp - current_dp) / baseline_dp  # ΔP ниже = хорошо
+    q_delta = (current_q - baseline_q) / baseline_q      # Q выше = хорошо
+
+    dp_delta_pct = dp_delta * 100
+    q_delta_pct = q_delta * 100
+
+    # Нормировка: ±20% → ±1
+    dp_norm = max(-1.0, min(1.0, dp_delta * 5))
+    q_norm = max(-1.0, min(1.0, q_delta * 5))
+
+    # Score: 50 + 30×dp + 20×q
+    score_raw = 50 + 30 * dp_norm + 20 * q_norm
+    score = int(round(max(0, min(100, score_raw))))
+
+    # Интерпретация
+    if score >= 70:
+        interpretation = "улучшение"
+        color = "#22c55e"  # зелёный
+    elif score >= 50:
+        interpretation = "норма"
+        color = "#eab308"  # жёлтый
+    elif score >= 30:
+        interpretation = "ухудшение"
+        color = "#f97316"  # оранжевый
+    else:
+        interpretation = "критично"
+        color = "#ef4444"  # красный
+
+    return {
+        "score": score,
+        "dp_delta_pct": round(dp_delta_pct, 1),
+        "q_delta_pct": round(q_delta_pct, 1),
+        "baseline_dp": round(baseline_dp, 3),
+        "baseline_q": round(baseline_q, 1),
+        "current_dp": round(current_dp, 3),
+        "current_q": round(current_q, 1),
+        "interpretation": interpretation,
+        "color": color,
+        "has_baseline": True,
+    }
+
+
+def _compute_transition_matrix(segments: list[dict]) -> dict:
+    """Матрица переходов 3×3 между типами режимов.
+
+    Args:
+        segments: список сегментов
+
+    Returns:
+        {matrix, counts, labels, total_transitions}
+    """
+    labels = ["rise", "stable", "decline"]
+    label_to_idx = {label: idx for idx, label in enumerate(labels)}
+
+    # Матрица подсчётов
+    counts = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]
+
+    prev_mode = None
+    for seg in segments:
+        slope = seg.get("slope_total")
+        if slope is None or not np.isfinite(slope):
+            continue
+
+        mode = _classify_segment_mode(slope)
+
+        if prev_mode is not None:
+            from_idx = label_to_idx.get(prev_mode, 1)
+            to_idx = label_to_idx.get(mode, 1)
+            counts[from_idx][to_idx] += 1
+
+        prev_mode = mode
+
+    # Нормируем по строкам → вероятности
+    matrix = []
+    for row in counts:
+        row_sum = sum(row)
+        if row_sum > 0:
+            matrix.append([v / row_sum for v in row])
+        else:
+            matrix.append([0.0, 0.0, 0.0])
+
+    total_transitions = sum(sum(row) for row in counts)
+
+    return {
+        "matrix": matrix,
+        "counts": counts,
+        "labels": ["рост", "стабильный", "снижение"],
+        "total_transitions": total_transitions,
+    }
+
+
+def _find_natural_segments(segments: list[dict], events: list[dict] | None) -> dict:
+    """Сегменты без вмешательств (реагенты/продувки/штуцер).
+
+    Args:
+        segments: список сегментов
+        events: список событий (заглушка для будущей реализации)
+
+    Returns:
+        {count, total_days, pct_of_period, avg_slope, indices}
+    """
+    # TODO: требует интеграции с таблицей событий
+    # Пока возвращаем заглушку - сегменты без смены штуцера и без признака is_workover
+
+    natural_indices = []
+    natural_slopes = []
+    natural_days = 0
+
+    for idx, seg in enumerate(segments):
+        change_choke = seg.get("change_choke")
+        is_workover = seg.get("is_workover", False)
+        is_shutdown_cluster = seg.get("is_shutdown_cluster", False)
+
+        # Эвристика: естественный = нет смены штуцера, нет ремонта, не кластер простоя
+        if (not is_workover
+            and not is_shutdown_cluster
+            and (change_choke is None or abs(change_choke) < 0.5)):
+            natural_indices.append(idx)
+            natural_days += seg.get("days", 0)
+
+            slope = seg.get("slope_total")
+            if slope is not None and np.isfinite(slope):
+                natural_slopes.append(slope)
+
+    total_days = sum(seg.get("days", 0) for seg in segments)
+
+    return {
+        "count": len(natural_indices),
+        "total_days": natural_days,
+        "pct_of_period": 100.0 * natural_days / total_days if total_days > 0 else 0.0,
+        "avg_slope": float(np.mean(natural_slopes)) if natural_slopes else None,
+        "indices": natural_indices,
+    }
+
+
+def _compute_top_segments(segments: list[dict], top_n: int = 3) -> list[dict]:
+    """ТОП-N сегментов по Composite Score.
+
+    Формула для каждого сегмента:
+        SegScore = 0.40 × Q_norm + 0.30 × (1 - ΔP_norm) +
+                   0.20 × duration_norm + 0.10 × (1 - shutdown_norm)
+
+    Args:
+        segments: список сегментов
+        top_n: количество топ-сегментов
+
+    Returns:
+        [{idx, score, start, end, days}, ...]
+    """
+    if not segments:
+        return []
+
+    # Нормировочные диапазоны
+    q_values = [s.get("mean_q_total") for s in segments
+                if s.get("mean_q_total") is not None and np.isfinite(s.get("mean_q_total"))]
+    dp_values = [s.get("mean_dp") for s in segments
+                 if s.get("mean_dp") is not None and np.isfinite(s.get("mean_dp"))]
+
+    if not q_values:
+        return []
+
+    q_min, q_max = min(q_values), max(q_values)
+    dp_min, dp_max = (min(dp_values), max(dp_values)) if dp_values else (0.0, 1.0)
+
+    scored = []
+    for idx, seg in enumerate(segments):
+        q = seg.get("mean_q_total")
+        dp = seg.get("mean_dp")
+        hours = _get_segment_hours(seg)
+        shutdown = seg.get("mean_shutdown", 0) or 0
+
+        if q is None or not np.isfinite(q) or hours <= 0:
+            continue
+
+        # Нормировки
+        q_norm = (q - q_min) / (q_max - q_min) if (q_max - q_min) > 1e-3 else 0.5
+
+        if dp is not None and np.isfinite(dp) and (dp_max - dp_min) > 1e-3:
+            dp_norm = (dp - dp_min) / (dp_max - dp_min)
+        else:
+            dp_norm = 0.5
+
+        # duration_norm: 14 дней = 336 часов
+        duration_norm = min(hours / 336.0, 1.0)
+        shutdown_norm = min(shutdown / 600.0, 1.0)
+
+        # Composite Score
+        score = (0.40 * q_norm +
+                 0.30 * (1 - dp_norm) +
+                 0.20 * duration_norm +
+                 0.10 * (1 - shutdown_norm))
+
+        scored.append({
+            "idx": idx,
+            "score": int(round(score * 100)),
+            "start": seg.get("start_date") or seg.get("start", ""),
+            "end": seg.get("end_date") or seg.get("end", ""),
+            "hours": hours,
+            "hours_fmt": _fmt_duration(hours),
+            "type": seg.get("type", "unknown"),
+            "mean_q_total": round(q, 1) if q is not None else None,
+        })
+
+    # Сортируем по score убывание
+    scored.sort(key=lambda x: -x["score"])
+
+    return scored[:top_n]
+
+
+def _generate_conclusion(
+    well: str,
+    d_from,
+    d_to,
+    extended_metrics: dict,
+    segments_count: int,
+) -> str:
+    """Автогенерация текста заключения.
+
+    Args:
+        well: номер скважины
+        d_from: дата начала
+        d_to: дата окончания
+        extended_metrics: результат compute_extended_metrics
+        segments_count: количество сегментов
+
+    Returns:
+        текст заключения
+    """
+    ps = extended_metrics.get("period_summary", {})
+    mode_dist = extended_metrics.get("mode_distribution", {})
+    top_segs = extended_metrics.get("top_segments", [])
+
+    # Форматирование дат
+    try:
+        from datetime import datetime
+        if isinstance(d_from, str):
+            d_from = datetime.strptime(d_from, "%Y-%m-%d").date()
+        if isinstance(d_to, str):
+            d_to = datetime.strptime(d_to, "%Y-%m-%d").date()
+        date_from_str = d_from.strftime("%d.%m.%Y")
+        date_to_str = d_to.strftime("%d.%m.%Y")
+        days_count = (d_to - d_from).days + 1
+    except Exception:
+        date_from_str = str(d_from)
+        date_to_str = str(d_to)
+        days_count = ps.get("period_days", 0)
+
+    # Основной текст
+    lines = []
+    lines.append(
+        f"За период {date_from_str}–{date_to_str} ({days_count} сут) "
+        f"выполнен сегментный анализ скважины {well}."
+    )
+    lines.append("")
+
+    # Общий тренд
+    trend_interp = ps.get("trend_interpretation", "неопределён")
+    slope_ols = ps.get("trend_slope_ols")
+    r2 = ps.get("trend_r2")
+    if slope_ols is not None and r2 is not None:
+        lines.append(
+            f"Общий тренд периода: {trend_interp} "
+            f"(slope = {slope_ols:+.4f} тыс.м³/сут/сут, R² = {r2:.2f})."
+        )
+    else:
+        lines.append(f"Общий тренд периода: {trend_interp}.")
+    lines.append("")
+
+    # Структура режима
+    rise_pct = mode_dist.get("rise_pct", 0.0)
+    stable_pct = mode_dist.get("stable_pct", 0.0)
+    decline_pct = mode_dist.get("decline_pct", 0.0)
+    avg_fmt = mode_dist.get("avg_segment_fmt", "")
+    lines.append(
+        f"Структура режима: {rise_pct:.0f}% времени в росте, "
+        f"{stable_pct:.0f}% — стабильный, {decline_pct:.0f}% — снижение."
+    )
+    lines.append(
+        f"Всего выделено {segments_count} сегментов, "
+        f"средняя длительность — {avg_fmt}."
+    )
+    lines.append("")
+
+    # Частота смены режима
+    k_per_month = ps.get("mode_changes_per_month", 0.0)
+    freq_interp = ps.get("mode_frequency_interpretation", "")
+    lines.append(
+        f"Частота смены режима: K = {k_per_month:.1f} смен/мес ({freq_interp})."
+    )
+    lines.append("")
+
+    # Recovery Index
+    ri = ps.get("recovery_index")
+    ri_interp = ps.get("ri_interpretation", "")
+    if ri is not None:
+        lines.append(f"Recovery Index: RI = {ri:.2f} ({ri_interp}).")
+        lines.append("")
+
+    # Stability Score
+    score = ps.get("stability_score")
+    score_interp = ps.get("stability_interpretation", "")
+    if score is not None:
+        lines.append(f"Стабильность работы: Stability Score = {score}/100 ({score_interp}).")
+        lines.append("")
+
+    # ТОП-3 сегмента
+    if top_segs:
+        lines.append("Лучшие периоды работы:")
+        for i, seg in enumerate(top_segs, 1):
+            dur = seg.get('hours_fmt') or f"{seg.get('hours', 0):.0f} ч"
+            lines.append(
+                f"  {i}. {seg.get('start')}–{seg.get('end')} "
+                f"({dur}) — Score {seg.get('score')}"
+            )
+        lines.append("")
+
+    return "\n".join(lines)
+
+
+def compute_extended_metrics(
+    segments: list[dict],
+    df: pd.DataFrame,
+    *,
+    events: list[dict] | None = None,
+    well: str = "",
+    d_from = None,
+    d_to = None,
+    baseline: dict | None = None,
+) -> dict:
+    """Вычисляет все расширенные метрики периода.
+
+    Args:
+        segments: результат _build_segments_extended() / _segment_trends_extended()
+        df: исходный DataFrame с данными well_daily
+        events: список событий (реагенты, продувки) для natural_segments
+        well: номер скважины (для заключения)
+        d_from: дата начала (для заключения)
+        d_to: дата окончания (для заключения)
+        baseline: dict с показателями наблюдения {dp_median, q_median, ...}
+                  для расчёта Quality Score (сравнение адаптации с наблюдением)
+
+    Returns:
+        dict с полями:
+            period_summary: {stability_score, quality_score, recovery_index, ...}
+            mode_distribution: {...}
+            degradation: {...}
+            recovery: {...}
+            oscillation: {...}
+            stability_breakdown: {...}
+            quality_breakdown: {...}
+            transition_matrix: {...}
+            natural_segments: {...}
+            top_segments: [...]
+            conclusion_text: str
+    """
+    if not segments:
+        return {
+            "period_summary": {},
+            "mode_distribution": {},
+            "degradation": {},
+            "recovery": {},
+            "oscillation": {},
+            "stability_breakdown": {},
+            "transition_matrix": {},
+            "natural_segments": {},
+            "top_segments": [],
+            "conclusion_text": "Недостаточно данных для анализа.",
+        }
+
+    # 1. Period Trend
+    trend = _compute_period_trend(df)
+
+    # 2. Mode Distribution
+    mode_dist = _compute_mode_distribution(segments)
+
+    # 3. Mode Frequency (часы)
+    total_hours = sum(_get_segment_hours(s) for s in segments)
+    freq = _compute_mode_frequency(segments, total_hours)
+
+    # 4. Speeds
+    degradation, recovery = _compute_speeds(segments)
+
+    # 5. Recovery Index
+    ri = _compute_recovery_index(segments)
+
+    # 6. Oscillation
+    q_values = [s.get("mean_q_total") for s in segments
+                if s.get("mean_q_total") is not None and np.isfinite(s.get("mean_q_total"))]
+    q_median = float(np.median(q_values)) if q_values else 1.0
+    osc = _compute_oscillation(segments, q_median)
+
+    # 7. Stability Score
+    avg_segment_hours = mode_dist.get("avg_segment_hours", 0.0)
+    avg_segment_days = avg_segment_hours / 24 if avg_segment_hours > 0 else 0.0
+    stability = _compute_stability_score(mode_dist, freq, osc, trend, ri, avg_segment_days)
+
+    # 8. Quality Score (сравнение с baseline наблюдения)
+    quality = _compute_quality_score(segments, baseline)
+
+    # 9. Transition Matrix
+    trans_matrix = _compute_transition_matrix(segments)
+
+    # 10. Natural Segments
+    natural_segs = _find_natural_segments(segments, events)
+
+    # 11. Top Segments
+    top_segs = _compute_top_segments(segments, top_n=3)
+
+    # Сборка period_summary
+    period_summary = {
+        "stability_score": stability.get("score"),
+        "stability_interpretation": stability.get("interpretation"),
+        "stability_color": stability.get("color"),
+        # Quality Score (сравнение с baseline)
+        "quality_score": quality.get("score"),
+        "quality_interpretation": quality.get("interpretation"),
+        "quality_color": quality.get("color"),
+        "quality_has_baseline": quality.get("has_baseline", False),
+        "quality_dp_delta_pct": quality.get("dp_delta_pct"),
+        "quality_q_delta_pct": quality.get("q_delta_pct"),
+        # Recovery Index
+        "recovery_index": ri.get("ri"),
+        "ri_interpretation": ri.get("interpretation"),
+        # Часы (основной формат) + короткие алиасы для JS
+        "avg_segment_duration_hours": avg_segment_hours,
+        "avg_segment_hours": avg_segment_hours,  # alias
+        "median_segment_duration_hours": mode_dist.get("median_segment_hours", 0.0),
+        "avg_segment_duration_fmt": mode_dist.get("avg_segment_fmt", ""),
+        "avg_segment_fmt": mode_dist.get("avg_segment_fmt", ""),  # alias
+        # Дни (legacy)
+        "avg_segment_duration_days": avg_segment_days,
+        "median_segment_duration_days": mode_dist.get("median_segment_days", 0.0),
+        # Тренд
+        "trend_slope_ols": trend.get("slope_ols"),
+        "trend_slope_theil_sen": trend.get("slope_theil_sen"),
+        "trend_r2": trend.get("r2"),
+        "trend_p_value": trend.get("p_value"),
+        "trend_interpretation": trend.get("interpretation"),
+        # Частота
+        "mode_changes_count": freq.get("changes_count"),
+        "mode_changes_per_month": freq.get("k_per_month"),
+        "mode_frequency_interpretation": freq.get("interpretation"),
+        # Период
+        "period_hours": total_hours,
+        "period_days": total_hours / 24,
+    }
+
+    # 12. Conclusion
+    extended_result = {
+        "period_summary": period_summary,
+        "mode_distribution": mode_dist,
+        "degradation": degradation,
+        "recovery": recovery,
+        "oscillation": osc,
+        "stability_breakdown": stability.get("breakdown", {}),
+        "quality_breakdown": quality,  # полный результат quality_score
+        "transition_matrix": trans_matrix,
+        "natural_segments": natural_segs,
+        "top_segments": top_segs,
+    }
+
+    conclusion = _generate_conclusion(well, d_from, d_to, extended_result, len(segments))
+    extended_result["conclusion_text"] = conclusion
+
+    return extended_result
 
 

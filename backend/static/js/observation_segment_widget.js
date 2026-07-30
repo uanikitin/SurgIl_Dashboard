@@ -72,6 +72,8 @@
     // Изоляция отчётов (глава «Отчёт за период»): id текущего отчёта в params блока.
     this.getPeriodReportId = config.getPeriodReportId || (() => null);
     this.getSensitivity = config.getSensitivity || (() => 5);
+    // Baseline для Quality Score (из шага 3 observation wizard)
+    this.getBaseline = config.getBaseline || (() => null);
     this.onBlockSaved = config.onBlockSaved || function() {};
     this.onCalculated = config.onCalculated || function() {};
 
@@ -88,6 +90,23 @@
     this._loadBlocks();
     ObservationSegmentWidget.injectStyles();
     console.log('[ObsSegWidget] init() completed');
+  };
+
+  // Сброс результата текущего расчёта (при переключении периода/скважины) —
+  // чтобы значения предыдущего периода не оставались в окне и не были сохранены.
+  ObservationSegmentWidget.prototype.reset = function() {
+    this.lastResult = null;
+    if (this.chartInstance) { this.chartInstance.destroy(); this.chartInstance = null; }
+    const chartEl = document.querySelector(this.selectors.chartContainer);
+    if (chartEl) chartEl.innerHTML = '';
+    const tableEl = document.querySelector(this.selectors.segmentsTable);
+    if (tableEl) tableEl.innerHTML = '';
+    const resultEl = document.querySelector(this.selectors.resultContainer);
+    if (resultEl) resultEl.style.display = 'none';
+    const saveBlockEl = document.querySelector(this.selectors.saveBlock);
+    if (saveBlockEl) saveBlockEl.style.display = 'none';
+    const statusEl = document.querySelector(this.selectors.status);
+    if (statusEl) statusEl.textContent = '';
   };
 
   ObservationSegmentWidget.prototype._bindEvents = function() {
@@ -136,7 +155,10 @@
 
     // Формируем URL для страницы полного анализа с указанием главы (observation или adaptation)
     const sensitivity = this.getSensitivity();
-    const url = `/segment-analysis?well_id=${wellId}&date_from=${periodFrom}&date_to=${periodTo}&series=flow_rate&sensitivity=${sensitivity}&chapter=${this.chapter}`;
+    // period_report_id — чтобы блок, сохранённый из полного анализа, был привязан
+    // к текущему отчёту периода (иначе prIsCurrentReportBlock его отфильтрует).
+    const _prid = (typeof this.getPeriodReportId === 'function') ? this.getPeriodReportId() : null;
+    const url = `/segment-analysis?well_id=${wellId}&date_from=${periodFrom}&date_to=${periodTo}&series=flow_rate&sensitivity=${sensitivity}&chapter=${this.chapter}${_prid ? '&period_report_id=' + _prid : ''}`;
 
     // Открываем в новом окне
     const popup = window.open(url, '_blank', 'width=1400,height=900,scrollbars=yes,resizable=yes');
@@ -196,12 +218,14 @@
 
     // Используем API сегментного анализа на наших данных (pressure/flow_rate)
     const sensitivity = this.getSensitivity();
+    const baseline = this.getBaseline();  // Для Quality Score (сравнение с observation)
     const requestBody = {
       well_id: wellId,
       date_from: periodFrom,
       date_to: periodTo,
       primary_series: 'flow_rate',  // Q дебит
       sensitivity: sensitivity,
+      baseline: baseline,  // {dp_median, q_median, ...} или null
     };
     console.log('[ObsSegWidget] API request body:', requestBody);
 
@@ -404,43 +428,8 @@
       return;
     }
 
-    // ─── Fallback: вычисляем давления из chart_data если не заданы в сегментах ───
-    // Snapshot (после _normalizeChartData) хранит плоские массивы: p_wellhead, p_flowline, dp
-    // API segment-demo возвращает: secondary.p_tube_mean.values, secondary.p_line_mean.values
-    const chartData = data.chart_data || {};
-    const secondary = chartData.secondary || {};
-    // Приоритет: плоские массивы из snapshot > вложенные объекты из API
-    const pTubeArr = chartData.p_wellhead ||
-                     (secondary.p_tube_mean && secondary.p_tube_mean.values) || [];
-    const pLineArr = chartData.p_flowline ||
-                     (secondary.p_line_mean && secondary.p_line_mean.values) || [];
-    const dpArr = chartData.dp ||
-                  (secondary.dp_mean && secondary.dp_mean.values) || [];
-
-    // Вспомогательная функция для среднего по диапазону
-    const meanInRange = (arr, start, end) => {
-      if (!arr || arr.length === 0) return null;
-      const slice = arr.slice(start, end).filter(v => v != null && isFinite(v));
-      if (slice.length === 0) return null;
-      return slice.reduce((a, b) => a + b, 0) / slice.length;
-    };
-
-    // Обогащаем сегменты данными давления из chart_data
-    segments.forEach(seg => {
-      if ((seg.mean_p_flowline === undefined || seg.mean_p_flowline === null) && pLineArr.length > 0) {
-        const val = meanInRange(pLineArr, seg.start_idx, seg.end_idx);
-        if (val !== null) seg.mean_p_flowline = val;
-      }
-      if ((seg.mean_p_wellhead === undefined || seg.mean_p_wellhead === null) && pTubeArr.length > 0) {
-        const val = meanInRange(pTubeArr, seg.start_idx, seg.end_idx);
-        if (val !== null) seg.mean_p_wellhead = val;
-      }
-      if ((seg.mean_dp === undefined || seg.mean_dp === null) && dpArr.length > 0) {
-        const val = meanInRange(dpArr, seg.start_idx, seg.end_idx);
-        if (val !== null) seg.mean_dp = val;
-      }
-    });
-    // ───────────────────────────────────────────────────────────────────────────────
+    // Давления/Раб% сегмента приходят из источника (/api/segment-demo/*) в top-level —
+    // никаких досчётов из chart_data: таблица читает seg.mean_p_* как есть.
 
     // Формат из /api/segment-demo/analyze:
     // {num, start_idx, end_idx, start_date, end_date, segment_type, mean, std, slope, intercept, r_squared, drift_pct, ...}
@@ -465,21 +454,6 @@
     `;
 
     segments.forEach((seg, idx) => {
-      // Fallback: извлекаем давления из secondary_means если нет на верхнем уровне
-      const sm = seg.secondary_means || {};
-      if (seg.mean_p_flowline === undefined && sm.p_line_mean !== undefined) {
-        seg.mean_p_flowline = sm.p_line_mean;
-      }
-      if (seg.mean_p_wellhead === undefined && sm.p_tube_mean !== undefined) {
-        seg.mean_p_wellhead = sm.p_tube_mean;
-      }
-      if (seg.mean_dp === undefined && sm.dp_mean !== undefined) {
-        seg.mean_dp = sm.dp_mean;
-      }
-      if (seg.working_pct === undefined && sm.downtime_min !== undefined) {
-        seg.working_pct = Math.max(0, (1440 - sm.downtime_min) / 1440 * 100);
-      }
-
       const segType = seg.segment_type || seg.type || 'unknown';
       const color = typeColors[segType] || '#9ca3af';
       const label = typeLabels[segType] || segType;
@@ -499,10 +473,20 @@
         }
       }
 
-      // Количество дней
-      const days = seg.days !== undefined ? seg.days :
-                   (seg.n_points !== undefined ? seg.n_points :
-                   (seg.end_idx !== undefined && seg.start_idx !== undefined ? seg.end_idx - seg.start_idx + 1 : '—'));
+      // Количество КАЛЕНДАРНЫХ дней (из дат), а не число точек — WYSIWYG с
+      // сохранённым снапшотом (_buildSnapshot) и PDF.
+      const _cdParse = (s) => {
+        if (!s) return null;
+        let m = String(s).match(/(\d{4})-(\d{2})-(\d{2})/);
+        if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+        m = String(s).match(/(\d{2})\.(\d{2})\.(\d{4})/);
+        if (m) return new Date(+m[3], +m[2] - 1, +m[1]);
+        return null;
+      };
+      const _d1 = _cdParse(startDate || seg.start), _d2 = _cdParse(endDate || seg.end);
+      const days = (_d1 && _d2) ? Math.max(1, Math.round((_d2 - _d1) / 86400000) + 1)
+                 : (seg.n_points !== undefined ? seg.n_points
+                 : (seg.end_idx !== undefined && seg.start_idx !== undefined ? seg.end_idx - seg.start_idx + 1 : '—'));
 
       // Среднее значение Q — API возвращает mean_q, иногда mean
       const meanVal = seg.mean_q !== undefined ? seg.mean_q :
@@ -529,13 +513,16 @@
                        (seg.slope !== undefined ? seg.slope : undefined);
       const slope = slopeVal !== undefined ? (slopeVal >= 0 ? '+' : '') + Number(slopeVal).toFixed(3) : '—';
 
-      // Давления: P_шлейф, P_устье, ΔP
-      const pFlowline = seg.mean_p_flowline !== undefined && seg.mean_p_flowline !== null
-                        ? Number(seg.mean_p_flowline).toFixed(1) : '—';
-      const pWellhead = seg.mean_p_wellhead !== undefined && seg.mean_p_wellhead !== null
-                        ? Number(seg.mean_p_wellhead).toFixed(1) : '—';
-      const deltaP = seg.mean_dp !== undefined && seg.mean_dp !== null
-                     ? Number(seg.mean_dp).toFixed(1) : '—';
+      // Давления: P_шлейф, P_устье, ΔP. Для устойчивости отображения к устаревшему
+      // окну/кэшу допускаем чтение из сохранённого secondary_means (НЕ досчёт —
+      // читаем значение анализа, не вычисляем из chart_data).
+      const sm = seg.secondary_means || {};
+      const pfVal = seg.mean_p_flowline ?? sm.p_line_mean;
+      const pwVal = seg.mean_p_wellhead ?? sm.p_tube_mean;
+      const dpVal = seg.mean_dp ?? sm.dp_mean;
+      const pFlowline = (pfVal != null) ? Number(pfVal).toFixed(1) : '—';
+      const pWellhead = (pwVal != null) ? Number(pwVal).toFixed(1) : '—';
+      const deltaP = (dpVal != null) ? Number(dpVal).toFixed(1) : '—';
 
       html += `
         <tr>
@@ -682,6 +669,21 @@
       return m ? `${m[3]}.${m[2]}.${m[1]}` : String(iso);
     };
 
+    // Календарные дни сегмента из start/end (не число точек end_idx-start_idx).
+    const _calDays = (a, b) => {
+      const parse = (s) => {
+        if (!s) return null;
+        let m = String(s).match(/(\d{4})-(\d{2})-(\d{2})/);
+        if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+        m = String(s).match(/(\d{2})\.(\d{2})\.(\d{4})/);
+        if (m) return new Date(+m[3], +m[2] - 1, +m[1]);
+        return null;
+      };
+      const d1 = parse(a), d2 = parse(b);
+      if (!d1 || !d2) return null;
+      return Math.max(1, Math.round((d2 - d1) / 86400000) + 1);
+    };
+
     // Маппинг полей API → оба рендерера
     // Поддерживаем ОБА формата API:
     //   segment-demo: {mean_value, segment_type, slope, start_idx, end_idx}
@@ -711,16 +713,13 @@
       // Тип: segment-demo = segment_type, customer-daily = type
       const typeVal = seg.segment_type || seg.type || 'unknown';
 
-      // Давления из secondary_means (API segment-demo возвращает там)
-      const sm = seg.secondary_means || {};
-      const pFlowline = seg.mean_p_flowline !== undefined ? seg.mean_p_flowline : sm.p_line_mean;
-      const pWellhead = seg.mean_p_wellhead !== undefined ? seg.mean_p_wellhead : sm.p_tube_mean;
-      const dpMean = seg.mean_dp !== undefined ? seg.mean_dp : sm.dp_mean;
-      // working_pct из downtime_min
-      let workingPct = seg.working_pct;
-      if (workingPct === undefined && sm.downtime_min !== undefined) {
-        workingPct = Math.max(0, (1440 - sm.downtime_min) / 1440 * 100);
-      }
+      // Давления/Раб% — из сегмента как есть. Источник (/api/segment-demo/analyze и
+      // операции правки) уже посчитал их и положил в top-level (_enrich_segment_dict).
+      // Никаких досчётов: снапшот = данные анализа, дальше только подстановка.
+      const pFlowline = seg.mean_p_flowline;
+      const pWellhead = seg.mean_p_wellhead;
+      const dpMean = seg.mean_dp;
+      const workingPct = seg.working_pct;
 
       return {
         num: seg.num || (idx + 1),
@@ -732,7 +731,9 @@
         // DD.MM.YYYY формат (chapter_render.js)
         start: seg.start || isoToDMY(startDateIso),
         end: seg.end || isoToDMY(endDateIso),
-        days: seg.days || (seg.end_idx && seg.start_idx ? seg.end_idx - seg.start_idx : null),
+        // Календарные дни (из дат), а не число точек end_idx-start_idx.
+        days: _calDays(startDateIso || seg.start, endDateIso || seg.end)
+              || (seg.end_idx && seg.start_idx ? seg.end_idx - seg.start_idx : null),
         // Тип режима — оба формата
         type: typeVal,
         segment_type: typeVal,
@@ -809,6 +810,8 @@
       anomaly_clusters: data.anomaly_clusters || data.shutdown_clusters || [],
       // Dual summary для отладки
       dual_summary: data.dual_summary || null,
+      // Extended metrics (segment_v2) — Stability Score, Recovery Index, transition matrix и др.
+      extended_metrics: data.extended_metrics || null,
       // Цвета и лейблы
       type_colors: data.type_colors,
       type_labels: data.type_labels,
@@ -997,63 +1000,11 @@
       };
     }
 
-    // Преобразуем snapshot в формат, совместимый с API-ответом
-    let segments = snapshot.segments_extended || snapshot.segments || [];
-
-    // ─── Fallback: вычисляем давления из chart_data ───
-    // Snapshot (после _normalizeChartData) хранит плоские массивы: p_wellhead, p_flowline, dp
-    // API segment-demo возвращает: secondary.p_tube_mean.values, secondary.p_line_mean.values
-    const secondary = (chartData && chartData.secondary) || {};
-    // Приоритет: плоские массивы из snapshot > вложенные объекты из API
-    const pTubeArr = (chartData && chartData.p_wellhead) ||
-                     (secondary.p_tube_mean && secondary.p_tube_mean.values) || [];
-    const pLineArr = (chartData && chartData.p_flowline) ||
-                     (secondary.p_line_mean && secondary.p_line_mean.values) || [];
-    const dpArr = (chartData && chartData.dp) ||
-                  (secondary.dp_mean && secondary.dp_mean.values) || [];
-    const downtimeArr = (chartData && chartData.shutdown_min) ||
-                        (secondary.downtime_min && secondary.downtime_min.values) || [];
-
-    // Функция для вычисления среднего по диапазону индексов
-    const calcMean = (arr, start, end) => {
-      if (!arr || arr.length === 0) return undefined;
-      const slice = arr.slice(start, end + 1).filter(v => v !== null && !isNaN(v));
-      if (slice.length === 0) return undefined;
-      return slice.reduce((a, b) => a + b, 0) / slice.length;
-    };
-
-    // Миграция: обогащаем сегменты полями давления из secondary_means или chart_data.secondary
-    let needsResave = false;
-    segments = segments.map((seg, idx) => {
-      // Если поля давления отсутствуют, пробуем несколько источников
-      if (seg.mean_p_flowline === undefined) {
-        // Источник 1: secondary_means в самом сегменте
-        if (seg.secondary_means) {
-          const sm = seg.secondary_means;
-          seg.mean_p_flowline = sm.p_line_mean;
-          seg.mean_p_wellhead = sm.p_tube_mean;
-          seg.mean_dp = sm.dp_mean;
-          if (sm.downtime_min !== undefined && seg.working_pct === undefined) {
-            seg.working_pct = Math.max(0, (1440 - sm.downtime_min) / 1440 * 100);
-          }
-          needsResave = true;
-        }
-        // Источник 2: вычисляем из chart_data.secondary по индексам сегмента
-        else if (pLineArr.length > 0 || pTubeArr.length > 0) {
-          const start = seg.start_idx !== undefined ? seg.start_idx : 0;
-          const end = seg.end_idx !== undefined ? seg.end_idx : (pLineArr.length - 1);
-          seg.mean_p_flowline = calcMean(pLineArr, start, end);
-          seg.mean_p_wellhead = calcMean(pTubeArr, start, end);
-          seg.mean_dp = calcMean(dpArr, start, end);
-          if (downtimeArr.length > 0 && seg.working_pct === undefined) {
-            const avgDowntime = calcMean(downtimeArr, start, end) || 0;
-            seg.working_pct = Math.max(0, (1440 - avgDowntime) / 1440 * 100);
-          }
-          needsResave = true;
-        }
-      }
-      return seg;
-    });
+    // Преобразуем snapshot в формат, совместимый с API-ответом. Сегменты читаем
+    // как есть: источник (/api/segment-demo/*) уже положил давления/Раб% в top-level.
+    // Никаких миграционных досчётов — старый неполный блок честно покажет «—»
+    // (его нужно пересчитать/пересоздать), а не подставлять вычисленное на лету.
+    const segments = snapshot.segments_extended || snapshot.segments || [];
 
     const data = {
       ok: true,
@@ -1063,6 +1014,20 @@
       changepoints: (snapshot.cp_marks || []).map(cp => cp.idx),
       type_colors: snapshot.type_colors || SEGMENT_TYPE_COLORS,
       interpretation: snapshot.interpretation,
+      // CRITICAL: Сохраняем extended_metrics из снапшота, чтобы при повторном
+      // сохранении блока они не терялись (_buildSnapshot читает из lastResult).
+      extended_metrics: snapshot.extended_metrics || null,
+      // Остальные поля, которые может использовать _buildSnapshot
+      date_from: snapshot.date_from,
+      date_to: snapshot.date_to,
+      dual_summary: snapshot.dual_summary,
+      shutdown_clusters: snapshot.shutdown_clusters || snapshot.anomaly_clusters,
+      anomaly_clusters: snapshot.anomaly_clusters || snapshot.shutdown_clusters,
+      type_labels: snapshot.type_labels,
+      descriptions: snapshot.descriptions,
+      cp_descriptions: snapshot.cp_descriptions,
+      cp_marks: snapshot.cp_marks,
+      segments_extended: snapshot.segments_extended,
     };
 
     this.lastResult = data;
@@ -1070,10 +1035,8 @@
     this._renderResult(data);
 
     // Показываем индикатор, что это сохранённый блок
-    if (needsResave) {
-      this._setStatus(`📦 Загружен блок: ${block.title} ⚠️ Пересохраните для обновления данных давления`, false);
-    } else if (segments.length > 0 && segments[0].mean_p_flowline === undefined) {
-      // Старый блок без данных давления — рекомендуем пересчитать
+    if (segments.length > 0 && segments[0].mean_p_flowline == null) {
+      // Старый неполный блок (без давлений) — пересчитать/пересоздать.
       this._setStatus(`📦 Загружен блок: ${block.title} ⚠️ Нажмите "Рассчитать" для получения данных давления`, false);
     } else {
       this._setStatus(`📦 Загружен блок: ${block.title}`, false);
@@ -1122,8 +1085,63 @@
           <button type="button" class="obs-seg-btn-icon" data-action="delete" data-block-id="${block.id}"
                   title="Удалить">🗑️</button>
         </div>
+        ${this._renderPartsToggles(block)}
       </div>
     `;
+  };
+
+  /**
+   * Рендерит блок настроек частей (parts toggles) для карточки блока.
+   * Аналогично _prRenderPartsToggles из Step 8 (Периоды).
+   */
+  ObservationSegmentWidget.prototype._renderPartsToggles = function(block) {
+    const defs = window.PART_LABELS?.[block.kind];
+    if (!defs || !defs.length) return '';
+
+    const savedParts = (block.params && block.params.parts) || {};
+    const parts = {};
+    for (const [key] of defs) {
+      parts[key] = (key in savedParts) ? !!savedParts[key] : true;
+    }
+
+    const on = Object.values(parts).filter(Boolean).length;
+    const items = defs.map(([key, label]) =>
+      `<label class="obs-seg-part-lbl${parts[key] ? '' : ' off'}">
+        <input type="checkbox" data-part-block="${block.id}" data-part-key="${key}" ${parts[key] ? 'checked' : ''}>
+        <span>${this._escHtml(label)}</span>
+      </label>`
+    ).join('');
+
+    return `<div class="obs-seg-parts-box">
+      <div class="obs-seg-parts-title">⚙️ Что попадёт в отчёт (${on} из ${defs.length})</div>
+      <div class="obs-seg-parts-grid">${items}</div>
+    </div>`;
+  };
+
+  /**
+   * Сохраняет изменение настройки части через API.
+   */
+  ObservationSegmentWidget.prototype._togglePart = async function(blockId, partKey, checked) {
+    const block = (this._savedBlocks || []).find(b => String(b.id) === String(blockId));
+    if (!block) return;
+
+    const params = Object.assign({}, block.params || {});
+    params.parts = Object.assign({}, params.parts || {}, { [partKey]: checked });
+    block.params = params;
+
+    try {
+      await fetch(`${this.blocksApiBase}/${blockId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ params }),
+      });
+    } catch (e) {
+      console.warn('[ObservationSegmentWidget] togglePart error:', e);
+    }
+
+    if (window._obsChapterPanel && typeof window._obsChapterPanel.refresh === 'function') {
+      window._obsChapterPanel.refresh();
+    }
   };
 
   ObservationSegmentWidget.prototype._bindBlockHandlers = function(grid) {
@@ -1144,6 +1162,25 @@
     grid.querySelectorAll('[data-action="load"]').forEach(btn => {
       btn.addEventListener('click', function() {
         self.loadBlock(parseInt(btn.dataset.blockId));
+      });
+    });
+
+    // Parts toggles — чекбоксы настройки отображаемых частей
+    grid.querySelectorAll('input[data-part-block]').forEach(cb => {
+      cb.addEventListener('change', function() {
+        const lbl = cb.closest('.obs-seg-part-lbl');
+        if (lbl) lbl.classList.toggle('off', !cb.checked);
+
+        self._togglePart(parseInt(cb.dataset.partBlock), cb.dataset.partKey, cb.checked);
+
+        // Обновить счётчик "N из M"
+        const box = cb.closest('.obs-seg-parts-box');
+        if (box) {
+          const all = box.querySelectorAll('input[data-part-block]').length;
+          const on  = box.querySelectorAll('input[data-part-block]:checked').length;
+          const ttl = box.querySelector('.obs-seg-parts-title');
+          if (ttl) ttl.textContent = `⚙️ Что попадёт в отчёт (${on} из ${all})`;
+        }
       });
     });
   };
@@ -1476,6 +1513,40 @@
       }
       .obs-seg-btn-load:hover {
         background: #2563eb;
+      }
+      /* Parts toggles */
+      .obs-seg-parts-box {
+        margin-top: 8px;
+        background: #f9fafb;
+        border: 1px solid #e5e7eb;
+        border-radius: 5px;
+        padding: 7px 9px;
+      }
+      .obs-seg-parts-title {
+        font-size: 0.77rem;
+        font-weight: 700;
+        color: #374151;
+        margin-bottom: 5px;
+      }
+      .obs-seg-parts-grid {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 14px;
+      }
+      .obs-seg-part-lbl {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 0.8rem;
+        color: #374151;
+        cursor: pointer;
+      }
+      .obs-seg-part-lbl.off {
+        opacity: 0.5;
+        text-decoration: line-through;
+      }
+      .obs-seg-part-lbl input[type="checkbox"] {
+        cursor: pointer;
       }
     `;
 

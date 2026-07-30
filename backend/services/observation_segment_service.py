@@ -260,6 +260,7 @@ def compute_segment_preview(
     # Для расчёта статистик используем оригинальный agg_df (B2: work_df временный)
     segments = _build_segments_from_changepoints(agg_df, cps, aggregation)
     segments = _compute_segment_trends(segments, agg_df, aggregation)
+    segments = _compute_segment_changes(segments)  # change_pct, change_dp_pct
 
     # ── Обогащение changepoints magnitude/confidence ─────────────────────
     cps_enriched = _enrich_changepoints(
@@ -280,6 +281,32 @@ def compute_segment_preview(
     raw_layer = None
     if include_raw_chart:
         raw_layer = {"chart_payload": _build_raw_chart_payload(agg_df)}
+        # ── Добавляем маски коррекции давления для визуализации ──
+        try:
+            from datetime import time, timedelta
+            from backend.services.pressure_mask_service import load_active_masks
+            # Нормализуем даты
+            _d_from = date.fromisoformat(d_from) if isinstance(d_from, str) else d_from
+            _d_to = date.fromisoformat(d_to) if isinstance(d_to, str) else d_to
+            # Конвертируем период в UTC (Kungrad -5ч)
+            kungrad_offset = timedelta(hours=5)
+            utc_start = datetime.combine(_d_from, time(0, 0)) - kungrad_offset
+            utc_end = datetime.combine(_d_to, time(23, 59, 59)) - kungrad_offset
+            raw_masks = load_active_masks(well_id, utc_start, utc_end, verified_only=True)
+            # Конвертируем в Kungrad для frontend
+            masks = []
+            for m in raw_masks:
+                masks.append({
+                    "dt_start": (m["dt_start"] + kungrad_offset).isoformat(),
+                    "dt_end": (m["dt_end"] + kungrad_offset).isoformat(),
+                    "problem_type": m.get("problem_type"),
+                    "correction_method": m.get("correction_method"),
+                    "comment": m.get("comment") or "",
+                })
+            if masks and raw_layer and "chart_payload" in raw_layer:
+                raw_layer["chart_payload"]["masks"] = masks
+        except Exception as e:
+            log.warning("compute_segment_preview: failed to load masks: %s", e)
 
     # ── block_status ──────────────────────────────────────────────────────
     block_status = "ok"
@@ -792,6 +819,52 @@ def _compute_segment_trends(
                 seg["direction"] = "rising"
             else:
                 seg["direction"] = "falling"
+
+        result.append(seg)
+
+    return result
+
+
+def _compute_segment_changes(segments: list[dict]) -> list[dict]:
+    """
+    Вычисляет change_pct (изменение Q) и change_dp_pct (изменение ΔP)
+    между соседними сегментами.
+
+    change_pct = (curr.mean_q - prev.mean_q) / |prev.mean_q| * 100
+    change_dp_pct = (curr.mean_dp - prev.mean_dp) / |prev.mean_dp| * 100
+
+    Для первого сегмента change_pct = change_dp_pct = None.
+    """
+    if not segments:
+        return []
+
+    result = []
+    for i, seg in enumerate(segments):
+        seg = dict(seg)  # копия
+
+        if i == 0:
+            seg["change_pct"] = None
+            seg["change_dp_pct"] = None
+        else:
+            prev = segments[i - 1]
+
+            # change_pct (Q)
+            curr_q = seg.get("mean_q")
+            prev_q = prev.get("mean_q")
+            if (curr_q is not None and prev_q is not None
+                    and np.isfinite(curr_q) and np.isfinite(prev_q) and prev_q != 0):
+                seg["change_pct"] = round((curr_q - prev_q) / abs(prev_q) * 100, 1)
+            else:
+                seg["change_pct"] = None
+
+            # change_dp_pct (ΔP)
+            curr_dp = seg.get("mean_dp")
+            prev_dp = prev.get("mean_dp")
+            if (curr_dp is not None and prev_dp is not None
+                    and np.isfinite(curr_dp) and np.isfinite(prev_dp) and prev_dp != 0):
+                seg["change_dp_pct"] = round((curr_dp - prev_dp) / abs(prev_dp) * 100, 1)
+            else:
+                seg["change_dp_pct"] = None
 
         result.append(seg)
 

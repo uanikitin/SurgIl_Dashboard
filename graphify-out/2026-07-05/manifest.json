@@ -1,0 +1,2707 @@
+{
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/render-build.sh": {
+    "mtime": 1774946562.0,
+    "ast_hash": "f63b7fb1343bd21965b02843f524e72a",
+    "semantic_hash": "f63b7fb1343bd21965b02843f524e72a"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/scratch_check_reagents.py": {
+    "mtime": 1765047818.0,
+    "ast_hash": "e9d27049ff974032b0c37b8eaebb77ba",
+    "semantic_hash": "e9d27049ff974032b0c37b8eaebb77ba"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/run.sh": {
+    "mtime": 1777225156.0,
+    "ast_hash": "af874b09674a5fa6a7bb7b0cdc304dde",
+    "semantic_hash": "af874b09674a5fa6a7bb7b0cdc304dde"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/\u0430\u043d\u0430\u043b\u0438\u0437 \u043a\u043e\u0434\u0430.py": {
+    "mtime": 1780090984.8100593,
+    "ast_hash": "a50acd438414954fdf55b42bed3e9496",
+    "semantic_hash": "a50acd438414954fdf55b42bed3e9496"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/fix_well_page.sh": {
+    "mtime": 1768987109.691448,
+    "ast_hash": "c2890ec6ef9c2afdffd1490a7fa1de91",
+    "semantic_hash": "c2890ec6ef9c2afdffd1490a7fa1de91"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backup.sql": {
+    "mtime": 1765190684.0,
+    "ast_hash": "f4823a7bc05f4da89147e9bd7af814aa",
+    "semantic_hash": "f4823a7bc05f4da89147e9bd7af814aa"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/_deps_full.json": {
+    "mtime": 1780155237.9224606,
+    "ast_hash": "a97d0d6e340ecb5f59614ae2861d27fb",
+    "semantic_hash": "a97d0d6e340ecb5f59614ae2861d27fb"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/_gen_arsvc_html.py": {
+    "mtime": 1780163050.3961117,
+    "ast_hash": "08f1d2ceb4e06d7242d4952017dba486",
+    "semantic_hash": "08f1d2ceb4e06d7242d4952017dba486"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/_deps.json": {
+    "mtime": 1780143399.3385458,
+    "ast_hash": "703c1781170158a14bd7b54ec794c527",
+    "semantic_hash": "703c1781170158a14bd7b54ec794c527"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/_cc.json": {
+    "mtime": 1780143349.039182,
+    "ast_hash": "dd939abb42125823c85e0940295c9f65",
+    "semantic_hash": "dd939abb42125823c85e0940295c9f65"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/_gen_arsvc.py": {
+    "mtime": 1780163046.167459,
+    "ast_hash": "0572069635654c395a816b000e24589d",
+    "semantic_hash": "0572069635654c395a816b000e24589d"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/_gen_d3.py": {
+    "mtime": 1780159935.893053,
+    "ast_hash": "50995ee880830008f271b7bc9fed0363",
+    "semantic_hash": "50995ee880830008f271b7bc9fed0363"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/complexity.json": {
+    "mtime": 1780091025.63482,
+    "ast_hash": "df66b52ca7f86f55ef088ba1adf81d1f",
+    "semantic_hash": "df66b52ca7f86f55ef088ba1adf81d1f"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/_graph_full.json": {
+    "mtime": 1780155266.3078434,
+    "ast_hash": "677d2de0ef908af92550a5ad6d291799",
+    "semantic_hash": "677d2de0ef908af92550a5ad6d291799"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/_jscpd/jscpd-report.json": {
+    "mtime": 1780143418.9568205,
+    "ast_hash": "224d6dca42824c0f0cbced4b8776b349",
+    "semantic_hash": "224d6dca42824c0f0cbced4b8776b349"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/duplicates/jscpd-report.json": {
+    "mtime": 1780091019.3122354,
+    "ast_hash": "b4e26187a5ff3344e602e9de5242dd8d",
+    "semantic_hash": "b4e26187a5ff3344e602e9de5242dd8d"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/duplicates/html/jscpd-report.json": {
+    "mtime": 1780091019.3110662,
+    "ast_hash": "b4e26187a5ff3344e602e9de5242dd8d",
+    "semantic_hash": "b4e26187a5ff3344e602e9de5242dd8d"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/duplicates/html/js/prism.js": {
+    "mtime": 1780091019.306385,
+    "ast_hash": "9258a3620b6ddc6e40d873a2c902ace6",
+    "semantic_hash": "9258a3620b6ddc6e40d873a2c902ace6"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.codemap-venv/bin/pyan3": {
+    "mtime": 1780091005.434733,
+    "ast_hash": "8390f5742c00dc8231e26bc3115d5113",
+    "semantic_hash": "8390f5742c00dc8231e26bc3115d5113"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.codemap-venv/bin/vulture": {
+    "mtime": 1780091005.2353399,
+    "ast_hash": "25b07e6448018ccf7fbaea7dc1f501a6",
+    "semantic_hash": "25b07e6448018ccf7fbaea7dc1f501a6"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.codemap-venv/bin/Activate.ps1": {
+    "mtime": 1780090999.3972647,
+    "ast_hash": "ffb074b8336789578f50a6c1a1632342",
+    "semantic_hash": "ffb074b8336789578f50a6c1a1632342"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.codemap-venv/bin/pip3": {
+    "mtime": 1780091002.1736958,
+    "ast_hash": "ce0fde3796830c3b186d9b4d005589d6",
+    "semantic_hash": "ce0fde3796830c3b186d9b4d005589d6"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.codemap-venv/bin/pip": {
+    "mtime": 1780091002.1735156,
+    "ast_hash": "ce0fde3796830c3b186d9b4d005589d6",
+    "semantic_hash": "ce0fde3796830c3b186d9b4d005589d6"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.codemap-venv/bin/radon": {
+    "mtime": 1780091005.3995943,
+    "ast_hash": "1269f36a15c57c315716b76bcd2c5ebe",
+    "semantic_hash": "1269f36a15c57c315716b76bcd2c5ebe"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.codemap-venv/bin/pydeps": {
+    "mtime": 1780091005.2618313,
+    "ast_hash": "9354a3e410b01a840727c58818af488b",
+    "semantic_hash": "9354a3e410b01a840727c58818af488b"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.claude/settings.json": {
+    "mtime": 1781757340.8396997,
+    "ast_hash": "a962a2e8baf260fab078a33ea406975f",
+    "semantic_hash": "a962a2e8baf260fab078a33ea406975f"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.claude/settings.local.json": {
+    "mtime": 1782976323.622677,
+    "ast_hash": "1673da61aac44d23e0c8026911b305cd",
+    "semantic_hash": "1673da61aac44d23e0c8026911b305cd"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/auth.py": {
+    "mtime": 1773849957.0,
+    "ast_hash": "c1fb759f148ff8dc6f846a6d340c1fe3",
+    "semantic_hash": "c1fb759f148ff8dc6f846a6d340c1fe3"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/db.py": {
+    "mtime": 1765046950.0,
+    "ast_hash": "13338bd32654d5e979f657be8bb00b32",
+    "semantic_hash": "13338bd32654d5e979f657be8bb00b32"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/deps.py": {
+    "mtime": 1764670758.0,
+    "ast_hash": "3ff9df95b9b063b2cc508590086c182f",
+    "semantic_hash": "3ff9df95b9b063b2cc508590086c182f"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/db_pressure.py": {
+    "mtime": 1770847575.015721,
+    "ast_hash": "ef23156c05e197bd14c7f172c47ac150",
+    "semantic_hash": "ef23156c05e197bd14c7f172c47ac150"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/__init__.py": {
+    "mtime": 1781457308.276488,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/init_db_equipment.py": {
+    "mtime": 1763898331.0,
+    "ast_hash": "bed074f375547d34169031dd35e4e569",
+    "semantic_hash": "bed074f375547d34169031dd35e4e569"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/settings.py": {
+    "mtime": 1781156804.8553379,
+    "ast_hash": "044c6763746e14eedb6c3357a4ac6d8b",
+    "semantic_hash": "044c6763746e14eedb6c3357a4ac6d8b"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/app.py": {
+    "mtime": 1783052457.2329593,
+    "ast_hash": "184168dba071e27217a2a16d2c67281d",
+    "semantic_hash": ""
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/equipment.json": {
+    "mtime": 1764202386.0,
+    "ast_hash": "c8cc27ce3821d9f6ff39e673d03a8f4c",
+    "semantic_hash": "c8cc27ce3821d9f6ff39e673d03a8f4c"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/routers/well_equipment_integration.py": {
+    "mtime": 1776850403.954426,
+    "ast_hash": "2cd3b776837e844ceab0fcbd7a23e7e8",
+    "semantic_hash": "2cd3b776837e844ceab0fcbd7a23e7e8"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/routers/documents_well_handover.py": {
+    "mtime": 1776852104.0697055,
+    "ast_hash": "fe6858bd2f53cb74043b7d7008a44dd1",
+    "semantic_hash": "fe6858bd2f53cb74043b7d7008a44dd1"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/routers/observation.py": {
+    "mtime": 1781972931.7512918,
+    "ast_hash": "262cd564cc4278a251f0a2c441fc3794",
+    "semantic_hash": "262cd564cc4278a251f0a2c441fc3794"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/routers/daily_report.py": {
+    "mtime": 1773833007.7232487,
+    "ast_hash": "699f8fee2959ccaaad73285f2cc009e2",
+    "semantic_hash": "699f8fee2959ccaaad73285f2cc009e2"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/routers/pressure.py": {
+    "mtime": 1783052781.4629574,
+    "ast_hash": "0b4a24cc09a01d4df1818163012fd331",
+    "semantic_hash": ""
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/routers/chart_annotations.py": {
+    "mtime": 1772123598.1470945,
+    "ast_hash": "c032aa4bec9c351967f7d07712bf640f",
+    "semantic_hash": "c032aa4bec9c351967f7d07712bf640f"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/routers/lora_sensors.py": {
+    "mtime": 1776851067.3650913,
+    "ast_hash": "0e949e6c2909bab37d9faae6faf234e7",
+    "semantic_hash": "0e949e6c2909bab37d9faae6faf234e7"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/routers/flow_analysis.py": {
+    "mtime": 1775200215.0,
+    "ast_hash": "7de13fc8827d3f6c957df4f57f19785c",
+    "semantic_hash": "7de13fc8827d3f6c957df4f57f19785c"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/routers/equipment_management.py": {
+    "mtime": 1776850417.5460181,
+    "ast_hash": "b8bd410f411bf913d7384155536d3eb8",
+    "semantic_hash": "b8bd410f411bf913d7384155536d3eb8"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/routers/chapter_demo.py": {
+    "mtime": 1779253598.6261718,
+    "ast_hash": "6683fff2d1a8350a8dce1b46143a3384",
+    "semantic_hash": "6683fff2d1a8350a8dce1b46143a3384"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/routers/admin_map.py": {
+    "mtime": 1773901252.0,
+    "ast_hash": "564065cf06707086c0240fe9f4082c01",
+    "semantic_hash": "564065cf06707086c0240fe9f4082c01"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/routers/pressure_masks.py": {
+    "mtime": 1776808618.6870801,
+    "ast_hash": "16a4bb0ced4d4925d17f948bdce5c4b0",
+    "semantic_hash": "16a4bb0ced4d4925d17f948bdce5c4b0"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/routers/segment_demo.py": {
+    "mtime": 1781938994.075301,
+    "ast_hash": "5a4e58180824e4757430cd5c9bfd9310",
+    "semantic_hash": "5a4e58180824e4757430cd5c9bfd9310"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/routers/__init__.py": {
+    "mtime": 1768160297.9515367,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/routers/comparison.py": {
+    "mtime": 1781630297.2197175,
+    "ast_hash": "e677a9d261652112d0b9cc89323a3931",
+    "semantic_hash": "e677a9d261652112d0b9cc89323a3931"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/routers/chat.py": {
+    "mtime": 1770978603.5583963,
+    "ast_hash": "8c16fa12651c19908b470642ccaa3d05",
+    "semantic_hash": "8c16fa12651c19908b470642ccaa3d05"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/routers/flow_rate.py": {
+    "mtime": 1780222378.4499445,
+    "ast_hash": "b165cce14e1b822347329e2a676827d5",
+    "semantic_hash": "b165cce14e1b822347329e2a676827d5"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/routers/documents_pages.py": {
+    "mtime": 1774849560.0,
+    "ast_hash": "833264ba082efd463e11e8e9ba9e7200",
+    "semantic_hash": "833264ba082efd463e11e8e9ba9e7200"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/routers/customer_daily.py": {
+    "mtime": 1782638452.0,
+    "ast_hash": "2499279e812dc8876e89519e0b1b8072",
+    "semantic_hash": "2499279e812dc8876e89519e0b1b8072"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/routers/equipment_admin.py": {
+    "mtime": 1773825531.9725637,
+    "ast_hash": "acd0612b1d5faceba2ee206b5ff8f177",
+    "semantic_hash": "acd0612b1d5faceba2ee206b5ff8f177"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/routers/equipment_documents.py": {
+    "mtime": 1776850448.9641955,
+    "ast_hash": "1774890103fc19bbbea3871ff43b0140",
+    "semantic_hash": "1774890103fc19bbbea3871ff43b0140"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/routers/reagent_analysis.py": {
+    "mtime": 1776888211.784278,
+    "ast_hash": "0ffa02f2ba0390302c6505c8d1854a86",
+    "semantic_hash": "0ffa02f2ba0390302c6505c8d1854a86"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/routers/widget_api.py": {
+    "mtime": 1772041704.930476,
+    "ast_hash": "7c5ba678595d8eba1d30c529e6ab9446",
+    "semantic_hash": "7c5ba678595d8eba1d30c529e6ab9446"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/routers/jobs_api.py": {
+    "mtime": 1771409497.4398627,
+    "ast_hash": "269ac98368ed1a5b7aa5180df290518e",
+    "semantic_hash": "269ac98368ed1a5b7aa5180df290518e"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/routers/adaptation_report.py": {
+    "mtime": 1782632574.0,
+    "ast_hash": "0c09015b0e370f701c8bf4517bd0dc48",
+    "semantic_hash": "0c09015b0e370f701c8bf4517bd0dc48"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/config/status_registry.py": {
+    "mtime": 1763622869.0,
+    "ast_hash": "f68e55683d1c7709da64f088dbf696b5",
+    "semantic_hash": "f68e55683d1c7709da64f088dbf696b5"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/config/equipment-config.js": {
+    "mtime": 1768998315.6956577,
+    "ast_hash": "71ff27a9f0b94ea0dfb14a255b9a5327",
+    "semantic_hash": "71ff27a9f0b94ea0dfb14a255b9a5327"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/config/substatus_registry.py": {
+    "mtime": 1770729207.032134,
+    "ast_hash": "e8fbc214b0452671a7f39d90ee70cc75",
+    "semantic_hash": "e8fbc214b0452671a7f39d90ee70cc75"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/config/equipment_config.py": {
+    "mtime": 1769174321.5311954,
+    "ast_hash": "7fc7fb8fd8741d511f7d183732af410d",
+    "semantic_hash": "7fc7fb8fd8741d511f7d183732af410d"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/config/__init__.py": {
+    "mtime": 1764671077.0,
+    "ast_hash": "f97ce6c5ea6f6ad3d1589f7abd48c6de",
+    "semantic_hash": "f97ce6c5ea6f6ad3d1589f7abd48c6de"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/config/statuses.json": {
+    "mtime": 1773828875.363155,
+    "ast_hash": "c779280fa70fcb37b95bf83c65326624",
+    "semantic_hash": "c779280fa70fcb37b95bf83c65326624"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/config/substatuses.json": {
+    "mtime": 1770729198.0919023,
+    "ast_hash": "a0fc52318d6f669167c56df4f0443b6c",
+    "semantic_hash": "a0fc52318d6f669167c56df4f0443b6c"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/web/templates.py": {
+    "mtime": 1774848978.0,
+    "ast_hash": "25ddd4a09050569067e06b8dc4960519",
+    "semantic_hash": "25ddd4a09050569067e06b8dc4960519"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/constants/observation_parts.py": {
+    "mtime": 1781675523.5140216,
+    "ast_hash": "610edfdae1e41aaae11f69fd2fc854e5",
+    "semantic_hash": "610edfdae1e41aaae11f69fd2fc854e5"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/constants/__init__.py": {
+    "mtime": 1779185219.755607,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/constants/segment_parts.py": {
+    "mtime": 1782554212.0,
+    "ast_hash": "c394d736a157f533eac23ac7687ce39c",
+    "semantic_hash": "c394d736a157f533eac23ac7687ce39c"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/tests/test_observation_snapshot_service.py": {
+    "mtime": 1779186948.493116,
+    "ast_hash": "da6a5eb963004e34811d8ee024e345ce",
+    "semantic_hash": "da6a5eb963004e34811d8ee024e345ce"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/tests/test_observation_chapter_renderer.py": {
+    "mtime": 1779375333.4838407,
+    "ast_hash": "b8cabc77fcae04b28a090ea7f66c8ce6",
+    "semantic_hash": "b8cabc77fcae04b28a090ea7f66c8ce6"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/tests/__init__.py": {
+    "mtime": 1779180133.3959658,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/tests/test_observation_period_service.py": {
+    "mtime": 1779184682.177322,
+    "ast_hash": "d4effcb7ef6e55734cf84f43f528a55b",
+    "semantic_hash": "d4effcb7ef6e55734cf84f43f528a55b"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/tests/test_observation_segment_service.py": {
+    "mtime": 1779191285.7927616,
+    "ast_hash": "8f8c0f093a10e67a1257f52a4bda47a6",
+    "semantic_hash": "8f8c0f093a10e67a1257f52a4bda47a6"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/tests/test_observation_data_service.py": {
+    "mtime": 1780467117.9553008,
+    "ast_hash": "ab3a287246cc253a912029d7969124b2",
+    "semantic_hash": "ab3a287246cc253a912029d7969124b2"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/tests/test_observation_router.py": {
+    "mtime": 1779381043.1075277,
+    "ast_hash": "e3a509dba17b767274a07290ff171de9",
+    "semantic_hash": "e3a509dba17b767274a07290ff171de9"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/tests/test_observation_chart_renderer.py": {
+    "mtime": 1779208928.2717004,
+    "ast_hash": "e24cb13d194a72b00394234b96b21c84",
+    "semantic_hash": "e24cb13d194a72b00394234b96b21c84"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/utils/parsing_day_report_UZKOR.py": {
+    "mtime": 1780400480.2859893,
+    "ast_hash": "880e3dc7517cc5c5aeb1bb8b60e327f3",
+    "semantic_hash": "880e3dc7517cc5c5aeb1bb8b60e327f3"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/utils/__init__.py": {
+    "mtime": 1774849472.0,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/utils/latex.py": {
+    "mtime": 1775045659.0,
+    "ast_hash": "5be7697a14540a730df696e8a701ef81",
+    "semantic_hash": "5be7697a14540a730df696e8a701ef81"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/repositories/reagents_service.py": {
+    "mtime": 1765179611.0,
+    "ast_hash": "25fd840c29c70ebf00983eb276f0624a",
+    "semantic_hash": "25fd840c29c70ebf00983eb276f0624a"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/equipment.py": {
+    "mtime": 1769085522.485497,
+    "ast_hash": "dc34c8a7ad1eeef2c4d593598696c94d",
+    "semantic_hash": "dc34c8a7ad1eeef2c4d593598696c94d"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/well_antenna_distance.py": {
+    "mtime": 1773859316.0,
+    "ast_hash": "d1f0d62280339febe87e8230ba67411e",
+    "semantic_hash": "d1f0d62280339febe87e8230ba67411e"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/well_sub_status.py": {
+    "mtime": 1770729173.1379907,
+    "ast_hash": "b1943109b8d4789feefed593c3947db5",
+    "semantic_hash": "b1943109b8d4789feefed593c3947db5"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/chart_annotation.py": {
+    "mtime": 1772123446.020693,
+    "ast_hash": "8427f1200ad64de6364e22fb0482383e",
+    "semantic_hash": "8427f1200ad64de6364e22fb0482383e"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/well_status.py": {
+    "mtime": 1763459366.0,
+    "ast_hash": "efdb83b8d904b945b0ed8e1d9d2b85f7",
+    "semantic_hash": "efdb83b8d904b945b0ed8e1d9d2b85f7"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/reagent_inventory.py": {
+    "mtime": 1773996136.0,
+    "ast_hash": "8c7e072b2f8995f9eedc600a3a6b549c",
+    "semantic_hash": "8c7e072b2f8995f9eedc600a3a6b549c"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/pressure_reading.py": {
+    "mtime": 1770847593.2564979,
+    "ast_hash": "08a33995a6b028578cb20827c83e804d",
+    "semantic_hash": "08a33995a6b028578cb20827c83e804d"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/well_daily.py": {
+    "mtime": 1776770911.2359583,
+    "ast_hash": "167a1dfe05eab9ad4f0f187760ba8645",
+    "semantic_hash": "167a1dfe05eab9ad4f0f187760ba8645"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/customer_baseline.py": {
+    "mtime": 1776836178.3984072,
+    "ast_hash": "647aa9944739395f9fbadf9378c371cf",
+    "semantic_hash": "647aa9944739395f9fbadf9378c371cf"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/users.py": {
+    "mtime": 1774848899.0,
+    "ast_hash": "af7c24e871cd356b3123be3d56880706",
+    "semantic_hash": "af7c24e871cd356b3123be3d56880706"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/events.py": {
+    "mtime": 1768150967.8148146,
+    "ast_hash": "fba0d8b28064832e499377d0916de4dd",
+    "semantic_hash": "fba0d8b28064832e499377d0916de4dd"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/comparison_curve.py": {
+    "mtime": 1777412483.2532513,
+    "ast_hash": "f15c80611b2bb0edc5506a320f12a10b",
+    "semantic_hash": "f15c80611b2bb0edc5506a320f12a10b"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/lora_sensor.py": {
+    "mtime": 1770722357.8973036,
+    "ast_hash": "55930cfdc4c25d8f7bf3b43d2876daa0",
+    "semantic_hash": "55930cfdc4c25d8f7bf3b43d2876daa0"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/flow_analysis.py": {
+    "mtime": 1771332774.2564995,
+    "ast_hash": "e536256044bb9c6631cd8b61cea6acc0",
+    "semantic_hash": "e536256044bb9c6631cd8b61cea6acc0"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/__init__.py": {
+    "mtime": 1781804734.3210807,
+    "ast_hash": "f83f38787b34fa9f8441993416d4c9cb",
+    "semantic_hash": "f83f38787b34fa9f8441993416d4c9cb"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/well_equipment.py": {
+    "mtime": 1763897174.0,
+    "ast_hash": "905a14559d4620ac20414db23a68a4e0",
+    "semantic_hash": "905a14559d4620ac20414db23a68a4e0"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/csv_import_log.py": {
+    "mtime": 1770806437.523959,
+    "ast_hash": "b1758c5da201db58b2202e9c116fac05",
+    "semantic_hash": "b1758c5da201db58b2202e9c116fac05"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/sensor_assignment.py": {
+    "mtime": 1776833986.4845314,
+    "ast_hash": "40ab88682151689cb9d2888b5767ad83",
+    "semantic_hash": "40ab88682151689cb9d2888b5767ad83"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/chat_message_log.py": {
+    "mtime": 1770974955.2151322,
+    "ast_hash": "ae66eb868e72db14cd01d77b4c36d0d1",
+    "semantic_hash": "ae66eb868e72db14cd01d77b4c36d0d1"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/well_channel.py": {
+    "mtime": 1763966841.0,
+    "ast_hash": "54441e8834022afacbdd8180b1995728",
+    "semantic_hash": "54441e8834022afacbdd8180b1995728"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/map_object.py": {
+    "mtime": 1773857016.0,
+    "ast_hash": "c6718224da516000f0f2125db70dca78",
+    "semantic_hash": "c6718224da516000f0f2125db70dca78"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/reagent_catalog.py": {
+    "mtime": 1782980863.431804,
+    "ast_hash": "ebf741e635c4b6e5cc54b77105908458",
+    "semantic_hash": "ebf741e635c4b6e5cc54b77105908458"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/pressure_latest.py": {
+    "mtime": 1770376875.0093586,
+    "ast_hash": "0e1f7020c375e6f69c22f2996e22513b",
+    "semantic_hash": "0e1f7020c375e6f69c22f2996e22513b"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/well_notes.py": {
+    "mtime": 1764245302.0,
+    "ast_hash": "6cf89b57340850facbe0e529c3c5d083",
+    "semantic_hash": "6cf89b57340850facbe0e529c3c5d083"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/sensor_daily_report.py": {
+    "mtime": 1773901103.0,
+    "ast_hash": "8d1b78e9d69505d67543aea9e4fc9885",
+    "semantic_hash": "8d1b78e9d69505d67543aea9e4fc9885"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/pressure_hourly.py": {
+    "mtime": 1770376869.366246,
+    "ast_hash": "735fe1fc24e6ac02c725a937c534e900",
+    "semantic_hash": "735fe1fc24e6ac02c725a937c534e900"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/customer_report_block.py": {
+    "mtime": 1776851351.9202619,
+    "ast_hash": "94c7b829cbbd978cce1522752db0b937",
+    "semantic_hash": "94c7b829cbbd978cce1522752db0b937"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/wells.py": {
+    "mtime": 1769085813.0308707,
+    "ast_hash": "85c7e62b5c91db17a7994443e01fc382",
+    "semantic_hash": "85c7e62b5c91db17a7994443e01fc382"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/pressure_mask.py": {
+    "mtime": 1774959798.0,
+    "ast_hash": "13084e8b00efa5f439bc5485b736d0fb",
+    "semantic_hash": "13084e8b00efa5f439bc5485b736d0fb"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/chat_subgroup.py": {
+    "mtime": 1770978560.2453458,
+    "ast_hash": "0d68d51abbb051ed16e479a5bc4ac295",
+    "semantic_hash": "0d68d51abbb051ed16e479a5bc4ac295"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/flow_segment.py": {
+    "mtime": 1771582216.014315,
+    "ast_hash": "5d708af3e35c5cb11b1fc710baad4b3a",
+    "semantic_hash": "5d708af3e35c5cb11b1fc710baad4b3a"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/comparison_set.py": {
+    "mtime": 1777387229.6130507,
+    "ast_hash": "6227e164422231ecb228f3ec5beeeafd",
+    "semantic_hash": "6227e164422231ecb228f3ec5beeeafd"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/reagents.py": {
+    "mtime": 1767525583.735538,
+    "ast_hash": "28427e5319ac8780b2766fdef5aa5a3b",
+    "semantic_hash": "28427e5319ac8780b2766fdef5aa5a3b"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/schemas/reagents.py": {
+    "mtime": 1765186884.0,
+    "ast_hash": "9dcff321d416dbe747798c43458fffe3",
+    "semantic_hash": "9dcff321d416dbe747798c43458fffe3"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/js/flow_rate_chart.js": {
+    "mtime": 1780222378.453071,
+    "ast_hash": "36dbe96dfd8e3b69722ba1440673e380",
+    "semantic_hash": "36dbe96dfd8e3b69722ba1440673e380"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/js/chapter_preview.js": {
+    "mtime": 1782469237.0,
+    "ast_hash": "2aa0b3a287bf3faaf0af2cd8734b13a1",
+    "semantic_hash": "2aa0b3a287bf3faaf0af2cd8734b13a1"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/js/chart_sync.js": {
+    "mtime": 1771270888.1458464,
+    "ast_hash": "9804f5602223936c0681c36b4df571da",
+    "semantic_hash": "9804f5602223936c0681c36b4df571da"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/js/flow_analysis.js": {
+    "mtime": 1775200197.0,
+    "ast_hash": "8e610f4ab3a940c3e87d3b5177b462d1",
+    "semantic_hash": "8e610f4ab3a940c3e87d3b5177b462d1"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/js/visual_timeline.js": {
+    "mtime": 1770537242.9196124,
+    "ast_hash": "76f98686272f08410f3d3c65b61763a0",
+    "semantic_hash": "76f98686272f08410f3d3c65b61763a0"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/js/chapter_render.js": {
+    "mtime": 1783066143.6683314,
+    "ast_hash": "09e5826f403d96f200495f2d66e0be51",
+    "semantic_hash": "09e5826f403d96f200495f2d66e0be51"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/js/pressure_masks.js": {
+    "mtime": 1776808672.6656249,
+    "ast_hash": "3e20c0851127c708f20ff089d0c24cd7",
+    "semantic_hash": "3e20c0851127c708f20ff089d0c24cd7"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/js/synchronized_chart.js": {
+    "mtime": 1775834509.6358132,
+    "ast_hash": "e595377419640f79570bc00521f2d1c1",
+    "semantic_hash": "e595377419640f79570bc00521f2d1c1"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/js/delta_pressure_chart.js": {
+    "mtime": 1775834167.5440052,
+    "ast_hash": "90e712284af26d7095f4591d3183a9e0",
+    "semantic_hash": "90e712284af26d7095f4591d3183a9e0"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/js/observation_segment_widget.js": {
+    "mtime": 1782473853.0,
+    "ast_hash": "c4a3c702af96c1070c5f3056835a4778",
+    "semantic_hash": "c4a3c702af96c1070c5f3056835a4778"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/js/cmp_segments.js": {
+    "mtime": 1779026184.8301213,
+    "ast_hash": "8203bfe5dc58f760ac4533354018f80e",
+    "semantic_hash": "8203bfe5dc58f760ac4533354018f80e"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/js/criteria_rose_widget.js": {
+    "mtime": 1779510386.0534534,
+    "ast_hash": "0733e954ae90e5a3e6dcaf2f66864a1a",
+    "semantic_hash": "0733e954ae90e5a3e6dcaf2f66864a1a"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/js/reagent_analysis.js": {
+    "mtime": 1776929776.5051181,
+    "ast_hash": "bf955238b673080f203805a5c1940780",
+    "semantic_hash": "bf955238b673080f203805a5c1940780"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/js/reagents.js": {
+    "mtime": 1769256625.4953964,
+    "ast_hash": "a26cdebdec11af572d73aff6ff51d32b",
+    "semantic_hash": "a26cdebdec11af572d73aff6ff51d32b"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/js/well_events_chart.js": {
+    "mtime": 1770536624.314754,
+    "ast_hash": "eabc73aec267df495765226bd96a9624",
+    "semantic_hash": "eabc73aec267df495765226bd96a9624"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/js/segment_blocks_widget.js": {
+    "mtime": 1781811187.9398072,
+    "ast_hash": "5701be575d1d613dcb2cb3a10b13ffff",
+    "semantic_hash": "5701be575d1d613dcb2cb3a10b13ffff"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/js/observation_ui.js": {
+    "mtime": 1781757626.7450929,
+    "ast_hash": "cdb6b406ddc886b84779e56d8383c40b",
+    "semantic_hash": "cdb6b406ddc886b84779e56d8383c40b"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/js/pressure_events_chart.js": {
+    "mtime": 1770659932.4331238,
+    "ast_hash": "40dc084903bcf724de7df5b6f06822d9",
+    "semantic_hash": "40dc084903bcf724de7df5b6f06822d9"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/js/timeline_builder.js": {
+    "mtime": 1779391768.8873825,
+    "ast_hash": "4e1473b2e7435f65c768379000f0d64c",
+    "semantic_hash": "4e1473b2e7435f65c768379000f0d64c"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/js/pressure_chart.js": {
+    "mtime": 1770658795.5158906,
+    "ast_hash": "f7f9e75ef5b012b730e4fea9b85269ef",
+    "semantic_hash": "f7f9e75ef5b012b730e4fea9b85269ef"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/api/wells.py": {
+    "mtime": 1783064318.2854843,
+    "ast_hash": "b6a57695b0f180e3ec4f9f4dd775aade",
+    "semantic_hash": ""
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/api/reagents.py": {
+    "mtime": 1774011643.0,
+    "ast_hash": "87300abe8eb4e02358ca2e6b328259b2",
+    "semantic_hash": "87300abe8eb4e02358ca2e6b328259b2"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/documents/service.py": {
+    "mtime": 1768165075.5740168,
+    "ast_hash": "ccb628d96b4cae3613f97bbaa3b2be51",
+    "semantic_hash": "ccb628d96b4cae3613f97bbaa3b2be51"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/documents/models.py": {
+    "mtime": 1782980852.84305,
+    "ast_hash": "45f549f993651b40b4041b2d07cd9497",
+    "semantic_hash": "45f549f993651b40b4041b2d07cd9497"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/documents/numbering.py": {
+    "mtime": 1771935803.2982244,
+    "ast_hash": "42c2ef327f999feb06e776f5a1f8b618",
+    "semantic_hash": "42c2ef327f999feb06e776f5a1f8b618"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/documents/generator.py": {
+    "mtime": 1783060581.1059465,
+    "ast_hash": "3cb693b6e12396d67fb2be96a7c0f2a4",
+    "semantic_hash": ""
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/documents/models_notifications.py": {
+    "mtime": 1769372359.457917,
+    "ast_hash": "c1358514f070cce5809591a999fea069",
+    "semantic_hash": "c1358514f070cce5809591a999fea069"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/documents/services/auto_create.py": {
+    "mtime": 1769372464.7811186,
+    "ast_hash": "2e35a753bcdc2ea2895b31d940210672",
+    "semantic_hash": "2e35a753bcdc2ea2895b31d940210672"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/documents/services/notification_service.py": {
+    "mtime": 1781156827.546873,
+    "ast_hash": "ea473e96b39d7664087614b3b3356004",
+    "semantic_hash": "ea473e96b39d7664087614b3b3356004"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/documents/services/reagent_expense.py": {
+    "mtime": 1769368304.1663978,
+    "ast_hash": "6800a14d54c72beccdd7c5b9f9b45546",
+    "semantic_hash": "6800a14d54c72beccdd7c5b9f9b45546"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/observation_chart_renderer.py": {
+    "mtime": 1781592394.1665266,
+    "ast_hash": "112a024bd12c734d7c4bc1eacc16c9be",
+    "semantic_hash": "112a024bd12c734d7c4bc1eacc16c9be"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/well_db_load.py": {
+    "mtime": 1764233426.0,
+    "ast_hash": "46991fb5b20574efbccb72894eac0846",
+    "semantic_hash": "46991fb5b20574efbccb72894eac0846"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/pressure_backfill_service.py": {
+    "mtime": 1776850371.6655014,
+    "ast_hash": "0db50c4d900907fc9529ec2588679ca3",
+    "semantic_hash": "0db50c4d900907fc9529ec2588679ca3"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/segment_settings_service.py": {
+    "mtime": 1779138803.7166882,
+    "ast_hash": "509731ebfcd4f4aa919a8ee86deac005",
+    "semantic_hash": "509731ebfcd4f4aa919a8ee86deac005"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/comparison_service.py": {
+    "mtime": 1782367992.0,
+    "ast_hash": "2ccf7cc31a98e8429503d2500ff28348",
+    "semantic_hash": "2ccf7cc31a98e8429503d2500ff28348"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/\u0441\u0442\u0440\u0443\u043a\u0442\u0443\u0440\u0430 \u0431\u0430\u0437\u044b \u0434\u0430\u043d\u043d\u044b\u0445.py": {
+    "mtime": 1769014146.0676796,
+    "ast_hash": "a58671a2ebcb4d1a4f60ad50907bed20",
+    "semantic_hash": "a58671a2ebcb4d1a4f60ad50907bed20"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/sensor_daily_report_service.py": {
+    "mtime": 1773901187.0,
+    "ast_hash": "7ed28896ba8c6e155585195f7f818dd1",
+    "semantic_hash": "7ed28896ba8c6e155585195f7f818dd1"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/pressure_aggregate_service.py": {
+    "mtime": 1772041631.227118,
+    "ast_hash": "ef75c1c926c5530a2f7be6d7c0917a35",
+    "semantic_hash": "ef75c1c926c5530a2f7be6d7c0917a35"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/observation_data_service.py": {
+    "mtime": 1781855902.306336,
+    "ast_hash": "88aaba54fcacf55e5c5470d1bfd9c767",
+    "semantic_hash": "88aaba54fcacf55e5c5470d1bfd9c767"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/customer_chart_renderer.py": {
+    "mtime": 1779028308.1475005,
+    "ast_hash": "ad4ddf1e411c25319e91dd590eea010a",
+    "semantic_hash": "ad4ddf1e411c25319e91dd590eea010a"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/observation_baseline_service.py": {
+    "mtime": 1779194425.7488372,
+    "ast_hash": "bc2e1df36cc45d19a059075598f3f502",
+    "semantic_hash": "bc2e1df36cc45d19a059075598f3f502"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/observation_segment_service.py": {
+    "mtime": 1779627264.3715448,
+    "ast_hash": "cbe2e2095759572e1319a6bfdc752bc1",
+    "semantic_hash": "cbe2e2095759572e1319a6bfdc752bc1"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/segment_analysis_module.py": {
+    "mtime": 1779720948.4302933,
+    "ast_hash": "d5e7fdfd499a3dd80c0f4f1db90a6aec",
+    "semantic_hash": "d5e7fdfd499a3dd80c0f4f1db90a6aec"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/pressure_pipeline.py": {
+    "mtime": 1781156870.9218993,
+    "ast_hash": "dcbf54adf5331a8861e768dc7a4c9b09",
+    "semantic_hash": "dcbf54adf5331a8861e768dc7a4c9b09"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/reagent_balance_service.py": {
+    "mtime": 1773996177.0,
+    "ast_hash": "edfbbe6593410001516ee426639002d1",
+    "semantic_hash": "edfbbe6593410001516ee426639002d1"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/pressure_reassign_service.py": {
+    "mtime": 1771983009.6278596,
+    "ast_hash": "3aa5f05c053e264928261dc777d627bc",
+    "semantic_hash": "3aa5f05c053e264928261dc777d627bc"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/customer_baseline_service.py": {
+    "mtime": 1777821622.2722597,
+    "ast_hash": "6abd96002d5ed3c91d18a3fbd1b2b090",
+    "semantic_hash": "6abd96002d5ed3c91d18a3fbd1b2b090"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/reagent_effectiveness_service.py": {
+    "mtime": 1777791247.6819246,
+    "ast_hash": "653b4e7d7b981b1b7420afce74415695",
+    "semantic_hash": "653b4e7d7b981b1b7420afce74415695"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/customer_rose_service.py": {
+    "mtime": 1778919467.6155372,
+    "ast_hash": "797378a563f1a5097e4e8c7a35e0f660",
+    "semantic_hash": "797378a563f1a5097e4e8c7a35e0f660"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/pressure_lookup.py": {
+    "mtime": 1776842776.1754782,
+    "ast_hash": "8f242427f369f41c797aa6507e0b4043",
+    "semantic_hash": "8f242427f369f41c797aa6507e0b4043"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/observation_period_service.py": {
+    "mtime": 1779184572.061009,
+    "ast_hash": "3682a522e4257437ce496ed9b3f26546",
+    "semantic_hash": "3682a522e4257437ce496ed9b3f26546"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/block_chart_renderer.py": {
+    "mtime": 1782227486.0,
+    "ast_hash": "f825fc7fb14d31fcf78d9021698d5bb3",
+    "semantic_hash": "f825fc7fb14d31fcf78d9021698d5bb3"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/pressure_import_csv.py": {
+    "mtime": 1776851010.997104,
+    "ast_hash": "937b84663d276f875eed1844478a6c2e",
+    "semantic_hash": "937b84663d276f875eed1844478a6c2e"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/reagent_import_service.py": {
+    "mtime": 1774011744.0,
+    "ast_hash": "2302f09df330a276908b1bf848a85049",
+    "semantic_hash": "2302f09df330a276908b1bf848a85049"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/observation_chapter_renderer.py": {
+    "mtime": 1782298386.0,
+    "ast_hash": "f45dcf2665c54211e0c5346a4a3e71b3",
+    "semantic_hash": "f45dcf2665c54211e0c5346a4a3e71b3"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/pressure_filter_service.py": {
+    "mtime": 1774082533.0,
+    "ast_hash": "631cfea135f8c06245f1a65b463502b2",
+    "semantic_hash": "631cfea135f8c06245f1a65b463502b2"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/segment_analysis_service.py": {
+    "mtime": 1782645596.0,
+    "ast_hash": "aa9b15380f943806f81604443624bef2",
+    "semantic_hash": "aa9b15380f943806f81604443624bef2"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/adaptation_report_service.py": {
+    "mtime": 1783066143.666037,
+    "ast_hash": "0707433c0c785cfe83d7e588bede35fd",
+    "semantic_hash": "0707433c0c785cfe83d7e588bede35fd"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/segment_chart_renderer.py": {
+    "mtime": 1782066896.2045712,
+    "ast_hash": "03b64af88e3408492a083d54a6c31feb",
+    "semantic_hash": "03b64af88e3408492a083d54a6c31feb"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/well_sync_service.py": {
+    "mtime": 1770367405.0950541,
+    "ast_hash": "617d4e8e73a18bbbea00747587f5c42a",
+    "semantic_hash": "617d4e8e73a18bbbea00747587f5c42a"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/pressure_mask_service.py": {
+    "mtime": 1776808605.6430871,
+    "ast_hash": "974300c94aa4398e8dc34bcfa343cf66",
+    "semantic_hash": "974300c94aa4398e8dc34bcfa343cf66"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/observation_snapshot_service.py": {
+    "mtime": 1779186782.2638743,
+    "ast_hash": "a2180e54c87471009981c65b7e354178",
+    "semantic_hash": "a2180e54c87471009981c65b7e354178"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/equipment_loader.py": {
+    "mtime": 1763935973.0,
+    "ast_hash": "4f399017511c00b6c934a94d3921f930",
+    "semantic_hash": "4f399017511c00b6c934a94d3921f930"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/sensor_role_reassign_service.py": {
+    "mtime": 1776834136.8503253,
+    "ast_hash": "3d77ea016b82c3213e553ebcfb6670b9",
+    "semantic_hash": "3d77ea016b82c3213e553ebcfb6670b9"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/daily_report_service.py": {
+    "mtime": 1782544826.0,
+    "ast_hash": "6442217c3f9bb2a02bb4f566d67cb25d",
+    "semantic_hash": "6442217c3f9bb2a02bb4f566d67cb25d"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/well_map_renderer.py": {
+    "mtime": 1777212902.1769476,
+    "ast_hash": "71e8dd767389fe30fb48553c487c6ea2",
+    "semantic_hash": "71e8dd767389fe30fb48553c487c6ea2"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/well_service.py": {
+    "mtime": 1768985981.0194,
+    "ast_hash": "bddb49171651b5ad6f0e2e35ae3ef739",
+    "semantic_hash": "bddb49171651b5ad6f0e2e35ae3ef739"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/sensor_assignment_service.py": {
+    "mtime": 1776834000.1648054,
+    "ast_hash": "7b911eec617a0adfd1207b49295df7bf",
+    "semantic_hash": "7b911eec617a0adfd1207b49295df7bf"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/timeseries_analyzer.py": {
+    "mtime": 1781684873.18662,
+    "ast_hash": "1affa388925afdb26f67e63c2b46be86",
+    "semantic_hash": "1affa388925afdb26f67e63c2b46be86"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/customer_daily_service.py": {
+    "mtime": 1782483611.0,
+    "ast_hash": "9311ec0422948757c2b28ae859df0f8a",
+    "semantic_hash": "9311ec0422948757c2b28ae859df0f8a"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/rose_chart_renderer.py": {
+    "mtime": 1778844646.7421806,
+    "ast_hash": "2e6b41be805a28d1138b557d5e1efcf4",
+    "semantic_hash": "2e6b41be805a28d1138b557d5e1efcf4"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/init_db.py": {
+    "mtime": 1764779318.0,
+    "ast_hash": "5638584391aaaa3680f69968617e4495",
+    "semantic_hash": "5638584391aaaa3680f69968617e4495"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/flow_rate/chart_renderer.py": {
+    "mtime": 1771333960.0824888,
+    "ast_hash": "a83845b8768efce4120ecc21c1915276",
+    "semantic_hash": "a83845b8768efce4120ecc21c1915276"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/flow_rate/full_pipeline.py": {
+    "mtime": 1780222378.4517121,
+    "ast_hash": "426ba0b7ffcb810f4be1515859949be0",
+    "semantic_hash": "426ba0b7ffcb810f4be1515859949be0"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/flow_rate/config.py": {
+    "mtime": 1771288318.6454635,
+    "ast_hash": "4ff1dc703dfab37398e6e4ae05e7a999",
+    "semantic_hash": "4ff1dc703dfab37398e6e4ae05e7a999"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/flow_rate/segment_report_service.py": {
+    "mtime": 1775206671.0,
+    "ast_hash": "a11acfbb7a47a5a99b828281067fa85a",
+    "semantic_hash": "a11acfbb7a47a5a99b828281067fa85a"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/flow_rate/__init__.py": {
+    "mtime": 1771261883.96365,
+    "ast_hash": "92b4ea2d50cc0d2a27ef0d8e4c39ae52",
+    "semantic_hash": "92b4ea2d50cc0d2a27ef0d8e4c39ae52"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/flow_rate/scenario_service.py": {
+    "mtime": 1775827420.7075675,
+    "ast_hash": "ef5ecd84d518ab6f33ad3703e7e68aab",
+    "semantic_hash": "ef5ecd84d518ab6f33ad3703e7e68aab"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/flow_rate/purge_detector.py": {
+    "mtime": 1775827341.7676048,
+    "ast_hash": "5c558c2719a26854a1db7cbc8da2c90a",
+    "semantic_hash": "5c558c2719a26854a1db7cbc8da2c90a"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/flow_rate/downtime.py": {
+    "mtime": 1778424102.0,
+    "ast_hash": "ed766c6105732e0da297b411a35b921f",
+    "semantic_hash": "ed766c6105732e0da297b411a35b921f"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/flow_rate/summary.py": {
+    "mtime": 1778424102.0,
+    "ast_hash": "ea252c84ee11aa892cbb65ec293ab9d5",
+    "semantic_hash": "ea252c84ee11aa892cbb65ec293ab9d5"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/flow_rate/data_access.py": {
+    "mtime": 1776884162.9032307,
+    "ast_hash": "094ad7147613ad5581effaec63931b7d",
+    "semantic_hash": "094ad7147613ad5581effaec63931b7d"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/flow_rate/report_service.py": {
+    "mtime": 1774849556.0,
+    "ast_hash": "b26bd10a1067bb7ce04d2c75c37994e1",
+    "semantic_hash": "b26bd10a1067bb7ce04d2c75c37994e1"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/flow_rate/calculator.py": {
+    "mtime": 1775043507.0,
+    "ast_hash": "cefe0e19493d8bd7ad4b828d92ff0243",
+    "semantic_hash": "cefe0e19493d8bd7ad4b828d92ff0243"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/flow_rate/segment_chart_renderer.py": {
+    "mtime": 1775208821.0,
+    "ast_hash": "e1741f77cf4bffb09d8308f64c8ea3f1",
+    "semantic_hash": "e1741f77cf4bffb09d8308f64c8ea3f1"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/flow_rate/cleaning.py": {
+    "mtime": 1780222378.4507005,
+    "ast_hash": "769eb085e8ecbf0a3d2f72e7942a7f17",
+    "semantic_hash": "769eb085e8ecbf0a3d2f72e7942a7f17"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.backup_before_chapter_render/chapter_preview.js": {
+    "mtime": 1779258185.4342844,
+    "ast_hash": "4887165b1d7596b0ee280da4c5a48ceb",
+    "semantic_hash": "4887165b1d7596b0ee280da4c5a48ceb"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/scripts/selfcheck_segment_parts.py": {
+    "mtime": 1779185333.1110523,
+    "ast_hash": "3e3bf876281ce291e39fc2209b731009",
+    "semantic_hash": "3e3bf876281ce291e39fc2209b731009"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/scripts/build_purge_library.py": {
+    "mtime": 1773955856.0,
+    "ast_hash": "819c968b8ce4fff4a7da095f35f18eed",
+    "semantic_hash": "819c968b8ce4fff4a7da095f35f18eed"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/scripts/sync_reagent_catalog.py": {
+    "mtime": 1767560215.3245049,
+    "ast_hash": "5a5e15df818f47c69c61ce3b6365643d",
+    "semantic_hash": "5a5e15df818f47c69c61ce3b6365643d"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/scripts/diagnose_pressure_tz.py": {
+    "mtime": 1770541135.2953687,
+    "ast_hash": "45b4705c1410659fa60d1b1530bad23e",
+    "semantic_hash": "45b4705c1410659fa60d1b1530bad23e"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/scripts/clean_inf_pressure.py": {
+    "mtime": 1770551230.9449155,
+    "ast_hash": "7cf6c7ccf4cb8d96f567e0c81b6b6a85",
+    "semantic_hash": "7cf6c7ccf4cb8d96f567e0c81b6b6a85"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/scripts/run_pressure_update.sh": {
+    "mtime": 1770415630.0366468,
+    "ast_hash": "fdd2ae3a31037ee775cbb0949550c1f5",
+    "semantic_hash": "fdd2ae3a31037ee775cbb0949550c1f5"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/scripts/migrate_lora_assignment.sql": {
+    "mtime": 1776840080.6279385,
+    "ast_hash": "4b0b3715980adcb9039e6f9d997e8304",
+    "semantic_hash": "4b0b3715980adcb9039e6f9d997e8304"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/scripts/schedule_config.json": {
+    "mtime": 1783066362.2286162,
+    "ast_hash": "f9cfad6b7dc66f6690ee7acba21d3362",
+    "semantic_hash": ""
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/scripts/migrate_well_antenna_distance.py": {
+    "mtime": 1773859327.0,
+    "ast_hash": "4b4b5a3c090cb0aa0fb1a704d919e847",
+    "semantic_hash": "4b4b5a3c090cb0aa0fb1a704d919e847"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/scripts/fill_reagent_catalog.py": {
+    "mtime": 1767538346.362586,
+    "ast_hash": "9c7b864ed932bd4a8750a1a2fd4e1489",
+    "semantic_hash": "9c7b864ed932bd4a8750a1a2fd4e1489"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/scripts/migrate_sensor_daily_report.py": {
+    "mtime": 1773874459.0,
+    "ast_hash": "42f8c0020e8e5ace55c463541e3b481b",
+    "semantic_hash": "42f8c0020e8e5ace55c463541e3b481b"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/scripts/mcp_postgres_ro.sh": {
+    "mtime": 1771195481.511993,
+    "ast_hash": "a5d44b34e6ebf51bef5d8bf36119f85d",
+    "semantic_hash": "a5d44b34e6ebf51bef5d8bf36119f85d"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/scripts/apply_icon_type_migration.py": {
+    "mtime": 1773857033.0,
+    "ast_hash": "f387d7ead13b1747b954a19467508143",
+    "semantic_hash": "f387d7ead13b1747b954a19467508143"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/scripts/run_sensor_daily_report.py": {
+    "mtime": 1773874742.0,
+    "ast_hash": "a196c6b1903b3c6f088fe26bbab9667f",
+    "semantic_hash": "a196c6b1903b3c6f088fe26bbab9667f"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/scripts/apply_map_migration.py": {
+    "mtime": 1773854497.0,
+    "ast_hash": "34058d282d17adfdd7eef2c8cfeac8cb",
+    "semantic_hash": "34058d282d17adfdd7eef2c8cfeac8cb"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/scripts/launchd_wrapper.sh": {
+    "mtime": 1774012143.0,
+    "ast_hash": "9637bf8ecc1f20f8e34f790214630cf8",
+    "semantic_hash": "9637bf8ecc1f20f8e34f790214630cf8"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/scripts/run_pressure_update.py": {
+    "mtime": 1775994608.8558612,
+    "ast_hash": "12ccda858946812da1d07f7b2fc5d0b6",
+    "semantic_hash": "12ccda858946812da1d07f7b2fc5d0b6"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/scripts/swiftbar/wells.5m.py": {
+    "mtime": 1771723445.9254515,
+    "ast_hash": "21612148c33e1a41e8be9c9ff07c9ada",
+    "semantic_hash": "21612148c33e1a41e8be9c9ff07c9ada"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.understand-anything/config.json": {
+    "mtime": 1780120903.1726944,
+    "ast_hash": "282e27fa28d22a26a3e2af2721f11773",
+    "semantic_hash": "282e27fa28d22a26a3e2af2721f11773"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.understand-anything/fingerprints.json": {
+    "mtime": 1780126675.4502273,
+    "ast_hash": "b96412cabf375f2d6319643cb417f3b4",
+    "semantic_hash": "b96412cabf375f2d6319643cb417f3b4"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.understand-anything/knowledge-graph.json": {
+    "mtime": 1780126651.0445704,
+    "ast_hash": "0fd20d95336fc7ceb9d82acda5342181",
+    "semantic_hash": "0fd20d95336fc7ceb9d82acda5342181"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.understand-anything/meta.json": {
+    "mtime": 1780126682.6957114,
+    "ast_hash": "0659376e2e3b9ca7a407cdf51e0a0c6a",
+    "semantic_hash": "0659376e2e3b9ca7a407cdf51e0a0c6a"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/env.py": {
+    "mtime": 1770394847.163833,
+    "ast_hash": "0f554846143ad1d43d9fd9739e580b2b",
+    "semantic_hash": "0f554846143ad1d43d9fd9739e580b2b"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/a1b2c3d4e5f7_add_map_object_and_can_view_map.py": {
+    "mtime": 1773849939.0,
+    "ast_hash": "17b216b587b6f0735b9dd4714146ecbf",
+    "semantic_hash": "17b216b587b6f0735b9dd4714146ecbf"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/dc5e59d24cbb_add_notification_and_job_tables.py": {
+    "mtime": 1769372608.942352,
+    "ast_hash": "c495f76950d30ef1b7cbf6278231a378",
+    "semantic_hash": "c495f76950d30ef1b7cbf6278231a378"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/c4f5a6b7d8e9_add_customer_baseline.py": {
+    "mtime": 1776835501.2392876,
+    "ast_hash": "296d55f76b2c662b1f722eee4700939f",
+    "semantic_hash": "296d55f76b2c662b1f722eee4700939f"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/b7e1a9f20001_add_lora_sensor_assignment.py": {
+    "mtime": 1776833103.1105888,
+    "ast_hash": "4643f26c82305858ba30536c55f57bc5",
+    "semantic_hash": "4643f26c82305858ba30536c55f57bc5"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/d7dd1888bb00_add_purge_library_table.py": {
+    "mtime": 1773956039.0,
+    "ast_hash": "8c75d3136e2872d34a1a1d1ef503296e",
+    "semantic_hash": "8c75d3136e2872d34a1a1d1ef503296e"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/563cd50f1f97_\u0434\u043e\u0431\u0430\u0432\u043b\u0435\u043d\u0438\u0435_\u0442\u0430\u0431\u043b\u0438\u0446\u044b_\u0443\u0447\u0435\u0442\u0430_\u043e\u0431\u043e\u0440\u0443\u0434\u043e\u0432\u0430\u043d\u0438\u044f.py": {
+    "mtime": 1768503663.8817582,
+    "ast_hash": "be3a8786179263eeaeafedd0e0efad5b",
+    "semantic_hash": "be3a8786179263eeaeafedd0e0efad5b"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/cc1909d34843_add_well_sub_status_table.py": {
+    "mtime": 1770729118.385863,
+    "ast_hash": "cf769c7e0421ebd13d892ab4b33a0955",
+    "semantic_hash": "cf769c7e0421ebd13d892ab4b33a0955"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/5031002768e7_add_flow_analysis_tables.py": {
+    "mtime": 1771332821.8761113,
+    "ast_hash": "baf7629b7fe1d08ec07d9d45153ea1a8",
+    "semantic_hash": "baf7629b7fe1d08ec07d9d45153ea1a8"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/f7e8d9c0b1a2_add_pressure_mask.py": {
+    "mtime": 1772527857.780318,
+    "ast_hash": "dfe7fec59f768418b4f12e608b3771f9",
+    "semantic_hash": "dfe7fec59f768418b4f12e608b3771f9"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/332211c00d11_modify_lora_sensors_add_installations.py": {
+    "mtime": 1770643546.464581,
+    "ast_hash": "08cabf843789b4a5e41fbb926e507d0c",
+    "semantic_hash": "08cabf843789b4a5e41fbb926e507d0c"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/b2c3d4e5f6a7_extend_pressure_mask.py": {
+    "mtime": 1773905174.0,
+    "ast_hash": "3b069d5da544f3d61f5c3be39848f842",
+    "semantic_hash": "3b069d5da544f3d61f5c3be39848f842"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/e5f6a7b8c9d0_add_pressure_hourly_indexes.py": {
+    "mtime": 1774080610.0,
+    "ast_hash": "39eb8bf565b0844907d420f5979b58f0",
+    "semantic_hash": "39eb8bf565b0844907d420f5979b58f0"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/2af335e6ce72_add_chart_annotation.py": {
+    "mtime": 1772123559.4050558,
+    "ast_hash": "b838f8cd95a22d5e605b85b07e1d868a",
+    "semantic_hash": "b838f8cd95a22d5e605b85b07e1d868a"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/a8b9c0d1e2f3_add_well_daily.py": {
+    "mtime": 1776770884.5089493,
+    "ast_hash": "c34f7eede1818c0f8749815024971739",
+    "semantic_hash": "c34f7eede1818c0f8749815024971739"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/efd7724b1099_add_documents_system.py": {
+    "mtime": 1768204837.1125677,
+    "ast_hash": "6a76902f6411d3c7140cbcfe20f46124",
+    "semantic_hash": "6a76902f6411d3c7140cbcfe20f46124"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/c3e8c8ab68aa_add_reagent_supply.py": {
+    "mtime": 1765042777.0,
+    "ast_hash": "12f115bc235f432161156671eada8fb6",
+    "semantic_hash": "12f115bc235f432161156671eada8fb6"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/f08e467e8866_add_lora_sensors_table.py": {
+    "mtime": 1770394907.9384015,
+    "ast_hash": "a47dda1ad7a1fed9f54454b7a226b014",
+    "semantic_hash": "a47dda1ad7a1fed9f54454b7a226b014"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/c3d4e5f6a7b8_extend_pressure_mask_v2.py": {
+    "mtime": 1774959903.0,
+    "ast_hash": "9e06400b7f1798177e0de1f7d0341285",
+    "semantic_hash": "9e06400b7f1798177e0de1f7d0341285"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/e4fea3f35ab0_add_chat_subgroups.py": {
+    "mtime": 1770978514.8685246,
+    "ast_hash": "ec0e105410ba8c055a3ed0f1dd5dd206",
+    "semantic_hash": "ec0e105410ba8c055a3ed0f1dd5dd206"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/a1b2c3d4e5f6_add_flow_segment.py": {
+    "mtime": 1771582239.3779843,
+    "ast_hash": "2d43a28dcde68c1abaf0a53cf7e02f30",
+    "semantic_hash": "2d43a28dcde68c1abaf0a53cf7e02f30"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/d1a2b3c4d5e7_add_daily_report_doctype.py": {
+    "mtime": 1771724759.3018897,
+    "ast_hash": "292096ebc0e45a1751c3b83203e30eeb",
+    "semantic_hash": "292096ebc0e45a1751c3b83203e30eeb"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/445566a00b22_refactor_lora_sensors_schema.py": {
+    "mtime": 1770646343.176143,
+    "ast_hash": "80467648bb5f43aafb5740a2928a616c",
+    "semantic_hash": "80467648bb5f43aafb5740a2928a616c"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/a1b2c3d4e5f7_add_comparison_set_curve.py": {
+    "mtime": 1777412488.4888234,
+    "ast_hash": "e3d73d42045b12b3b3dc7d4fc853d29a",
+    "semantic_hash": "e3d73d42045b12b3b3dc7d4fc853d29a"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/fb64eadf64e5_add_deleted_at_to_documents.py": {
+    "mtime": 1768306021.423764,
+    "ast_hash": "97982e36f0033743c4609bd3360cf991",
+    "semantic_hash": "97982e36f0033743c4609bd3360cf991"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/74277b472c00_add_chat_message_log.py": {
+    "mtime": 1770974869.9114168,
+    "ast_hash": "26cad39098f926422fc5a27aca193d64",
+    "semantic_hash": "26cad39098f926422fc5a27aca193d64"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/33e5a6fb24c5_add_reagent_catalog.py": {
+    "mtime": 1767561682.5523803,
+    "ast_hash": "0bd2e97efbc3d0c7b239e003599aca38",
+    "semantic_hash": "0bd2e97efbc3d0c7b239e003599aca38"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/b555c8a234d4_add_pressure_hourly_and_pressure_latest_.py": {
+    "mtime": 1770377002.0888243,
+    "ast_hash": "cff36a20b398c4faa83ea3c788a6bb9f",
+    "semantic_hash": "cff36a20b398c4faa83ea3c788a6bb9f"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/76aca8af6371_add_sensor_ids_to_pressure_raw.py": {
+    "mtime": 1770847550.3588858,
+    "ast_hash": "99ff8ebddf9bcd2532400a2c42169626",
+    "semantic_hash": "99ff8ebddf9bcd2532400a2c42169626"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/dd7788a00c33_add_pressure_raw_table.py": {
+    "mtime": 1770809503.010793,
+    "ast_hash": "275a4265a3f72bd1a173f63842560a74",
+    "semantic_hash": "275a4265a3f72bd1a173f63842560a74"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.backup_before_twopanel/customer_daily.py": {
+    "mtime": 1779000075.290878,
+    "ast_hash": "5fe8cf83830b92c00ed8db26591ca3fd",
+    "semantic_hash": "5fe8cf83830b92c00ed8db26591ca3fd"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/DUPLICATES_AND_DEAD_CODE.md": {
+    "mtime": 1769159378.2660856,
+    "ast_hash": "7b835a0cd515ed3b9c13998932aec700",
+    "semantic_hash": "7b835a0cd515ed3b9c13998932aec700"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/render.yaml": {
+    "mtime": 1774848603.0,
+    "ast_hash": "e52364bfb23dc5df681e6a6b1b748a12",
+    "semantic_hash": "e52364bfb23dc5df681e6a6b1b748a12"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/ARCHITECTURE.md": {
+    "mtime": 1780143977.481245,
+    "ast_hash": "b420b40b5804f1cbafd2a57d063ecc96",
+    "semantic_hash": "b420b40b5804f1cbafd2a57d063ecc96"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/project_tree.txt": {
+    "mtime": 1769158292.0307064,
+    "ast_hash": "2017d013f0c2dbb2bee70a56e818eb5f",
+    "semantic_hash": "2017d013f0c2dbb2bee70a56e818eb5f"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/requirements.txt": {
+    "mtime": 1782986396.6626475,
+    "ast_hash": "679771dd98dee28b2a430eb40bcbb2f8",
+    "semantic_hash": "679771dd98dee28b2a430eb40bcbb2f8"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/PROJECT_OVERVIEW.md": {
+    "mtime": 1769159378.2799087,
+    "ast_hash": "9b3bcc46f7ea1476180619dab7cae605",
+    "semantic_hash": "9b3bcc46f7ea1476180619dab7cae605"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/runtime.txt": {
+    "mtime": 1764623522.0,
+    "ast_hash": "0f792473d190b807aef2a889a5804710",
+    "semantic_hash": "0f792473d190b807aef2a889a5804710"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/_TODELETE_observation_stack.md": {
+    "mtime": 1779228391.3518455,
+    "ast_hash": "6489b40cf6474c07c03caeefbced85f9",
+    "semantic_hash": "6489b40cf6474c07c03caeefbced85f9"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/TZ_chapter2_customer_data.md": {
+    "mtime": 1779371964.2668765,
+    "ast_hash": "e9c8ea216da802710590395507e887ff",
+    "semantic_hash": "e9c8ea216da802710590395507e887ff"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/RFC_observation_snapshot.md": {
+    "mtime": 1779190863.9731355,
+    "ast_hash": "83636df1bf2d9887c0f554c1269544da",
+    "semantic_hash": "83636df1bf2d9887c0f554c1269544da"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/VISUAL_PAGE_FIX.md": {
+    "mtime": 1769165876.7128274,
+    "ast_hash": "e30afe5ea24df3e037a22dfd13826e6d",
+    "semantic_hash": "e30afe5ea24df3e037a22dfd13826e6d"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/TZ_chapter2_customer_data_v1_20260517_123824.md": {
+    "mtime": 1779010704.1947105,
+    "ast_hash": "4e891530529cba1fb5bb08bc8233edbb",
+    "semantic_hash": "4e891530529cba1fb5bb08bc8233edbb"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/ROUTES_MAP.md": {
+    "mtime": 1769159378.2661138,
+    "ast_hash": "68e24b66bb0e8fa0a09b61c80c1a6103",
+    "semantic_hash": "68e24b66bb0e8fa0a09b61c80c1a6103"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/QUICK_WINS.md": {
+    "mtime": 1769159378.2661297,
+    "ast_hash": "709dca6d30bc765d410829d9f882e7ea",
+    "semantic_hash": "709dca6d30bc765d410829d9f882e7ea"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/TZ_adaptation_report.md": {
+    "mtime": 1778424102.0,
+    "ast_hash": "9730da336e0f9a54a31dc9e41f4f4e6c",
+    "semantic_hash": "9730da336e0f9a54a31dc9e41f4f4e6c"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/CLAUDE.md": {
+    "mtime": 1782106000.2456822,
+    "ast_hash": "6ee67a8de1a6419268aedc008ebe9b1a",
+    "semantic_hash": "6ee67a8de1a6419268aedc008ebe9b1a"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/TZ_optimization_report.md": {
+    "mtime": 1778141322.0,
+    "ast_hash": "2413125599172c09cd4dd44884b4600b",
+    "semantic_hash": "2413125599172c09cd4dd44884b4600b"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/maintainability.txt": {
+    "mtime": 1780091025.6346433,
+    "ast_hash": "9842925ee44005c1315428f099264242",
+    "semantic_hash": "9842925ee44005c1315428f099264242"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/import-contract.md": {
+    "mtime": 1780143856.5180664,
+    "ast_hash": "0941926808f26936cd5563bcec7f1791",
+    "semantic_hash": "0941926808f26936cd5563bcec7f1791"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/_vulture80.txt": {
+    "mtime": 1780143357.248042,
+    "ast_hash": "1c7ec6dc4852693cc174d31d3cfff799",
+    "semantic_hash": "1c7ec6dc4852693cc174d31d3cfff799"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/_importlinter_out.txt": {
+    "mtime": 1780143721.8759954,
+    "ast_hash": "2e53dbced934ee49f3dcdbbf7d7cd6ed",
+    "semantic_hash": "2e53dbced934ee49f3dcdbbf7d7cd6ed"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/dead_code.txt": {
+    "mtime": 1780091020.6194308,
+    "ast_hash": "2e0e58e4f571ff77d1601812610777c7",
+    "semantic_hash": "2e0e58e4f571ff77d1601812610777c7"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/adaptation_report_service-callgraph.html": {
+    "mtime": 1780162946.474073,
+    "ast_hash": "56dafdd78d08cc81739a91b5d698aad7",
+    "semantic_hash": "56dafdd78d08cc81739a91b5d698aad7"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/_pyan_err.txt": {
+    "mtime": 1780143421.745234,
+    "ast_hash": "d7d2dde59c69d937c086cc6e669df819",
+    "semantic_hash": "d7d2dde59c69d937c086cc6e669df819"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/SUMMARY.md": {
+    "mtime": 1780091025.6376717,
+    "ast_hash": "fdd3e5c5ffbe3611116f433d5c69236a",
+    "semantic_hash": "fdd3e5c5ffbe3611116f433d5c69236a"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/adaptation_report_service-map.md": {
+    "mtime": 1780163041.0714228,
+    "ast_hash": "035e0a0a5ed7e92b081ca807868de8e8",
+    "semantic_hash": "035e0a0a5ed7e92b081ca807868de8e8"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/complexity.txt": {
+    "mtime": 1780091025.6344326,
+    "ast_hash": "0eca34385fc84c3fe34704ceba94f5f4",
+    "semantic_hash": "0eca34385fc84c3fe34704ceba94f5f4"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/_pyan_err3.txt": {
+    "mtime": 1780143456.7139208,
+    "ast_hash": "d7d2dde59c69d937c086cc6e669df819",
+    "semantic_hash": "d7d2dde59c69d937c086cc6e669df819"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/_mi.txt": {
+    "mtime": 1780143355.0113976,
+    "ast_hash": "af9ca9dcc6107d249798e5cbe2cdef75",
+    "semantic_hash": "af9ca9dcc6107d249798e5cbe2cdef75"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/_pyan_err2.txt": {
+    "mtime": 1780143445.9447002,
+    "ast_hash": "2550888edce10960cbd5357f30ac295e",
+    "semantic_hash": "2550888edce10960cbd5357f30ac295e"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/callgraph.html": {
+    "mtime": 1780159867.027538,
+    "ast_hash": "aa9215b06ccfb71b5af0b0de28a14491",
+    "semantic_hash": "aa9215b06ccfb71b5af0b0de28a14491"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/dependency-graph.html": {
+    "mtime": 1780159867.0204513,
+    "ast_hash": "a8ab697ffd2019a2eaea3d1c8f6195a8",
+    "semantic_hash": "a8ab697ffd2019a2eaea3d1c8f6195a8"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/_cc_full.txt": {
+    "mtime": 1780143351.956803,
+    "ast_hash": "fa7eb0a65908de1dde9ef0aadf44e1ae",
+    "semantic_hash": "fa7eb0a65908de1dde9ef0aadf44e1ae"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/deps.md": {
+    "mtime": 1780143784.7320793,
+    "ast_hash": "c4e41ad87651b2118d9fa73027701c9f",
+    "semantic_hash": "c4e41ad87651b2118d9fa73027701c9f"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/_pyan_excluded.txt": {
+    "mtime": 1780143502.4190009,
+    "ast_hash": "5711944a4ca90e779342c6de25fafe8a",
+    "semantic_hash": "5711944a4ca90e779342c6de25fafe8a"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/duplicates.md": {
+    "mtime": 1780143837.7061152,
+    "ast_hash": "ef1bf086cba88b9e228bdcfa3b8cf7f9",
+    "semantic_hash": "ef1bf086cba88b9e228bdcfa3b8cf7f9"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/_vulture60.txt": {
+    "mtime": 1780143358.3705935,
+    "ast_hash": "373394212fdde263b5b3d17da6390626",
+    "semantic_hash": "373394212fdde263b5b3d17da6390626"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/dead-code.md": {
+    "mtime": 1780143820.8800366,
+    "ast_hash": "653fde4a0ea067fea5d61fdba5d41a76",
+    "semantic_hash": "653fde4a0ea067fea5d61fdba5d41a76"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/callgraph.md": {
+    "mtime": 1780143872.0488832,
+    "ast_hash": "cfeb45e1189fd40ddc1558651cac41cb",
+    "semantic_hash": "cfeb45e1189fd40ddc1558651cac41cb"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/complexity.md": {
+    "mtime": 1780143804.461275,
+    "ast_hash": "aac382743e4f2c14ef2f1f463a38fca6",
+    "semantic_hash": "aac382743e4f2c14ef2f1f463a38fca6"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/duplicates/html/index.html": {
+    "mtime": 1780091019.3103404,
+    "ast_hash": "580cdacdb142d4ae758289950e331746",
+    "semantic_hash": "580cdacdb142d4ae758289950e331746"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.claude/agents/DataIntegration.md": {
+    "mtime": 1770065771.157024,
+    "ast_hash": "88243d23f83e75ad9d7f4d9f68edd25d",
+    "semantic_hash": "88243d23f83e75ad9d7f4d9f68edd25d"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.claude/agents/Analyst.md": {
+    "mtime": 1770065771.1559916,
+    "ast_hash": "82ce3e588ea63f72f63fde46b30a73d1",
+    "semantic_hash": "82ce3e588ea63f72f63fde46b30a73d1"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.claude/agents/ValidationEngineer.md": {
+    "mtime": 1770065771.1592736,
+    "ast_hash": "f22b9e046a2489d9a8b2e6acebf0d5aa",
+    "semantic_hash": "f22b9e046a2489d9a8b2e6acebf0d5aa"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.claude/agents/NotificationsEngineer.md": {
+    "mtime": 1770065771.1575658,
+    "ast_hash": "778d79b6a9303148dae7a800e2aa615a",
+    "semantic_hash": "778d79b6a9303148dae7a800e2aa615a"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.claude/agents/SignalProcessingEngineer.md": {
+    "mtime": 1770065771.1586423,
+    "ast_hash": "ac77a4954db0b133c36e6ee5a0f73bf1",
+    "semantic_hash": "ac77a4954db0b133c36e6ee5a0f73bf1"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.claude/agents/DocumentEngineer.md": {
+    "mtime": 1770065771.1573167,
+    "ast_hash": "3da06f45319421fa2a8d31dcd9289ab9",
+    "semantic_hash": "3da06f45319421fa2a8d31dcd9289ab9"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.claude/agents/APIEngineer.md": {
+    "mtime": 1770065771.1555684,
+    "ast_hash": "b0b392b6f6a987a3587bd8e0724a282e",
+    "semantic_hash": "b0b392b6f6a987a3587bd8e0724a282e"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.claude/agents/SQLArchitect.md": {
+    "mtime": 1770065771.1581726,
+    "ast_hash": "7c197c0f1eb353604a50ec113609b4d7",
+    "semantic_hash": "7c197c0f1eb353604a50ec113609b4d7"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.claude/agents/RecoveryEngineer.md": {
+    "mtime": 1770065771.15781,
+    "ast_hash": "d86c4946cd72364a71eae15426a4f6c7",
+    "semantic_hash": "d86c4946cd72364a71eae15426a4f6c7"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.claude/agents/UIDesigner.md": {
+    "mtime": 1770065771.159007,
+    "ast_hash": "72290a5948a2086872841457b97d28e5",
+    "semantic_hash": "72290a5948a2086872841457b97d28e5"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/reagent_analysis.html": {
+    "mtime": 1776929759.7298043,
+    "ast_hash": "2e81a48de0d32fdd0bb5c4faf0eae3c2",
+    "semantic_hash": "2e81a48de0d32fdd0bb5c4faf0eae3c2"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/lora_sensor_history.html": {
+    "mtime": 1770656382.6136103,
+    "ast_hash": "52d4401a811164a83c41176267bfeecf",
+    "semantic_hash": "52d4401a811164a83c41176267bfeecf"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/pressure_masks.html": {
+    "mtime": 1776808630.4155142,
+    "ast_hash": "a9a8566d2afbb1a252d1193f0d904d35",
+    "semantic_hash": "a9a8566d2afbb1a252d1193f0d904d35"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/admin_reagents_inventory.html": {
+    "mtime": 1767626416.835607,
+    "ast_hash": "b24621c1604dfc77860a5a10e3670f6b",
+    "semantic_hash": "b24621c1604dfc77860a5a10e3670f6b"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/customer_popout.html": {
+    "mtime": 1779001858.5837555,
+    "ast_hash": "1a4a8e24cb6a99d567af78c930faa847",
+    "semantic_hash": "1a4a8e24cb6a99d567af78c930faa847"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/equipment_add.html": {
+    "mtime": 1768819580.2874842,
+    "ast_hash": "26ac8e78909b6dd01aa57662e95acecf",
+    "semantic_hash": "26ac8e78909b6dd01aa57662e95acecf"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/equipment_list.html": {
+    "mtime": 1773735220.1199615,
+    "ast_hash": "61265371bc3eabd52f3ec46006290555",
+    "semantic_hash": "61265371bc3eabd52f3ec46006290555"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/equipment_import.html": {
+    "mtime": 1768829754.7142015,
+    "ast_hash": "c93a6b45bac6bcf2df6ad2983df76b7e",
+    "semantic_hash": "c93a6b45bac6bcf2df6ad2983df76b7e"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/admin_panel.html": {
+    "mtime": 1774849069.0,
+    "ast_hash": "035400144cc10d30c377dfc13fd5408b",
+    "semantic_hash": "035400144cc10d30c377dfc13fd5408b"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/segment_demo.html": {
+    "mtime": 1779350506.1297054,
+    "ast_hash": "970700f40b4c6a439f8d76d94bf4976c",
+    "semantic_hash": "970700f40b4c6a439f8d76d94bf4976c"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/segment_result.html": {
+    "mtime": 1781940330.2733302,
+    "ast_hash": "4268bb4f7b745545635a0bb895359762",
+    "semantic_hash": "4268bb4f7b745545635a0bb895359762"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/base.html": {
+    "mtime": 1776888152.0189416,
+    "ast_hash": "bb58863ee2a597f8e183b15f34f95163",
+    "semantic_hash": "bb58863ee2a597f8e183b15f34f95163"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/lora_sensors.html": {
+    "mtime": 1776851109.9389565,
+    "ast_hash": "84e07d86cd19b402aaf5681b3313124f",
+    "semantic_hash": "84e07d86cd19b402aaf5681b3313124f"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/auth_base.html": {
+    "mtime": 1764868200.0,
+    "ast_hash": "8d19c026d996eb6e36f9c41b4f5efac2",
+    "semantic_hash": "8d19c026d996eb6e36f9c41b4f5efac2"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/equipment_detail.html": {
+    "mtime": 1769065588.4705977,
+    "ast_hash": "d3e9430c19668ba51808c09c28acda2f",
+    "semantic_hash": "d3e9430c19668ba51808c09c28acda2f"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/pressure_admin.html": {
+    "mtime": 1770898676.9232156,
+    "ast_hash": "c03e732f0f53244c9cc98a866b86f2cd",
+    "semantic_hash": "c03e732f0f53244c9cc98a866b86f2cd"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/chapter_panel_demo.html": {
+    "mtime": 1779253616.774611,
+    "ast_hash": "e2a68f07f888a9df0b91b6be569338cf",
+    "semantic_hash": "e2a68f07f888a9df0b91b6be569338cf"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/customer_daily.html": {
+    "mtime": 1782640970.0,
+    "ast_hash": "bddf4230317949708150bab0a0eed6ce",
+    "semantic_hash": "bddf4230317949708150bab0a0eed6ce"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/admin_logins.html": {
+    "mtime": 1773850124.0,
+    "ast_hash": "6ca8539d1986f915102329bcbb960af2",
+    "semantic_hash": "6ca8539d1986f915102329bcbb960af2"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/register.html": {
+    "mtime": 1764869112.0,
+    "ast_hash": "cd5106bdffd93cc74c2143dafd8f254a",
+    "semantic_hash": "cd5106bdffd93cc74c2143dafd8f254a"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/graphify-out/converted/\u0428\u0430\u0431\u043b\u043e\u043d_\u0406\u043c\u043f\u043e\u0440\u0442_\u041e\u0431\u043b\u0430\u0434\u043d\u0430\u043d\u043d\u044f_51079381.md": {
+    "mtime": 1783066693.2527845,
+    "ast_hash": "cea670bc31d669421eb2e0791d7fd638",
+    "semantic_hash": "cea670bc31d669421eb2e0791d7fd638"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/login.html": {
+    "mtime": 1764848858.0,
+    "ast_hash": "a293b49d7c6ae8e448762fc1b4407c84",
+    "semantic_hash": "a293b49d7c6ae8e448762fc1b4407c84"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/admin_map.html": {
+    "mtime": 1777201896.1170127,
+    "ast_hash": "aa60d9bb2ae710b38b92bcb8d15e9fbc",
+    "semantic_hash": "aa60d9bb2ae710b38b92bcb8d15e9fbc"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/admin_reagents.html": {
+    "mtime": 1774011862.0,
+    "ast_hash": "76ac97deea59683a61b2f7fb883e6072",
+    "semantic_hash": "76ac97deea59683a61b2f7fb883e6072"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/daily_report.html": {
+    "mtime": 1773832990.288412,
+    "ast_hash": "7d7bc7f3fc0f4e15e527ca0a2add9ae7",
+    "semantic_hash": "7d7bc7f3fc0f4e15e527ca0a2add9ae7"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/visual.html": {
+    "mtime": 1779091616.7023978,
+    "ast_hash": "77135137e8deee7ce75751068e3a9e09",
+    "semantic_hash": "77135137e8deee7ce75751068e3a9e09"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/equipment_admin.html": {
+    "mtime": 1768799812.4413717,
+    "ast_hash": "38c5672a7959439a13d521f2a5b66712",
+    "semantic_hash": "38c5672a7959439a13d521f2a5b66712"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/adaptation_wizard.html": {
+    "mtime": 1783066411.8218813,
+    "ast_hash": "fa5f2818d9dd2221a43c8c83562267b3",
+    "semantic_hash": ""
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/customer_upload.html": {
+    "mtime": 1779000124.3093092,
+    "ast_hash": "fb7ab816cf9ba2d8e1fe60cd7132649e",
+    "semantic_hash": "fb7ab816cf9ba2d8e1fe60cd7132649e"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/flow_analysis.html": {
+    "mtime": 1775200197.0,
+    "ast_hash": "51bcd3488fa50735625a7004d283da1b",
+    "semantic_hash": "51bcd3488fa50735625a7004d283da1b"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/adaptation_report.html": {
+    "mtime": 1780459646.9587762,
+    "ast_hash": "3f70ea06a31033f4f592f9a7c10f2d31",
+    "semantic_hash": "3f70ea06a31033f4f592f9a7c10f2d31"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/well.html": {
+    "mtime": 1780222378.4546366,
+    "ast_hash": "2e4d6ea6ca1938026b8f82feedc84d15",
+    "semantic_hash": "2e4d6ea6ca1938026b8f82feedc84d15"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/segment_test_minimal.html": {
+    "mtime": 1779262839.006878,
+    "ast_hash": "6ea6405ff203882a66331b2bdfd5557b",
+    "semantic_hash": "6ea6405ff203882a66331b2bdfd5557b"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/components/_chapter_panel.html": {
+    "mtime": 1779253479.846246,
+    "ast_hash": "6eb5bb399ef2511e6f3ef3bf02af6a61",
+    "semantic_hash": "6eb5bb399ef2511e6f3ef3bf02af6a61"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/documents/jobs.html": {
+    "mtime": 1773735215.6575124,
+    "ast_hash": "a4852df735df0ca35f1b7bdb3f607ef7",
+    "semantic_hash": "a4852df735df0ca35f1b7bdb3f607ef7"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/documents/index.html": {
+    "mtime": 1782985480.1052947,
+    "ast_hash": "4d3c4b89f55229464bb568f74315382e",
+    "semantic_hash": "4d3c4b89f55229464bb568f74315382e"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/documents/well_handover_detail.html": {
+    "mtime": 1776842987.5574746,
+    "ast_hash": "d57b350080d8c786cc2cc54e270a9ea2",
+    "semantic_hash": "d57b350080d8c786cc2cc54e270a9ea2"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/documents/equipment_detail.html": {
+    "mtime": 1769246537.6373024,
+    "ast_hash": "391b43a21bdc628429f944dff02fb1bd",
+    "semantic_hash": "391b43a21bdc628429f944dff02fb1bd"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/documents/well_handover_new.html": {
+    "mtime": 1776852131.466621,
+    "ast_hash": "e8d77298d40d5ff13243817fbd67c4a0",
+    "semantic_hash": "e8d77298d40d5ff13243817fbd67c4a0"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/documents/reagent_expense_new.html": {
+    "mtime": 1769368379.0957558,
+    "ast_hash": "2c6f950bf7f00404c4435fa8006d12c2",
+    "semantic_hash": "2c6f950bf7f00404c4435fa8006d12c2"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/documents/equipment_new.html": {
+    "mtime": 1772021737.734634,
+    "ast_hash": "80dfaaae3f0f28408cd16e9f60eddfe9",
+    "semantic_hash": "80dfaaae3f0f28408cd16e9f60eddfe9"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/documents/detail.html": {
+    "mtime": 1769374786.5204856,
+    "ast_hash": "dbdfb689528b622272af80300b90cb3a",
+    "semantic_hash": "dbdfb689528b622272af80300b90cb3a"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.backup_before_chapter_render/customer_daily.html": {
+    "mtime": 1779258185.4312692,
+    "ast_hash": "fbd2e2ccb73f4d24ddcc9fba17c2c280",
+    "semantic_hash": "fbd2e2ccb73f4d24ddcc9fba17c2c280"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.backup_before_chapter_render/adaptation_wizard.html": {
+    "mtime": 1779258185.4374824,
+    "ast_hash": "5b6a161bdb7466abe9ae096b089dea2a",
+    "semantic_hash": "5b6a161bdb7466abe9ae096b089dea2a"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/docs/TZ_pressure_ingest_api.md": {
+    "mtime": 1774431802.0,
+    "ast_hash": "d4c8ea9e042f08e65030b82c1c2217c0",
+    "semantic_hash": "d4c8ea9e042f08e65030b82c1c2217c0"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/docs/TIMELINE_BUILDER.md": {
+    "mtime": 1779391810.476313,
+    "ast_hash": "1a821a9666a763dda8f1a4a2d13fc942",
+    "semantic_hash": "1a821a9666a763dda8f1a4a2d13fc942"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/docs/TODO_SQLITE_PRESSURE_ANALYSIS.md": {
+    "mtime": 1770620444.8679216,
+    "ast_hash": "285b6929835d83be8e04a113467bb726",
+    "semantic_hash": "285b6929835d83be8e04a113467bb726"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/docs/segment_blocks_widget.md": {
+    "mtime": 1779457797.1098921,
+    "ast_hash": "aafda6b75d182fe411a14cb122715c45",
+    "semantic_hash": "aafda6b75d182fe411a14cb122715c45"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/docs/algorithm_snapshot_save.md": {
+    "mtime": 1779627376.8556118,
+    "ast_hash": "fb66f9d11ceba4898345f5150e39c8e9",
+    "semantic_hash": "fb66f9d11ceba4898345f5150e39c8e9"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/docs/criteria_rose_widget.md": {
+    "mtime": 1779510550.5292337,
+    "ast_hash": "027837f14448f803c83304ec440a554f",
+    "semantic_hash": "027837f14448f803c83304ec440a554f"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/docs/README_MCP.md": {
+    "mtime": 1771195739.897575,
+    "ast_hash": "26b5e286a0be6fbe844578d65b7c88c8",
+    "semantic_hash": "26b5e286a0be6fbe844578d65b7c88c8"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/docs/INSTRUCTION_raspberry_pi_setup.md": {
+    "mtime": 1774431855.0,
+    "ast_hash": "02a41247d465b957f8125cc31b234e98",
+    "semantic_hash": "02a41247d465b957f8125cc31b234e98"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/docs/algorithm_b4_segment.md": {
+    "mtime": 1779627383.2692955,
+    "ast_hash": "4ce087179ede461ab4d7c2161f730cee",
+    "semantic_hash": "4ce087179ede461ab4d7c2161f730cee"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/docs/observation_segment_integration.md": {
+    "mtime": 1779512987.0660965,
+    "ast_hash": "c44936ba555b9e5ea4901e2f066908b2",
+    "semantic_hash": "c44936ba555b9e5ea4901e2f066908b2"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/docs/PRESSURE_TILE_PROMPT.md": {
+    "mtime": 1770905790.7265143,
+    "ast_hash": "20138b2b4fd3e8d262c53d12b0786683",
+    "semantic_hash": "20138b2b4fd3e8d262c53d12b0786683"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/docs/FLOW_RATE_INTEGRATION.md": {
+    "mtime": 1771202764.880875,
+    "ast_hash": "a981794bb6dec87da8e1859736499159",
+    "semantic_hash": "a981794bb6dec87da8e1859736499159"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/docs/site_description.html": {
+    "mtime": 1771515612.499074,
+    "ast_hash": "c905533070ce86fea797ea2e4066d65f",
+    "semantic_hash": "c905533070ce86fea797ea2e4066d65f"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/docs/algorithm_b2_baseline.md": {
+    "mtime": 1779626680.6345878,
+    "ast_hash": "8c5ff48ffd6fc73adea92d5652b0eafd",
+    "semantic_hash": "8c5ff48ffd6fc73adea92d5652b0eafd"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/docs/observation_blocks_comparison.md": {
+    "mtime": 1779626798.3750958,
+    "ast_hash": "44b1b62c137eb0373136faad5b067601",
+    "semantic_hash": "44b1b62c137eb0373136faad5b067601"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/docs/contracts/segment_snapshot_contract.md": {
+    "mtime": 1779185202.3459268,
+    "ast_hash": "a9804ef02bd832dbd7078bf6d90c9b2a",
+    "semantic_hash": "a9804ef02bd832dbd7078bf6d90c9b2a"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/docs/contracts/observation_block_contract.md": {
+    "mtime": 1779198258.3205297,
+    "ast_hash": "89e6e0067712dda4a11cdac3a398d3a5",
+    "semantic_hash": "89e6e0067712dda4a11cdac3a398d3a5"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/docs/tz/TZ_observation_layout_architecture.md": {
+    "mtime": 1779198272.394821,
+    "ast_hash": "4686a2f91b91344da54859658a35da25",
+    "semantic_hash": "4686a2f91b91344da54859658a35da25"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/docs/tz/ADAPTATION_CHAPTER_SPEC.md": {
+    "mtime": 1780039026.3082287,
+    "ast_hash": "a4e70565f4f7a5626566ebe2a21a8ea3",
+    "semantic_hash": "a4e70565f4f7a5626566ebe2a21a8ea3"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.backup_before_twopanel/customer_daily.html": {
+    "mtime": 1779000075.287712,
+    "ast_hash": "a7f6304f78a22077e3d96f92f37a2579",
+    "semantic_hash": "a7f6304f78a22077e3d96f92f37a2579"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/generated/pdf/\u0410\u0423\u041e-43-202601-002_equipment.pdf": {
+    "mtime": 1768550794.7571678,
+    "ast_hash": "49c8b404b1ed9b17d85e07f0d34efb9a",
+    "semantic_hash": "49c8b404b1ed9b17d85e07f0d34efb9a"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/generated/pdf/\u0410\u0423\u041e-87-202601-001_equipment.pdf": {
+    "mtime": 1768551209.9548812,
+    "ast_hash": "efe7793a920f76df510bb1983af10983",
+    "semantic_hash": "efe7793a920f76df510bb1983af10983"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/generated/pdf/\u0410\u0423\u041e-48-202601-001_equipment.pdf": {
+    "mtime": 1768550947.502424,
+    "ast_hash": "8bd33eddb0788b35a44832f2baca8e53",
+    "semantic_hash": "8bd33eddb0788b35a44832f2baca8e53"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/callgraph.svg": {
+    "mtime": 1780143631.9521194,
+    "ast_hash": "9bb7084b2645ea3bef54abc8e1ed8aa1",
+    "semantic_hash": "9bb7084b2645ea3bef54abc8e1ed8aa1"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/deps.svg": {
+    "mtime": 1780143395.086092,
+    "ast_hash": "7f9b9a773b94babff4f0cf6960547dcd",
+    "semantic_hash": "7f9b9a773b94babff4f0cf6960547dcd"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/generated/observation_charts/obs_200_segment_chart.png": {
+    "mtime": 1779226615.2970695,
+    "ast_hash": "eea35c898732e43611ed81c253d7e877",
+    "semantic_hash": "eea35c898732e43611ed81c253d7e877"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/generated/observation_charts/obs_199_period_compare_b1.png": {
+    "mtime": 1779226615.2262187,
+    "ast_hash": "5312d1e6e0f0d824cf5e4a4337082cf8",
+    "semantic_hash": "5312d1e6e0f0d824cf5e4a4337082cf8"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/generated/observation_charts/obs_198_baseline_metrics.png": {
+    "mtime": 1779226615.2121186,
+    "ast_hash": "2000b2379d172d55a04ae4998f35c46d",
+    "semantic_hash": "2000b2379d172d55a04ae4998f35c46d"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/generated/observation_charts/obs_159_baseline_metrics.png": {
+    "mtime": 1779224527.7993534,
+    "ast_hash": "2000b2379d172d55a04ae4998f35c46d",
+    "semantic_hash": "2000b2379d172d55a04ae4998f35c46d"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/generated/observation_charts/obs_220_segment_chart.png": {
+    "mtime": 1779226922.441087,
+    "ast_hash": "07a098e35b5910cb9ef919712b364c7d",
+    "semantic_hash": "07a098e35b5910cb9ef919712b364c7d"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/generated/observation_charts/obs_219_baseline_metrics.png": {
+    "mtime": 1779226727.8359442,
+    "ast_hash": "2000b2379d172d55a04ae4998f35c46d",
+    "semantic_hash": "2000b2379d172d55a04ae4998f35c46d"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/css/leaflet/marker-icon.png": {
+    "mtime": 1763538525.0,
+    "ast_hash": "2273e3d8ad9264b7daa5bdbf8e6b47f8",
+    "semantic_hash": "2273e3d8ad9264b7daa5bdbf8e6b47f8"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/css/leaflet/marker-icon-2x.png": {
+    "mtime": 1763538534.0,
+    "ast_hash": "401d815dc206b8dc1b17cd0e37695975",
+    "semantic_hash": "401d815dc206b8dc1b17cd0e37695975"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/css/leaflet/marker-shadow.png": {
+    "mtime": 1763538549.0,
+    "ast_hash": "44a526eed258222515aa21eaffd14a96",
+    "semantic_hash": "44a526eed258222515aa21eaffd14a96"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/img/gaswell_bg.jpg": {
+    "mtime": 1760609467.0,
+    "ast_hash": "0075a7870b243796bf44163c83707243",
+    "semantic_hash": "0075a7870b243796bf44163c83707243"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/img/logo.svg": {
+    "mtime": 1724700105.0,
+    "ast_hash": "1616b9b7aed363109dc5016807dd5017",
+    "semantic_hash": "1616b9b7aed363109dc5016807dd5017"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/icons/SMOD_1.svg": {
+    "mtime": 1768998478.6151812,
+    "ast_hash": "6db9ff0a9f02ccaefc71ef3a9fb7f8c3",
+    "semantic_hash": "6db9ff0a9f02ccaefc71ef3a9fb7f8c3"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/icons/SMOD.png": {
+    "mtime": 1768995326.0064137,
+    "ast_hash": "41ad835ffe1fea42b3eefce83d2a3dba",
+    "semantic_hash": "41ad835ffe1fea42b3eefce83d2a3dba"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/icons/pngegg-2.png": {
+    "mtime": 1764143428.0,
+    "ast_hash": "ab582f538677ba3fcf17b073e4c278fd",
+    "semantic_hash": "ab582f538677ba3fcf17b073e4c278fd"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/icons/manometr.png": {
+    "mtime": 1764201996.0,
+    "ast_hash": "eaf1f5c7c747149fbf40ff8e2b53a823",
+    "semantic_hash": "eaf1f5c7c747149fbf40ff8e2b53a823"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/icons/sensor.png": {
+    "mtime": 1764143288.0,
+    "ast_hash": "73144243faf07a2d27473acc54daa181",
+    "semantic_hash": "73144243faf07a2d27473acc54daa181"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/icons/\u0421SMOD_1.png": {
+    "mtime": 1769001306.0138075,
+    "ast_hash": "6db9ff0a9f02ccaefc71ef3a9fb7f8c3",
+    "semantic_hash": "6db9ff0a9f02ccaefc71ef3a9fb7f8c3"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/icons/gateway_3.png": {
+    "mtime": 1764202333.0,
+    "ast_hash": "838c49441f0e46e132d1eb9299a272d5",
+    "semantic_hash": "838c49441f0e46e132d1eb9299a272d5"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/icons/WH_launcer.png": {
+    "mtime": 1768995296.571119,
+    "ast_hash": "35178a8e8591e73da07f4e45c2469791",
+    "semantic_hash": "35178a8e8591e73da07f4e45c2469791"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/icons/WH_launcher_1.png": {
+    "mtime": 1769001117.4372036,
+    "ast_hash": "ecabfb3721923194d6710d91129bab2a",
+    "semantic_hash": "ecabfb3721923194d6710d91129bab2a"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/tests/test_irv_block_render_e2e.py": {
+    "mtime": 1780518937.69261,
+    "ast_hash": "b96a4ee7783d4ed4018bfc8908602423",
+    "semantic_hash": "b96a4ee7783d4ed4018bfc8908602423"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/tests/test_block_view_charts_e2e.py": {
+    "mtime": 1780492646.044053,
+    "ast_hash": "fc4f030ec053d7c1fa191bfcd9fdeabe",
+    "semantic_hash": "fc4f030ec053d7c1fa191bfcd9fdeabe"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/tests/test_modal_exit_e2e.py": {
+    "mtime": 1780478549.6011808,
+    "ast_hash": "030a377a53e243cd28ad1fc5b7b83304",
+    "semantic_hash": "030a377a53e243cd28ad1fc5b7b83304"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/tests/test_adaptation_methods.py": {
+    "mtime": 1780483435.670083,
+    "ast_hash": "b1374364e2f5ebbdee804c578093b923",
+    "semantic_hash": "b1374364e2f5ebbdee804c578093b923"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/tests/test_flow_regression.py": {
+    "mtime": 1780222378.4556975,
+    "ast_hash": "e38083d79644e0e77c15797da3947b46",
+    "semantic_hash": "e38083d79644e0e77c15797da3947b46"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/tests/golden/flow_baseline_2026_03.json": {
+    "mtime": 1780222378.4552066,
+    "ast_hash": "3e1032fdc30d4f645b57fec9de63284f",
+    "semantic_hash": "3e1032fdc30d4f645b57fec9de63284f"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/utils/ocr_day_report_pdf.py": {
+    "mtime": 1780846890.4802287,
+    "ast_hash": "f028ca9b9c85835ed2523292fc7df83f",
+    "semantic_hash": "f028ca9b9c85835ed2523292fc7df83f"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/utils/ocr_data/well2ggu.json": {
+    "mtime": 1780844717.3056762,
+    "ast_hash": "437d2308f3b8f76b61827cf2f57762e7",
+    "semantic_hash": "437d2308f3b8f76b61827cf2f57762e7"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/utils/ocr_data/well_registry.json": {
+    "mtime": 1780844717.308876,
+    "ast_hash": "1d8ca47275983223f0f674756a40b838",
+    "semantic_hash": "1d8ca47275983223f0f674756a40b838"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/js/chapter_analysis_modal.js": {
+    "mtime": 1780484333.6267657,
+    "ast_hash": "095f380401d0c496dc4b026b66f8a0d0",
+    "semantic_hash": "095f380401d0c496dc4b026b66f8a0d0"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/js/chapter_analysis_catalog.js": {
+    "mtime": 1780473076.886331,
+    "ast_hash": "a4dfd64370113d21d2cb36fb1df9b448",
+    "semantic_hash": "a4dfd64370113d21d2cb36fb1df9b448"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/scripts/graph_freshness_hook.sh": {
+    "mtime": 1781104142.666498,
+    "ast_hash": "9f25540aef368eba67bb582fa066e0bb",
+    "semantic_hash": "9f25540aef368eba67bb582fa066e0bb"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/scripts/ocr_daily_reports_batch.py": {
+    "mtime": 1780847738.5062706,
+    "ast_hash": "905270a0ec40223596bb16dbec38f3d0",
+    "semantic_hash": "905270a0ec40223596bb16dbec38f3d0"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/scripts/test_q_fix_comparison.py": {
+    "mtime": 1780464967.1455586,
+    "ast_hash": "1ba95c61fc6beb8fc85714764dc8c3ea",
+    "semantic_hash": "1ba95c61fc6beb8fc85714764dc8c3ea"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/CODEMAP.md": {
+    "mtime": 1780222378.4491477,
+    "ast_hash": "5f51fa23f56135e3a7493d592321472b",
+    "semantic_hash": "5f51fa23f56135e3a7493d592321472b"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/HANDOFF.md": {
+    "mtime": 1780469182.521666,
+    "ast_hash": "a3fe30bee787b3a0444025e09d461271",
+    "semantic_hash": "a3fe30bee787b3a0444025e09d461271"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/handoffs/HANDOFF_standalone-5c4b8808_segment-analysis-adaptation_2026-06-02.md": {
+    "mtime": 1780431126.217747,
+    "ast_hash": "7ee3b3fea89a6f41db9d7444ba415c22",
+    "semantic_hash": "7ee3b3fea89a6f41db9d7444ba415c22"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.claude/agents/Router.md": {
+    "mtime": 1780469969.0169356,
+    "ast_hash": "8be879f3bce100764a287b50c4eddabf",
+    "semantic_hash": "8be879f3bce100764a287b50c4eddabf"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/docs/\u0421\u0442\u0430\u0440\u0442 \u043d\u043e\u0432\u043e\u0433\u043e \u0447\u0430\u0442\u0430 \u2014 CODEMAP \u0438 \u0433\u0440\u0430\u0444.md": {
+    "mtime": 1780222734.643897,
+    "ast_hash": "30c4b1a5b5b23479bb279954715e9360",
+    "semantic_hash": "30c4b1a5b5b23479bb279954715e9360"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/docs/tz/TZ_chapter_tiles_redesign.md": {
+    "mtime": 1780472344.714029,
+    "ast_hash": "7c6d24475dabefd77b9d97f87169e8a8",
+    "semantic_hash": "7c6d24475dabefd77b9d97f87169e8a8"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/docs/tz/SCENARIO_chapter_tiles_step5.md": {
+    "mtime": 1780476651.1120522,
+    "ast_hash": "66de755facdda9d285edb163aea4f0bb",
+    "semantic_hash": "66de755facdda9d285edb163aea4f0bb"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/\u041f\u0440\u043e\u0435\u043a\u0442_\u041d\u041f\u041a_\u0413\u0438\u0434\u0440\u043e\u0441\u0442\u0430\u0442\u0438\u043a\u0430/11_\u0421\u043a\u0438\u043b\u043b_\u043f\u0440\u043e\u0435\u043a\u0442\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u044f.md": {
+    "mtime": 1780235225.8937755,
+    "ast_hash": "e3a5df5e46ecd6c371357acee2a7e953",
+    "semantic_hash": "e3a5df5e46ecd6c371357acee2a7e953"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/\u041f\u0440\u043e\u0435\u043a\u0442_\u041d\u041f\u041a_\u0413\u0438\u0434\u0440\u043e\u0441\u0442\u0430\u0442\u0438\u043a\u0430/03_\u0413\u0438\u0434\u0440\u0430\u0432\u043b\u0438\u0447\u0435\u0441\u043a\u0430\u044f_\u0441\u0445\u0435\u043c\u0430_\u04133.md": {
+    "mtime": 1780235044.7727036,
+    "ast_hash": "48c0f90dbc8d1ac665bdf26b7178f476",
+    "semantic_hash": "48c0f90dbc8d1ac665bdf26b7178f476"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/\u041f\u0440\u043e\u0435\u043a\u0442_\u041d\u041f\u041a_\u0413\u0438\u0434\u0440\u043e\u0441\u0442\u0430\u0442\u0438\u043a\u0430/07_\u0422\u0422\u0425_\u0438_\u043e\u0431\u0437\u043e\u0440.md": {
+    "mtime": 1780402955.1270907,
+    "ast_hash": "1c2008641974f167e88f292760b88001",
+    "semantic_hash": "1c2008641974f167e88f292760b88001"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/\u041f\u0440\u043e\u0435\u043a\u0442_\u041d\u041f\u041a_\u0413\u0438\u0434\u0440\u043e\u0441\u0442\u0430\u0442\u0438\u043a\u0430/_README.md": {
+    "mtime": 1780403011.2021773,
+    "ast_hash": "1785be2d08f0637087c50b3cbc13d142",
+    "semantic_hash": "1785be2d08f0637087c50b3cbc13d142"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/\u041f\u0440\u043e\u0435\u043a\u0442_\u041d\u041f\u041a_\u0413\u0438\u0434\u0440\u043e\u0441\u0442\u0430\u0442\u0438\u043a\u0430/02_\u0420\u0430\u0441\u0447\u0451\u0442\u043d\u043e-\u043f\u043e\u044f\u0441\u043d\u0438\u0442\u0435\u043b\u044c\u043d\u0430\u044f_\u0437\u0430\u043f\u0438\u0441\u043a\u0430.md": {
+    "mtime": 1780235024.3104827,
+    "ast_hash": "d1090ee42626c12d27d13daa8c5353b4",
+    "semantic_hash": "d1090ee42626c12d27d13daa8c5353b4"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/\u041f\u0440\u043e\u0435\u043a\u0442_\u041d\u041f\u041a_\u0413\u0438\u0434\u0440\u043e\u0441\u0442\u0430\u0442\u0438\u043a\u0430/01_\u0422\u0435\u0445\u043d\u0438\u0447\u0435\u0441\u043a\u043e\u0435_\u043e\u043f\u0438\u0441\u0430\u043d\u0438\u0435.md": {
+    "mtime": 1780234990.7366297,
+    "ast_hash": "509df20b58b8c6950541512660846e42",
+    "semantic_hash": "509df20b58b8c6950541512660846e42"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/\u041f\u0440\u043e\u0435\u043a\u0442_\u041d\u041f\u041a_\u0413\u0438\u0434\u0440\u043e\u0441\u0442\u0430\u0442\u0438\u043a\u0430/10_\u041a\u0430\u043b\u044c\u043a\u0443\u043b\u044f\u0442\u043e\u0440_\u043d\u0430\u0433\u0440\u0443\u0437\u043e\u043a.md": {
+    "mtime": 1780402994.7572677,
+    "ast_hash": "38bb74a8931d02c2655beb5bab9feacd",
+    "semantic_hash": "38bb74a8931d02c2655beb5bab9feacd"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/\u041f\u0440\u043e\u0435\u043a\u0442_\u041d\u041f\u041a_\u0413\u0438\u0434\u0440\u043e\u0441\u0442\u0430\u0442\u0438\u043a\u0430/04_\u042d\u043b\u0435\u043a\u0442\u0440\u0438\u0447\u0435\u0441\u043a\u0430\u044f_\u0441\u0445\u0435\u043c\u0430_\u042d3.md": {
+    "mtime": 1780235068.1692648,
+    "ast_hash": "00970f17cfd35f691572dbbf9916919a",
+    "semantic_hash": "00970f17cfd35f691572dbbf9916919a"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/\u041f\u0440\u043e\u0435\u043a\u0442_\u041d\u041f\u041a_\u0413\u0438\u0434\u0440\u043e\u0441\u0442\u0430\u0442\u0438\u043a\u0430/00_\u0413\u043b\u0430\u0432\u043d\u0430\u044f.md": {
+    "mtime": 1780402123.4399529,
+    "ast_hash": "9e863eaf8d0b717e979ccffc990e13a3",
+    "semantic_hash": "9e863eaf8d0b717e979ccffc990e13a3"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/\u041f\u0440\u043e\u0435\u043a\u0442_\u041d\u041f\u041a_\u0413\u0438\u0434\u0440\u043e\u0441\u0442\u0430\u0442\u0438\u043a\u0430/06_\u0421\u043f\u0435\u0446\u0438\u0444\u0438\u043a\u0430\u0446\u0438\u044f_\u0443\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u0438\u044f.md": {
+    "mtime": 1780235117.0678444,
+    "ast_hash": "04e4264358654fe828b6faafbd34c069",
+    "semantic_hash": "04e4264358654fe828b6faafbd34c069"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/\u041f\u0440\u043e\u0435\u043a\u0442_\u041d\u041f\u041a_\u0413\u0438\u0434\u0440\u043e\u0441\u0442\u0430\u0442\u0438\u043a\u0430/05_\u0422\u0435\u043f\u043b\u043e\u0432\u043e\u0439_\u0440\u0430\u0441\u0447\u0451\u0442.md": {
+    "mtime": 1780235089.5983973,
+    "ast_hash": "22141ed3d3ddd6ac2c9de7ebe590502d",
+    "semantic_hash": "22141ed3d3ddd6ac2c9de7ebe590502d"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/\u041f\u0440\u043e\u0435\u043a\u0442_\u041d\u041f\u041a_\u0413\u0438\u0434\u0440\u043e\u0441\u0442\u0430\u0442\u0438\u043a\u0430/09_\u0417\u0430\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0435_T25.md": {
+    "mtime": 1780402966.955982,
+    "ast_hash": "a8af8515682e4d089bd4766278917186",
+    "semantic_hash": "a8af8515682e4d089bd4766278917186"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/\u041f\u0440\u043e\u0435\u043a\u0442_\u041d\u041f\u041a_\u0413\u0438\u0434\u0440\u043e\u0441\u0442\u0430\u0442\u0438\u043a\u0430/HANDOFF.md": {
+    "mtime": 1780403002.4406915,
+    "ast_hash": "ed7ff77ca98425f32e9858b83113047c",
+    "semantic_hash": "ed7ff77ca98425f32e9858b83113047c"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/\u041f\u0440\u043e\u0435\u043a\u0442_\u041d\u041f\u041a_\u0413\u0438\u0434\u0440\u043e\u0441\u0442\u0430\u0442\u0438\u043a\u0430/08_\u041f\u0430\u0442\u0435\u043d\u0442\u043e\u0441\u043f\u043e\u0441\u043e\u0431\u043d\u043e\u0441\u0442\u044c.md": {
+    "mtime": 1780235168.2308302,
+    "ast_hash": "47a0b9a1235beba86fb2f174e1e52079",
+    "semantic_hash": "47a0b9a1235beba86fb2f174e1e52079"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/tests/test_pressure_sync_step.py": {
+    "mtime": 1781156917.566912,
+    "ast_hash": "941d0a117076460bf2c4e43617daf8ac",
+    "semantic_hash": "941d0a117076460bf2c4e43617daf8ac"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/tests/test_staleness_alert.py": {
+    "mtime": 1781156983.716946,
+    "ast_hash": "7c1918ad964f82ae243cf54088970dae",
+    "semantic_hash": "7c1918ad964f82ae243cf54088970dae"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/js/block_reorder.js": {
+    "mtime": 1781673125.7497509,
+    "ast_hash": "79df4d271227997861a47df6b2f2c460",
+    "semantic_hash": "79df4d271227997861a47df6b2f2c460"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/js/sensor_customer_comparison.js": {
+    "mtime": 1782474090.0,
+    "ast_hash": "13c21e5be15cf22c61fe0808d9a3435e",
+    "semantic_hash": "13c21e5be15cf22c61fe0808d9a3435e"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/adaptation_report_preview.html": {
+    "mtime": 1781611042.3592598,
+    "ast_hash": "6a02b29d47ef74e333971e37fbe0ac0d",
+    "semantic_hash": "6a02b29d47ef74e333971e37fbe0ac0d"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/components/_sensor_customer_modal.html": {
+    "mtime": 1782368015.0,
+    "ast_hash": "fa5926729d31b82cec65ca0584ce305c",
+    "semantic_hash": "fa5926729d31b82cec65ca0584ce305c"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/analysis/concept_pulse.png": {
+    "mtime": 1781356006.0310907,
+    "ast_hash": "e4d6b01bbb872659f12a8e8e8e745502",
+    "semantic_hash": "e4d6b01bbb872659f12a8e8e8e745502"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.claude/hooks/mark_graph_read.sh": {
+    "mtime": 1781757327.7025077,
+    "ast_hash": "69a28f08998bebd7861f5d0c0f0e28d8",
+    "semantic_hash": "69a28f08998bebd7861f5d0c0f0e28d8"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.claude/hooks/verify_before_edit.sh": {
+    "mtime": 1781757327.7013159,
+    "ast_hash": "190546194da196517ac8f27886d387b2",
+    "semantic_hash": "190546194da196517ac8f27886d387b2"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.claude/hooks/verify_before_stop.sh": {
+    "mtime": 1781757327.7036602,
+    "ast_hash": "bbd202136f44d3af24c601413edd3e54",
+    "semantic_hash": "bbd202136f44d3af24c601413edd3e54"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/routers/monthly_report.py": {
+    "mtime": 1781698768.1065946,
+    "ast_hash": "eb6af6f0433322384d72b9fcaa23b1f2",
+    "semantic_hash": "eb6af6f0433322384d72b9fcaa23b1f2"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/routers/period_report.py": {
+    "mtime": 1781804978.4841661,
+    "ast_hash": "272df4d1613e6f304c08aacb0939c7a5",
+    "semantic_hash": "272df4d1613e6f304c08aacb0939c7a5"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/period_report.py": {
+    "mtime": 1781804676.2353017,
+    "ast_hash": "7bffd6744a0a3fd49270238686876baf",
+    "semantic_hash": "7bffd6744a0a3fd49270238686876baf"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/segment_descriptions.py": {
+    "mtime": 1781974646.300892,
+    "ast_hash": "708248dd53d85b30d74cb283258c8fce",
+    "semantic_hash": "708248dd53d85b30d74cb283258c8fce"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/monthly_report_service.py": {
+    "mtime": 1781698737.9532473,
+    "ast_hash": "13e20a3892858a2d67b25fa20fbd4651",
+    "semantic_hash": "13e20a3892858a2d67b25fa20fbd4651"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/p2r4d6r8t0y2_add_period_report.py": {
+    "mtime": 1781804822.9237673,
+    "ast_hash": "27ce45a2932006ce07944e643a5335e4",
+    "semantic_hash": "27ce45a2932006ce07944e643a5335e4"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/m1r2p3o4t5y6_add_monthly_report.py": {
+    "mtime": 1781699324.2206903,
+    "ast_hash": "8515ab9e3d65307ab32268df6f388664",
+    "semantic_hash": "8515ab9e3d65307ab32268df6f388664"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/ADAPTATION_REPORT_VARS.md": {
+    "mtime": 1781700316.157137,
+    "ast_hash": "6a88daaa9b645f1c916750aef6ae8873",
+    "semantic_hash": "6a88daaa9b645f1c916750aef6ae8873"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/handoffs/HANDOFF_segment_descriptions_lifecycle_2026-06-19.md": {
+    "mtime": 1781858424.780604,
+    "ast_hash": "a2506a9a3c6fc87ee706343a3d7578cd",
+    "semantic_hash": "a2506a9a3c6fc87ee706343a3d7578cd"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/handoffs/HANDOFF_standalone-5c4b8808_segment-fix-delete_2026-06-17.md": {
+    "mtime": 1781698662.198776,
+    "ast_hash": "0f96bab7f3df32a09cf5cf24a19ad079",
+    "semantic_hash": "0f96bab7f3df32a09cf5cf24a19ad079"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/handoffs/HANDOFF_adaptation_segment_2026-06-18.md": {
+    "mtime": 1781799316.6355753,
+    "ast_hash": "b0bd98e9bbef5ba6c4cc4507e8aa0bda",
+    "semantic_hash": "b0bd98e9bbef5ba6c4cc4507e8aa0bda"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/handoffs/HANDOFF_standalone-5c4b8808_observation-block-restore_2026-06-18.md": {
+    "mtime": 1781765711.3650098,
+    "ast_hash": "9dc24569c81ee60ed3a0b3c65a92a933",
+    "semantic_hash": "9dc24569c81ee60ed3a0b3c65a92a933"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.claude/skills/karpathy-guidelines/SKILL.md": {
+    "mtime": 1781757212.3569481,
+    "ast_hash": "568fe33228692e85543530ce376f695f",
+    "semantic_hash": "568fe33228692e85543530ce376f695f"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/monthly_report_wizard.html": {
+    "mtime": 1781698896.3241954,
+    "ast_hash": "caee9df71cf287d8d360e359b5aaf14f",
+    "semantic_hash": "caee9df71cf287d8d360e359b5aaf14f"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/docs/POSTMORTEM_2026-06-18_period_vs_segment.md": {
+    "mtime": 1781772856.4514296,
+    "ast_hash": "a8c93b33f0c2c48cdbd197124168f656",
+    "semantic_hash": "a8c93b33f0c2c48cdbd197124168f656"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/tools/parity_check.py": {
+    "mtime": 1782138184.0257888,
+    "ast_hash": "20106eaae46621e1b1ea1266869dfe83",
+    "semantic_hash": "20106eaae46621e1b1ea1266869dfe83"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/routers/param_correlation.py": {
+    "mtime": 1782285912.0,
+    "ast_hash": "5d26633a76a77bfb9ba037a50d870d76",
+    "semantic_hash": "5d26633a76a77bfb9ba037a50d870d76"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/routers/pressure_spectrum.py": {
+    "mtime": 1782287288.0,
+    "ast_hash": "d3ef90d1ffff08b2e910a2ca0c40f801",
+    "semantic_hash": "d3ef90d1ffff08b2e910a2ca0c40f801"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/js/pressure_spectrum_widget.js": {
+    "mtime": 1782474104.0,
+    "ast_hash": "86aea5e7fe558ca68db29be398349a77",
+    "semantic_hash": "86aea5e7fe558ca68db29be398349a77"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/js/param_correlation_widget.js": {
+    "mtime": 1782474076.0,
+    "ast_hash": "65dd7b2295e1353198a96b66339f1c37",
+    "semantic_hash": "65dd7b2295e1353198a96b66339f1c37"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/vendor/plotly-2.32.0.min.js": {
+    "mtime": 1782074678.251787,
+    "ast_hash": "7cd0eaf71307cd89b1c886a8c9f9127e",
+    "semantic_hash": "7cd0eaf71307cd89b1c886a8c9f9127e"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/param_correlation_service.py": {
+    "mtime": 1782292749.0,
+    "ast_hash": "1e116762909e24aea1a5cb4142ec6b49",
+    "semantic_hash": "1e116762909e24aea1a5cb4142ec6b49"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/stability_rose_service.py": {
+    "mtime": 1782373267.0,
+    "ast_hash": "4fe1768c4fe8e6fab6699003b4920370",
+    "semantic_hash": "4fe1768c4fe8e6fab6699003b4920370"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/pressure_spectrum_service.py": {
+    "mtime": 1782287267.0,
+    "ast_hash": "b831a2323a5f694fbb028c340b24691e",
+    "semantic_hash": "b831a2323a5f694fbb028c340b24691e"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/plotly_png_service.py": {
+    "mtime": 1782677238.0,
+    "ast_hash": "12776c73ae707c1b56a15da5d954fa8c",
+    "semantic_hash": "12776c73ae707c1b56a15da5d954fa8c"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.restore_points/observation_2026-06-23/RESTORE.md": {
+    "mtime": 1782209989.0,
+    "ast_hash": "d2d3a9a8e26ff570de4025788bcf5d41",
+    "semantic_hash": "d2d3a9a8e26ff570de4025788bcf5d41"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.restore_points/observation_2026-06-23/git_status.txt": {
+    "mtime": 1782209454.0,
+    "ast_hash": "e394dd34ca234dd20c98134cd7f00929",
+    "semantic_hash": "e394dd34ca234dd20c98134cd7f00929"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.restore_points/observation_2026-06-23/HEAD.txt": {
+    "mtime": 1782209454.0,
+    "ast_hash": "3a3aabae38c3c4781f57ed92c913c371",
+    "semantic_hash": "3a3aabae38c3c4781f57ed92c913c371"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/AUDIT_adaptation_chapter_2026-06-23.md": {
+    "mtime": 1782224192.0,
+    "ast_hash": "75c762b95a13fd52c4c50e7aebef2877",
+    "semantic_hash": "75c762b95a13fd52c4c50e7aebef2877"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/SPEC_adaptation_chapter_redesign_2026-06-23.md": {
+    "mtime": 1782218121.0,
+    "ast_hash": "b892aa65caab357532f8da877601918e",
+    "semantic_hash": "b892aa65caab357532f8da877601918e"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/REQUIREMENTS_adaptation_2026-06-23.md": {
+    "mtime": 1782234291.0,
+    "ast_hash": "b62b139cc01780f6b8e3f3034ba90bfb",
+    "semantic_hash": "b62b139cc01780f6b8e3f3034ba90bfb"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/SEGMENTATION_ENGINES_MAP.md": {
+    "mtime": 1781868310.122785,
+    "ast_hash": "632f4ddff1fdf2511b92a9fff000d604",
+    "semantic_hash": "632f4ddff1fdf2511b92a9fff000d604"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/handoffs/HANDOFF_customer_chapter_map_2026-06-23.md": {
+    "mtime": 1782299136.0,
+    "ast_hash": "6ef563ddf924343d921f5510a7664721",
+    "semantic_hash": "6ef563ddf924343d921f5510a7664721"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/handoffs/HANDOFF_pdf_charts_via_plotly_2026-06-22.md": {
+    "mtime": 1782131430.4096706,
+    "ast_hash": "cf31f8743c3ebc31e97222e88fc9051d",
+    "semantic_hash": "cf31f8743c3ebc31e97222e88fc9051d"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/handoffs/MAP_observation_chapter_2026-06-23.md": {
+    "mtime": 1782217160.0,
+    "ast_hash": "ed4c81ebe51366cc7b6731559cc04277",
+    "semantic_hash": "ed4c81ebe51366cc7b6731559cc04277"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/handoffs/HANDOFF_segment_text_events_2026-06-21.md": {
+    "mtime": 1781993959.9133818,
+    "ast_hash": "13fa9c1c7b0f6568f0412beebe3826df",
+    "semantic_hash": "13fa9c1c7b0f6568f0412beebe3826df"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/handoffs/HANDOFF_standalone-788cc6e9_step8-period-reports_2026-06-19.md": {
+    "mtime": 1781870733.9809358,
+    "ast_hash": "c5f5db5b301b7538f46a7e480b68cb1c",
+    "semantic_hash": "c5f5db5b301b7538f46a7e480b68cb1c"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/handoffs/HANDOFF_adaptation_effectiveness_block_2026-06-21.md": {
+    "mtime": 1782034225.2902155,
+    "ast_hash": "d5e6531c94195e5a73e0823b849ac6de",
+    "semantic_hash": "d5e6531c94195e5a73e0823b849ac6de"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/handoffs/HANDOFF_adaptation_chapter_2026-06-24.md": {
+    "mtime": 1782251217.0,
+    "ast_hash": "df50301ccbe1eed9c2d4f6fda4d3b49d",
+    "semantic_hash": "df50301ccbe1eed9c2d4f6fda4d3b49d"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/handoffs/TASK_analytics_in_adaptation_2026-06-24.md": {
+    "mtime": 1782299203.0,
+    "ast_hash": "ea847c971a2721d54a38a4fd76d98712",
+    "semantic_hash": "ea847c971a2721d54a38a4fd76d98712"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/handoffs/HANDOFF_pdf_html_parity_2026-06-21.md": {
+    "mtime": 1782677030.0,
+    "ast_hash": "ea5e4431b5c7561b13d52991d864742c",
+    "semantic_hash": "ea5e4431b5c7561b13d52991d864742c"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/handoffs/HANDOFF_adaptation_chapter_2026-06-24_v2.md": {
+    "mtime": 1782299403.0,
+    "ast_hash": "6fbe7f0c0d72a2db47973a41b3b8a033",
+    "semantic_hash": "6fbe7f0c0d72a2db47973a41b3b8a033"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/handoffs/DIFF_observation_html_vs_pdf_2026-06-23.md": {
+    "mtime": 1782222804.0,
+    "ast_hash": "c47602858b6a5f6d059a5b852aa2856f",
+    "semantic_hash": "c47602858b6a5f6d059a5b852aa2856f"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/handoffs/HANDOFF_stability_rose_2026-06-24.md": {
+    "mtime": 1782299287.0,
+    "ast_hash": "29d75c6be85eb1f5d66a75a087679b00",
+    "semantic_hash": "29d75c6be85eb1f5d66a75a087679b00"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/handoffs/HANDOFF_analytics_blocks_2026-06-24.md": {
+    "mtime": 1782298134.0,
+    "ast_hash": "5cc43050606bef4f3ad009085be32797",
+    "semantic_hash": "5cc43050606bef4f3ad009085be32797"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/components/_pressure_spectrum_modal.html": {
+    "mtime": 1782308730.0,
+    "ast_hash": "dcb62349b66edaaab0f3e506e11a26a5",
+    "semantic_hash": "dcb62349b66edaaab0f3e506e11a26a5"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/components/_param_correlation_modal.html": {
+    "mtime": 1782292694.0,
+    "ast_hash": "6b4f345ff41468e8d5f626bbf584d66b",
+    "semantic_hash": "6b4f345ff41468e8d5f626bbf584d66b"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/\u041f\u0440\u043e\u0435\u043a\u0442_\u041d\u041f\u041a_\u0413\u0438\u0434\u0440\u043e\u0441\u0442\u0430\u0442\u0438\u043a\u0430/02_\u0420\u0430\u0441\u0447\u0435\u0308\u0442\u043d\u043e-\u043f\u043e\u044f\u0441\u043d\u0438\u0442\u0435\u043b\u044c\u043d\u0430\u044f_\u0437\u0430\u043f\u0438\u0441\u043a\u0430.md": {
+    "mtime": 1780235024.0,
+    "ast_hash": "d1090ee42626c12d27d13daa8c5353b4",
+    "semantic_hash": ""
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/\u041f\u0440\u043e\u0435\u043a\u0442_\u041d\u041f\u041a_\u0413\u0438\u0434\u0440\u043e\u0441\u0442\u0430\u0442\u0438\u043a\u0430/05_\u0422\u0435\u043f\u043b\u043e\u0432\u043e\u0438\u0306_\u0440\u0430\u0441\u0447\u0435\u0308\u0442.md": {
+    "mtime": 1780235089.0,
+    "ast_hash": "22141ed3d3ddd6ac2c9de7ebe590502d",
+    "semantic_hash": ""
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/generated/pdf/well128_adaptation_final.pdf": {
+    "mtime": 1782136752.1499298,
+    "ast_hash": "ecbbdecf1e42f7131319634d53d4ce52",
+    "semantic_hash": "ecbbdecf1e42f7131319634d53d4ce52"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/handoffs/TASK_period_report_chapter_2026-06-25.md": {
+    "mtime": 1782381302.0,
+    "ast_hash": "0fa17c79380c6408543d0055b723ec3c",
+    "semantic_hash": "0fa17c79380c6408543d0055b723ec3c"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/handoffs/HANDOFF_scc_spectrum_effectiveness_2026-06-25.md": {
+    "mtime": 1782557698.0,
+    "ast_hash": "1683614227e9cd82f711639597a5e60e",
+    "semantic_hash": "1683614227e9cd82f711639597a5e60e"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.restore_points/period_phase1_20260625_131018/backend/routers/adaptation_report.py": {
+    "mtime": 1782382218.0,
+    "ast_hash": "8f47e5e96804ef0c7ad8d5e3940b53b2",
+    "semantic_hash": "8f47e5e96804ef0c7ad8d5e3940b53b2"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.restore_points/period_phase1_20260625_131018/backend/static/js/chapter_render.js": {
+    "mtime": 1782382218.0,
+    "ast_hash": "8f75a38488214e0f6a2ee5531e468066",
+    "semantic_hash": "8f75a38488214e0f6a2ee5531e468066"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.restore_points/period_phase1_20260625_131018/backend/services/adaptation_report_service.py": {
+    "mtime": 1782382218.0,
+    "ast_hash": "f6a79d2a6c0ba8616971aaef2925347d",
+    "semantic_hash": "f6a79d2a6c0ba8616971aaef2925347d"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.restore_points/period_phase1_20260625_131018/backend/services/plotly_png_service.py": {
+    "mtime": 1782382218.0,
+    "ast_hash": "c05cbf17f57773774b8b36789d0683a9",
+    "semantic_hash": "c05cbf17f57773774b8b36789d0683a9"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.restore_points/period_phase1_20260625_131018/backend/services/customer_daily_service.py": {
+    "mtime": 1782382218.0,
+    "ast_hash": "d9a965cd03e10763d920aad52decd031",
+    "semantic_hash": "d9a965cd03e10763d920aad52decd031"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/STABILITY_ANALYSIS_LOGIC.md": {
+    "mtime": 1782384485.0,
+    "ast_hash": "bbbe61b8d348e18207c02836db542349",
+    "semantic_hash": "bbbe61b8d348e18207c02836db542349"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/.restore_points/period_phase1_20260625_131018/backend/templates/adaptation_wizard.html": {
+    "mtime": 1782382218.0,
+    "ast_hash": "7ee31cbd507f94b824135e1a39c392f9",
+    "semantic_hash": "7ee31cbd507f94b824135e1a39c392f9"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/SPEC_works_stability_2026-06-26.md": {
+    "mtime": 1782465999.0,
+    "ast_hash": "b4c7ab3ad690a33be160440eb2d6ddfa",
+    "semantic_hash": "b4c7ab3ad690a33be160440eb2d6ddfa"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/handoffs/HANDOFF_works_stability_2026-06-26.md": {
+    "mtime": 1782459083.0,
+    "ast_hash": "f79cb699d5be772b90fbb2e2d5c670cb",
+    "semantic_hash": "f79cb699d5be772b90fbb2e2d5c670cb"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/works_stability_service.py": {
+    "mtime": 1782474525.0,
+    "ast_hash": "eb6df1c0ec573f9eb6f75708d9718ef4",
+    "semantic_hash": "eb6df1c0ec573f9eb6f75708d9718ef4"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/handoffs/HANDOFF_period_report_chapter_2026-06-27.md": {
+    "mtime": 1782557443.0,
+    "ast_hash": "3c2ebe9648b54301a7b7a6ec15fb082d",
+    "semantic_hash": "3c2ebe9648b54301a7b7a6ec15fb082d"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/db_inventory.py": {
+    "mtime": 1782641074.0,
+    "ast_hash": "c6186952afd558d2f45685cdd8784b98",
+    "semantic_hash": "c6186952afd558d2f45685cdd8784b98"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/routers/financial_acts.py": {
+    "mtime": 1783008267.004765,
+    "ast_hash": "2f6fa88721d5dd7c47b402c2848a8ebf",
+    "semantic_hash": ""
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/models/act_signatory.py": {
+    "mtime": 1782994124.3318396,
+    "ast_hash": "6ae8b3214df340f2cbfc8abde92a8836",
+    "semantic_hash": "6ae8b3214df340f2cbfc8abde92a8836"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/documents/services/financial_act.py": {
+    "mtime": 1783052104.728374,
+    "ast_hash": "b841d5ee6651c4d259f9bf11566b06cd",
+    "semantic_hash": ""
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/works_effectiveness_service.py": {
+    "mtime": 1782637576.0,
+    "ast_hash": "459b272172bd3b58310dd870df048128",
+    "semantic_hash": "459b272172bd3b58310dd870df048128"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/scripts/build_financial_act_template.py": {
+    "mtime": 1783060541.7682583,
+    "ast_hash": "0343851d843ec85cd8a853e8f270e01e",
+    "semantic_hash": ""
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/scripts/report_well_events.py": {
+    "mtime": 1782666732.0,
+    "ast_hash": "375426dd3dd272a69a13fcb01125f6b6",
+    "semantic_hash": "375426dd3dd272a69a13fcb01125f6b6"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/fa1financial01_add_financial_acts.py": {
+    "mtime": 1782980416.349132,
+    "ast_hash": "e5214de4d947572c5ff04dd2fa5ccce2",
+    "semantic_hash": "e5214de4d947572c5ff04dd2fa5ccce2"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/fa2signatories01_add_act_signatory.py": {
+    "mtime": 1782990325.2934513,
+    "ast_hash": "6734382bbc35e995e40f45a14c989d74",
+    "semantic_hash": "6734382bbc35e995e40f45a14c989d74"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/fa3signatories02_redesign_signatory.py": {
+    "mtime": 1782994109.8682802,
+    "ast_hash": "b8e0bb7dc6f34940b773388e014aa9c2",
+    "semantic_hash": "b8e0bb7dc6f34940b773388e014aa9c2"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/graphify-out/converted/\u041e\u0442\u0447\u0435\u0308\u0442_\u0441\u043a\u0432\u0430\u0436\u0438\u043d\u044b_\u0441\u043e\u0431\u044b\u0442\u0438\u044f_\u044d\u0442\u0430\u043f\u044b_2026-06-28_394643b6.md": {
+    "mtime": 1783066691.5948484,
+    "ast_hash": "4c72548d7a314b5b12de3fd27a0ab76b",
+    "semantic_hash": "4c72548d7a314b5b12de3fd27a0ab76b"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/graphify-out/converted/\u0410\u043d\u0430\u043b\u0438\u0437_\u0411\u0414_\u0441\u043d\u0438\u043c\u043e\u043a_2025-12-08_9f6875f3.md": {
+    "mtime": 1783066691.6036458,
+    "ast_hash": "6453a5dee1c57389dbf7bc7be8404708",
+    "semantic_hash": "6453a5dee1c57389dbf7bc7be8404708"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/SPEC_works_effectiveness_v3_2026-06-28.md": {
+    "mtime": 1782635270.0,
+    "ast_hash": "ee7eee0bfd0b0e6fcc9035a82f3dd19e",
+    "semantic_hash": "ee7eee0bfd0b0e6fcc9035a82f3dd19e"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/handoffs/PROMPT_restore_from_snapshot.md": {
+    "mtime": 1782558492.0,
+    "ast_hash": "b81c4c9679322fc26a00beb5fe578366",
+    "semantic_hash": "b81c4c9679322fc26a00beb5fe578366"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/handoffs/HANDOFF_standalone-de8b5890_step7-redesign_2026-07-02.md": {
+    "mtime": 1782992342.1208017,
+    "ast_hash": "3b5c6ca5f6df94f4543181fccef275e7",
+    "semantic_hash": "3b5c6ca5f6df94f4543181fccef275e7"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/static/_works_preview.html": {
+    "mtime": 1782646317.0,
+    "ast_hash": "428974218af11b8f5611c99b8c001475",
+    "semantic_hash": "428974218af11b8f5611c99b8c001475"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/graphify-out/converted/FA-2026-06-01_a0095bf4.md": {
+    "mtime": 1783066692.9778163,
+    "ast_hash": "a22aae5695d6a556aca7254da6d7c53b",
+    "semantic_hash": "a22aae5695d6a556aca7254da6d7c53b"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/graphify-out/converted/FA-2026-04-01_fe29eba4.md": {
+    "mtime": 1783066692.9980676,
+    "ast_hash": "354322f2f5286df49e2f7e5bb806c9e1",
+    "semantic_hash": "354322f2f5286df49e2f7e5bb806c9e1"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/graphify-out/converted/FA-003-2026-04_f2e063b8.md": {
+    "mtime": 1783066693.02138,
+    "ast_hash": "12ab652cedaaf05943603341b0d3bbd3",
+    "semantic_hash": ""
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/templates/documents/financial_acts.html": {
+    "mtime": 1783005707.1986332,
+    "ast_hash": "a3044ae59e277214f9593db5f3857803",
+    "semantic_hash": ""
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/graphify-out/converted/financial_act_template_022920e2.md": {
+    "mtime": 1783066693.3432813,
+    "ast_hash": "28510f399cc79b82f7e150dcf21f3bc0",
+    "semantic_hash": ""
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/docs/tz/TZ_financial_acts.md": {
+    "mtime": 1782978777.2891994,
+    "ast_hash": "dcf9d264ac7d527d02388a7e5699fc3d",
+    "semantic_hash": "dcf9d264ac7d527d02388a7e5699fc3d"
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/backend/services/pressure_cache.py": {
+    "mtime": 1783052383.159932,
+    "ast_hash": "c338db2d1dee207525f137626225a7ad",
+    "semantic_hash": ""
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/alembic/versions/idx001_add_performance_indexes.py": {
+    "mtime": 1783056581.5220773,
+    "ast_hash": "4deaddfe730c8df8e99caa3da1b87770",
+    "semantic_hash": ""
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/handoffs/HANDOFF_standalone-87005b62_pressure-perf-cache_2026-07-03.md": {
+    "mtime": 1783057598.4543033,
+    "ast_hash": "f33347863d718a81265089600e76251f",
+    "semantic_hash": ""
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/handoffs/HANDOFF_visual_optimization_2026-07-03.md": {
+    "mtime": 1783052502.2541938,
+    "ast_hash": "f70d10a38d977e81b074409863e7ff4e",
+    "semantic_hash": ""
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/handoffs/HANDOFF_wizard_navigation_2026-07-03.md": {
+    "mtime": 1783064377.1017509,
+    "ast_hash": "58e247bad76ea4f640b7bdc889cd278a",
+    "semantic_hash": ""
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/handoffs/HANDOFF_standalone-ef2b604f_financial-acts_2026-07-02.md": {
+    "mtime": 1783001248.5875626,
+    "ast_hash": "b12f16380b8babfc92885b9c13a27b40",
+    "semantic_hash": ""
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/plans/handoffs/HANDOFF_standalone-ef2b604f_financial-acts_2026-07-03.md": {
+    "mtime": 1783060821.8904047,
+    "ast_hash": "8ce3bf0fbbb640e682ee8c41231f4785",
+    "semantic_hash": ""
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/graphify-out/converted/FA-001-2026-05_5773cc98.md": {
+    "mtime": 1783066692.8843515,
+    "ast_hash": "d2855b9e17f09fcbd3cb6d800f0a1b83",
+    "semantic_hash": ""
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/graphify-out/converted/FA-2026-02_75e5fbe5.md": {
+    "mtime": 1783066692.9057162,
+    "ast_hash": "715f8dc04bcbf60ad589b99317a8d5de",
+    "semantic_hash": ""
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/graphify-out/converted/FA-001-2026-02_3c6c9a7a.md": {
+    "mtime": 1783066692.9244213,
+    "ast_hash": "3baf928fdcb72f490b8175de0b415d90",
+    "semantic_hash": ""
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/graphify-out/converted/FA-2026-05_8a360460.md": {
+    "mtime": 1783066692.9458256,
+    "ast_hash": "55a8eb5ea34c9140a9521214fe539e1a",
+    "semantic_hash": ""
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/graphify-out/converted/FA-002-2026-03_d7dba6a5.md": {
+    "mtime": 1783066692.9606798,
+    "ast_hash": "7b3dc5032e5a6f7d5e82aca62df48b46",
+    "semantic_hash": ""
+  },
+  "/Users/volodymyrnikitin/Documents/PythonFiles/SurgIl_Dashboard/graphify-out/converted/FA-001-2026-07_ccf0ba62.md": {
+    "mtime": 1783066693.0113208,
+    "ast_hash": "cb00a4c3b3e1f860eb67be8eb5d0a892",
+    "semantic_hash": ""
+  }
+}

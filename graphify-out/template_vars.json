@@ -1,0 +1,739 @@
+{
+  "templates": {
+    "login.html": {
+      "callers": [
+        {
+          "function": "backend.app.login_page",
+          "line": 508
+        },
+        {
+          "function": "backend.app.login_submit",
+          "line": 640
+        }
+      ],
+      "variables": [
+        "current_user",
+        "error",
+        "is_admin",
+        "request",
+        "status_code"
+      ]
+    },
+    "register.html": {
+      "callers": [
+        {
+          "function": "backend.app.register_get",
+          "line": 534
+        },
+        {
+          "function": "backend.app.register_post",
+          "line": 563
+        },
+        {
+          "function": "backend.app.register_post",
+          "line": 570
+        },
+        {
+          "function": "backend.app.register_post",
+          "line": 583
+        }
+      ],
+      "variables": [
+        "error",
+        "status_code"
+      ]
+    },
+    "visual.html": {
+      "callers": [
+        {
+          "function": "backend.app.visual_page",
+          "line": 1848
+        }
+      ],
+      "variables": [
+        "all_wells",
+        "current_user",
+        "daily_stats",
+        "equipment_by_code",
+        "equipment_types",
+        "event_type_translations",
+        "get_equipment_config",
+        "global_recent_events",
+        "is_admin",
+        "map_center_lat",
+        "map_center_lon",
+        "pressure_period",
+        "request",
+        "selected_ids",
+        "status_config",
+        "status_groups",
+        "status_totals",
+        "substatus_config",
+        "timeline_all_event_types",
+        "timeline_all_reagents",
+        "timeline_all_statuses",
+        "timeline_event_colors",
+        "timeline_event_translations",
+        "timeline_events",
+        "timeline_filters",
+        "timeline_injections",
+        "timeline_reagent_colors",
+        "timeline_status_colors",
+        "timeline_well_statuses",
+        "title",
+        "updated_at",
+        "wells",
+        "wells_for_map"
+      ]
+    },
+    "admin_panel.html": {
+      "callers": [
+        {
+          "function": "backend.app.admin_users_page",
+          "line": 1907
+        }
+      ],
+      "variables": [
+        "current_user",
+        "is_admin",
+        "request",
+        "title",
+        "users"
+      ]
+    },
+    "admin_logins.html": {
+      "callers": [
+        {
+          "function": "backend.app.admin_logins_page",
+          "line": 2099
+        }
+      ],
+      "variables": [
+        "active_sessions_count",
+        "chart_sessions_by_date",
+        "chart_users_by_date",
+        "current_filter_user",
+        "current_user",
+        "date_from",
+        "date_to",
+        "filter_users",
+        "is_admin",
+        "only_active",
+        "request",
+        "sessions",
+        "title",
+        "total_sessions",
+        "unique_users_count"
+      ]
+    },
+    "admin_reagents.html": {
+      "callers": [
+        {
+          "function": "backend.app.admin_reagents_page",
+          "line": 2365
+        }
+      ],
+      "variables": [
+        "as_of_date",
+        "as_of_date_human",
+        "by_reagent_labels",
+        "by_reagent_table",
+        "by_reagent_values",
+        "by_well_labels",
+        "by_well_table",
+        "by_well_values",
+        "current_user",
+        "daily_labels",
+        "daily_usage",
+        "event_colors",
+        "event_types",
+        "mode",
+        "reagent_catalog",
+        "reagent_colors",
+        "reagent_names",
+        "reagents",
+        "request",
+        "selected_reagent",
+        "selected_well",
+        "stock_labels",
+        "stock_units",
+        "stock_values",
+        "supplies",
+        "timeline_events",
+        "timeline_filters",
+        "timeline_injections",
+        "today_consumption_detail",
+        "total_reagents",
+        "total_stock",
+        "total_used_today",
+        "well_statuses",
+        "wells"
+      ]
+    },
+    "admin_reagents_inventory.html": {
+      "callers": [
+        {
+          "function": "backend.app.admin_reagents_inventory_page",
+          "line": 2574
+        }
+      ],
+      "variables": [
+        "as_of_date",
+        "as_of_date_human",
+        "balances",
+        "chart_labels",
+        "chart_units",
+        "chart_values",
+        "current_user",
+        "reagent_catalog",
+        "request",
+        "snapshots"
+      ]
+    },
+    "well.html": {
+      "callers": [
+        {
+          "function": "backend.app.well_page",
+          "line": 3347
+        }
+      ],
+      "variables": [
+        "all_wells",
+        "allowed_statuses",
+        "available_equipment",
+        "channel_current",
+        "channel_history",
+        "current_equipment",
+        "current_user",
+        "edit_channel",
+        "edit_equipment",
+        "embedded",
+        "end_date_value",
+        "equipment_by_code",
+        "equipment_by_type",
+        "equipment_history",
+        "equipment_list",
+        "equipment_types",
+        "event_colors",
+        "events",
+        "is_admin",
+        "note_edit",
+        "notes",
+        "now_utc",
+        "perforation_intervals",
+        "period_info",
+        "preset",
+        "pressure_latest",
+        "pressure_sensors",
+        "reagent_colors",
+        "request",
+        "server_now_iso",
+        "start_date_value",
+        "stats",
+        "timeline_events",
+        "timeline_injections",
+        "title",
+        "well",
+        "well_construction",
+        "well_lora_history",
+        "well_lora_sensors",
+        "well_number",
+        "well_status"
+      ]
+    },
+    "admin_reagents_import.html": {
+      "callers": [
+        {
+          "function": "backend.app.admin_reagents_import_page",
+          "line": 4181
+        }
+      ],
+      "variables": [
+        "request"
+      ]
+    },
+    "adaptation_report_preview.html": {
+      "callers": [
+        {
+          "function": "backend.routers.adaptation_report._build_html_response",
+          "line": 2037
+        }
+      ],
+      "variables": [
+        "adaptation",
+        "comparison",
+        "comparison_charts",
+        "conclusions",
+        "customer_chapter",
+        "doc_number",
+        "generated_at",
+        "include_sections",
+        "observation",
+        "optimal_regime",
+        "request",
+        "warnings",
+        "well"
+      ]
+    },
+    "adaptation_report.html": {
+      "callers": [
+        {
+          "function": "backend.routers.adaptation_report.adaptation_report_page",
+          "line": 2092
+        }
+      ],
+      "variables": [
+        "current_user",
+        "is_admin",
+        "request"
+      ]
+    },
+    "adaptation_wizard.html": {
+      "callers": [
+        {
+          "function": "backend.routers.adaptation_report.adaptation_wizard_page",
+          "line": 2108
+        }
+      ],
+      "variables": [
+        "current_user",
+        "is_admin",
+        "request"
+      ]
+    },
+    "admin_map.html": {
+      "callers": [
+        {
+          "function": "backend.routers.admin_map.admin_map_page",
+          "line": 121
+        }
+      ],
+      "variables": []
+    },
+    "chapter_panel_demo.html": {
+      "callers": [
+        {
+          "function": "backend.routers.chapter_demo.chapter_panel_demo_page",
+          "line": 54
+        }
+      ],
+      "variables": [
+        "current_user",
+        "demo_well_id",
+        "embedded",
+        "is_admin",
+        "request"
+      ]
+    },
+    "customer_daily.html": {
+      "callers": [
+        {
+          "function": "backend.routers.customer_daily.customer_daily_page",
+          "line": 99
+        }
+      ],
+      "variables": [
+        "current_user",
+        "embedded",
+        "is_admin",
+        "preset_from",
+        "preset_to",
+        "preset_well",
+        "request"
+      ]
+    },
+    "customer_upload.html": {
+      "callers": [
+        {
+          "function": "backend.routers.customer_daily.customer_daily_upload_page",
+          "line": 125
+        }
+      ],
+      "variables": [
+        "back_well",
+        "current_user",
+        "is_admin",
+        "request"
+      ]
+    },
+    "customer_popout.html": {
+      "callers": [
+        {
+          "function": "backend.routers.customer_daily.customer_daily_preview_popout_page",
+          "line": 148
+        }
+      ],
+      "variables": [
+        "current_user",
+        "is_admin",
+        "request",
+        "well"
+      ]
+    },
+    "daily_report.html": {
+      "callers": [
+        {
+          "function": "backend.routers.daily_report.daily_report_page",
+          "line": 65
+        }
+      ],
+      "variables": [
+        "current_user",
+        "default_date",
+        "default_statuses",
+        "is_admin",
+        "request",
+        "statuses",
+        "today",
+        "wells"
+      ]
+    },
+    "doc_control.html": {
+      "callers": [
+        {
+          "function": "backend.routers.doc_control.doc_control_page",
+          "line": 87
+        }
+      ],
+      "variables": []
+    },
+    "documents/index.html": {
+      "callers": [
+        {
+          "function": "backend.routers.documents_pages.documents_index",
+          "line": 356
+        }
+      ],
+      "variables": [
+        "archive_summary",
+        "archive_total",
+        "available_statuses",
+        "board",
+        "board_titles",
+        "cancelled_docs",
+        "doc_types",
+        "doc_types_finance",
+        "doc_types_one_time",
+        "doc_types_periodic",
+        "flash_msg",
+        "flash_msg_type",
+        "reagent_expense_docs",
+        "reagent_expense_groups",
+        "reagent_expense_stats",
+        "selected_statuses",
+        "total_wells",
+        "well_stats",
+        "well_total_stats",
+        "wells",
+        "wells_without_status"
+      ]
+    },
+    "documents/jobs.html": {
+      "callers": [
+        {
+          "function": "backend.routers.documents_pages.documents_jobs",
+          "line": 474
+        }
+      ],
+      "variables": [
+        "jobs",
+        "total"
+      ]
+    },
+    "documents/detail.html": {
+      "callers": [
+        {
+          "function": "backend.routers.documents_pages.document_detail",
+          "line": 528
+        }
+      ],
+      "variables": [
+        "all_status_names",
+        "doc",
+        "items",
+        "saved_status_names",
+        "send_history"
+      ]
+    },
+    "documents/reagent_expense_new.html": {
+      "callers": [
+        {
+          "function": "backend.routers.documents_pages.reagent_expense_new",
+          "line": 698
+        }
+      ],
+      "variables": [
+        "default_month",
+        "default_year",
+        "dt",
+        "status_names",
+        "wells",
+        "wells_with_events_ids"
+      ]
+    },
+    "documents/well_handover_new.html": {
+      "callers": [
+        {
+          "function": "backend.routers.documents_well_handover.well_handover_new",
+          "line": 492
+        }
+      ],
+      "variables": [
+        "allowed_statuses",
+        "default_contract",
+        "default_territory",
+        "doc_types",
+        "dt_accept",
+        "dt_transfer",
+        "equip_movements",
+        "first_events",
+        "last_events",
+        "selected_kind",
+        "selected_well_id",
+        "stage_dates",
+        "stage_ends",
+        "well_statuses",
+        "wells"
+      ]
+    },
+    "documents/well_handover_detail.html": {
+      "callers": [
+        {
+          "function": "backend.routers.documents_well_handover.well_handover_detail",
+          "line": 653
+        }
+      ],
+      "variables": []
+    },
+    "equipment_admin.html": {
+      "callers": [
+        {
+          "function": "backend.routers.equipment_admin.equipment_admin_panel",
+          "line": 84
+        }
+      ],
+      "variables": []
+    },
+    "documents/equipment_new.html": {
+      "callers": [
+        {
+          "function": "backend.routers.equipment_documents.equipment_doc_new",
+          "line": 735
+        }
+      ],
+      "variables": [
+        "auto_line_pressure",
+        "auto_tube_pressure",
+        "dt_install",
+        "dt_removal",
+        "equipment_classes",
+        "first_events",
+        "install_dates",
+        "kind",
+        "last_events",
+        "pressure_source_desc",
+        "well_id",
+        "wells"
+      ]
+    },
+    "documents/equipment_detail.html": {
+      "callers": [
+        {
+          "function": "backend.routers.equipment_documents.equipment_doc_detail",
+          "line": 877
+        }
+      ],
+      "variables": [
+        "doc",
+        "equipment_items"
+      ]
+    },
+    "equipment_add.html": {
+      "callers": [
+        {
+          "function": "backend.routers.equipment_management.equipment_add_page",
+          "line": 42
+        }
+      ],
+      "variables": []
+    },
+    "equipment_list.html": {
+      "callers": [
+        {
+          "function": "backend.routers.equipment_management.equipment_list_page",
+          "line": 205
+        }
+      ],
+      "variables": []
+    },
+    "equipment_detail.html": {
+      "callers": [
+        {
+          "function": "backend.routers.equipment_management.equipment_detail_page",
+          "line": 347
+        }
+      ],
+      "variables": []
+    },
+    "equipment_import.html": {
+      "callers": [
+        {
+          "function": "backend.routers.equipment_management.equipment_import_page",
+          "line": 849
+        }
+      ],
+      "variables": []
+    },
+    "documents/financial_acts.html": {
+      "callers": [
+        {
+          "function": "backend.routers.financial_acts.financial_acts_page",
+          "line": 124
+        }
+      ],
+      "variables": []
+    },
+    "flow_analysis.html": {
+      "callers": [
+        {
+          "function": "backend.routers.flow_analysis.flow_analysis_page",
+          "line": 46
+        }
+      ],
+      "variables": [
+        "current_user",
+        "is_admin",
+        "request"
+      ]
+    },
+    "lora_sensors.html": {
+      "callers": [
+        {
+          "function": "backend.routers.lora_sensors.lora_sensors_page",
+          "line": 120
+        }
+      ],
+      "variables": []
+    },
+    "lora_sensor_history.html": {
+      "callers": [
+        {
+          "function": "backend.routers.lora_sensors.sensor_history",
+          "line": 225
+        }
+      ],
+      "variables": []
+    },
+    "monthly_report_wizard.html": {
+      "callers": [
+        {
+          "function": "backend.routers.monthly_report.monthly_report_page",
+          "line": 258
+        }
+      ],
+      "variables": [
+        "current_user",
+        "is_admin",
+        "request"
+      ]
+    },
+    "pressure_admin.html": {
+      "callers": [
+        {
+          "function": "backend.routers.pressure.pressure_admin_page",
+          "line": 1119
+        }
+      ],
+      "variables": [
+        "current_user",
+        "is_admin",
+        "request"
+      ]
+    },
+    "pressure_masks.html": {
+      "callers": [
+        {
+          "function": "backend.routers.pressure_masks.pressure_masks_page",
+          "line": 71
+        }
+      ],
+      "variables": [
+        "current_user",
+        "is_admin",
+        "request",
+        "wells"
+      ]
+    },
+    "reagent_analysis.html": {
+      "callers": [
+        {
+          "function": "backend.routers.reagent_analysis.reagent_analysis_page",
+          "line": 54
+        }
+      ],
+      "variables": [
+        "current_user",
+        "embedded",
+        "is_admin",
+        "preset_well_id",
+        "request"
+      ]
+    },
+    "segment_result.html": {
+      "callers": [
+        {
+          "function": "backend.routers.segment_demo.segment_analysis_page",
+          "line": 301
+        }
+      ],
+      "variables": [
+        "changepoints",
+        "chart_data",
+        "date_from",
+        "date_to",
+        "descriptions",
+        "extended_metrics",
+        "max_segments",
+        "n_points",
+        "request",
+        "segments",
+        "sensitivity",
+        "series",
+        "series_label",
+        "type_colors",
+        "type_labels",
+        "well_id",
+        "well_number"
+      ]
+    },
+    "segment_demo.html": {
+      "callers": [
+        {
+          "function": "backend.routers.segment_demo.segment_demo_page",
+          "line": 346
+        }
+      ],
+      "variables": [
+        "date_from",
+        "date_to",
+        "request",
+        "username",
+        "well_id",
+        "wells_json"
+      ]
+    },
+    "documents/work_plan.html": {
+      "callers": [
+        {
+          "function": "backend.routers.work_plan.work_plans_page",
+          "line": 62
+        }
+      ],
+      "variables": []
+    }
+  },
+  "stats": {
+    "total_templates": 43,
+    "total_variables": 297
+  }
+}

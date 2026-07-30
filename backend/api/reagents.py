@@ -942,3 +942,71 @@ async def import_inventory(
             for e in result.errors
         ],
     }
+
+
+# =============================================================================
+# ЦВЕТА РЕАГЕНТОВ
+# =============================================================================
+
+@router.get("/catalog/colors")
+def api_get_reagent_colors(db: Session = Depends(get_db)):
+    """
+    Возвращает словарь {name: color} для всех реагентов.
+    Используется фронтендом для единых цветов на графиках.
+    """
+    from backend.models.reagent_catalog import ReagentCatalog
+
+    reagents = db.query(ReagentCatalog).filter(
+        ReagentCatalog.is_active == True  # noqa: E712
+    ).all()
+
+    return {r.name: r.color for r in reagents if r.color}
+
+
+@router.put("/catalog/{reagent_id}/color")
+def api_update_reagent_color(
+    reagent_id: int,
+    color: str = Query(..., description="HEX-цвет, например #3b82f6"),
+    db: Session = Depends(get_db),
+):
+    """
+    Обновить цвет реагента.
+    """
+    from backend.models.reagent_catalog import ReagentCatalog
+
+    reagent = db.query(ReagentCatalog).filter(ReagentCatalog.id == reagent_id).first()
+    if not reagent:
+        raise HTTPException(status_code=404, detail="Реагент не найден")
+
+    # Валидация HEX
+    import re
+    if not re.match(r'^#[0-9A-Fa-f]{6}$', color):
+        raise HTTPException(status_code=400, detail="Цвет должен быть в формате #RRGGBB")
+
+    reagent.color = color
+    db.commit()
+
+    return {"success": True, "reagent": reagent.name, "color": reagent.color}
+
+
+@router.get("/catalog")
+def api_get_reagent_catalog(db: Session = Depends(get_db)):
+    """
+    Возвращает полный каталог реагентов с цветами.
+    """
+    from backend.models.reagent_catalog import ReagentCatalog
+
+    reagents = db.query(ReagentCatalog).filter(
+        ReagentCatalog.is_active == True  # noqa: E712
+    ).order_by(ReagentCatalog.name).all()
+
+    return [
+        {
+            "id": r.id,
+            "name": r.name,
+            "color": r.color,
+            "default_unit": r.default_unit,
+            "category": r.category,
+        }
+        for r in reagents
+    ]

@@ -1,0 +1,161 @@
+\documentclass[10pt]{article}
+\usepackage{fontspec}
+\IfFontExistsTF{Times New Roman}{\setmainfont{Times New Roman}}{\setmainfont{Liberation Serif}}
+\usepackage[russian]{babel}
+\usepackage{geometry}
+\geometry{a4paper, margin=1.5cm}
+
+\usepackage{longtable, array, booktabs, tabularx}
+\usepackage{ragged2e}
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{colortbl}
+\usepackage{float}
+
+\newcolumntype{P}[1]{>{\RaggedRight\arraybackslash\footnotesize}m{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash\footnotesize}m{#1}}
+\newcolumntype{R}[1]{>{\RaggedLeft\arraybackslash\footnotesize}m{#1}}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{1pt}
+\renewcommand{\arraystretch}{1.15}
+
+\usepackage{titlesec}
+\titlespacing*{\section}{0pt}{0.5em}{0.2em}
+\titlespacing*{\subsection}{0pt}{0.4em}{0.15em}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize Ежемесячный отчёт · \VAR{report.period_label}}
+\fancyhead[R]{\footnotesize \thepage\ / \pageref{LastPage}}
+\fancyfoot[C]{\scriptsize Сформировано \VAR{report.created_at}}
+
+\begin{document}
+
+% ═══════════════════════════════════════════════════════════════
+%  ТИТУЛЬНЫЙ БЛОК
+% ═══════════════════════════════════════════════════════════════
+\thispagestyle{fancy}
+
+{\large\bfseries \VAR{report.title}}
+
+\vspace{0.3em}
+
+{\footnotesize
+\begin{tabularx}{\textwidth}{XXX}
+\toprule
+\textbf{Период} & \textbf{Скважина} & \textbf{Статус} \\
+\VAR{report.period_from} -- \VAR{report.period_to} & №\VAR{report.well_id} & \VAR{report.status} \\
+\bottomrule
+\end{tabularx}
+}
+
+\vspace{0.5em}
+
+% ═══════════════════════════════════════════════════════════════
+%  1. ОБЩИЙ АНАЛИЗ ПЕРИОДА
+% ═══════════════════════════════════════════════════════════════
+\section*{1. Общий анализ периода}
+
+\BLOCK{ if general_analysis }
+{\footnotesize
+\begin{tabularx}{\textwidth}{|p{0.40\textwidth}|X|}
+\hline
+\textbf{Показатель} & \textbf{Значение} \\
+\hline
+Дебит средний, тыс.м³/сут & \VAR{'%.1f'|format(general_analysis.flow_avg or 0)} \\
+\hline
+Дебит медианный, тыс.м³/сут & \VAR{'%.1f'|format(general_analysis.flow_median or 0)} \\
+\hline
+Накопленный, тыс.м³ & \VAR{'%.0f'|format(general_analysis.flow_cumulative or 0)} \\
+\hline
+ΔP медиана, атм & \VAR{'%.2f'|format(general_analysis.dp_median or 0)} \\
+\hline
+P устья медиана, атм & \VAR{'%.1f'|format(general_analysis.p_tube_median or 0)} \\
+\hline
+P линии медиана, атм & \VAR{'%.1f'|format(general_analysis.p_line_median or 0)} \\
+\hline
+Рабочее время, ч & \VAR{general_analysis.working_hours or 0} \\
+\hline
+Простои, ч & \VAR{general_analysis.downtime_hours or 0} \\
+\hline
+Использование, \% & \VAR{'%.1f'|format(general_analysis.utilization_pct or 0)} \\
+\hline
+\end{tabularx}
+}
+\BLOCK{ else }
+{\scriptsize\textit{Данные общего анализа не загружены.}}
+\BLOCK{ endif }
+
+\vspace{0.5em}
+
+% ═══════════════════════════════════════════════════════════════
+%  2. ЭФФЕКТИВНОСТЬ РЕАГЕНТОВ (ИРВ)
+% ═══════════════════════════════════════════════════════════════
+\section*{2. Эффективность реагентов}
+
+\BLOCK{ if irv_summary and irv_summary.irv_count }
+{\footnotesize
+\begin{tabularx}{\textwidth}{|p{0.40\textwidth}|X|}
+\hline
+\textbf{Показатель} & \textbf{Значение} \\
+\hline
+Количество ИРВ & \VAR{irv_summary.irv_count} \\
+\hline
+Score средний & \VAR{'%.1f'|format(irv_summary.score_avg or 0)} \\
+\hline
+Score мин / макс & \VAR{'%.1f'|format(irv_summary.score_min or 0)} / \VAR{'%.1f'|format(irv_summary.score_max or 0)} \\
+\hline
+Общая доза, кг & \VAR{'%.1f'|format(irv_summary.total_dose_kg or 0)} \\
+\hline
+\end{tabularx}
+}
+\BLOCK{ else }
+{\scriptsize\textit{Данные по ИРВ за период отсутствуют.}}
+\BLOCK{ endif }
+
+\vspace{0.5em}
+
+% ═══════════════════════════════════════════════════════════════
+%  3. СРАВНЕНИЕ
+% ═══════════════════════════════════════════════════════════════
+\section*{3. Сравнение}
+
+\BLOCK{ if comparison and comparison.comparison_prev_month }
+\subsection*{3.1. vs Прошлый месяц (\VAR{comparison.comparison_prev_month.period_label})}
+
+{\footnotesize
+\begin{tabularx}{\textwidth}{|p{0.40\textwidth}|X|}
+\hline
+\textbf{Показатель} & \textbf{Значение} \\
+\hline
+Дебит прошлый месяц, тыс.м³/сут & \VAR{'%.1f'|format(comparison.comparison_prev_month.prev_q_avg or 0)} \\
+\hline
+Дебит текущий период, тыс.м³/сут & \VAR{'%.1f'|format(comparison.comparison_prev_month.current_q_avg or 0)} \\
+\hline
+Изменение, тыс.м³/сут & \VAR{'%+.1f'|format(comparison.comparison_prev_month.delta_q_avg or 0)} \\
+\hline
+Изменение, \% & \VAR{'%+.1f'|format(comparison.comparison_prev_month.delta_q_pct or 0)}\% \\
+\hline
+\end{tabularx}
+}
+\BLOCK{ else }
+{\scriptsize\textit{Нет данных для сравнения с прошлым месяцем.}}
+\BLOCK{ endif }
+
+\vspace{0.5em}
+
+% ═══════════════════════════════════════════════════════════════
+%  ЗАКЛЮЧЕНИЕ
+% ═══════════════════════════════════════════════════════════════
+\section*{Заключение}
+
+{\footnotesize
+Отчёт сформирован автоматически на основе данных мониторинга скважины
+за период \VAR{report.period_label}.
+}
+
+\end{document}

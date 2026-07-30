@@ -740,7 +740,7 @@ def _trend_character(dates: list, s_vals: list, c_vals: list,
             bits.append(f"форма {form} (r={shape_corr:.2f})")
     if agreement_pct is not None:
         bits.append(f"посуточно направления совпадают на {agreement_pct:.0f}% "
-                    f"(суточная дискретность сводок заказчика снижает посуточное совпадение)")
+                    f"(суточная дискретность сводок УзКорГаз снижает посуточное совпадение)")
     verdict = f"{head}: LoRa — {s_seq}; УзКорГаз — {c_seq}; " + "; ".join(bits) + "."
 
     base.update(agreement_pct=agreement_pct, agreement_lag_pct=agreement_lag_pct,
@@ -843,7 +843,7 @@ def _deviation_summary_from_daily(daily_diff: list, t1: float = 15.0, t2: float 
     return (f"Относительное отклонение LoRa от УзКорГаз (к данным LoRa) по дням: "
             f"в допуске ±{t1:.0f}% — {green} из {n} дн.; повышенное {t1:.0f}–{t2:.0f}% — {amber} дн.; "
             f"значительное >{t2:.0f}% — {red} дн. Максимум {abs(worst):.0f}% "
-            f"({wdate}, LoRa {'выше' if worst > 0 else 'ниже'} заказчика).")
+            f"({wdate}, LoRa {'выше' if worst > 0 else 'ниже'} УзКорГаз).")
 
 
 def _trend_characters_from_daily(daily_diff: list) -> list[dict]:
@@ -906,6 +906,25 @@ def enrich_scc_snapshot(snap: dict) -> dict:
     if "Анализ соответствия" not in (snap.get("conclusion") or "") and snap.get("summary"):
         snap["conclusion"] = _comparison_conclusion(
             snap.get("summary"), snap.get("trend_character"), snap.get("analysis"))
+    # Миграция формулировок старых снапшотов: обезличенный «заказчик» → УзКорГаз
+    # (только текст, числа/анализ не трогаем). ЗЕРКАЛО: _sccFixWording (chapter_render.js).
+    def _fix_wording(txt):
+        if isinstance(txt, str) and "заказчика" in txt:
+            return (txt.replace("сводок заказчика", "сводок УзКорГаз")
+                       .replace("выше заказчика", "выше УзКорГаз")
+                       .replace("ниже заказчика", "ниже УзКорГаз")
+                       .replace("данными заказчика", "данными УзКорГаз")
+                       .replace("данных заказчика", "данных УзКорГаз"))
+        return txt
+    for _k in ("q_working", "q_total", "dp"):
+        _a = (snap.get("analysis") or {}).get(_k)
+        if isinstance(_a, dict) and _a.get("verdict"):
+            _a["verdict"] = _fix_wording(_a["verdict"])
+    for _k in ("conclusion", "trend_character"):
+        if snap.get(_k):
+            snap[_k] = _fix_wording(snap[_k])
+    if isinstance(snap.get("trend_characters"), list):
+        snap["trend_characters"] = [_fix_wording(t) for t in snap["trend_characters"]]
     return snap
 
 

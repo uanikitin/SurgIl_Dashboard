@@ -73,7 +73,10 @@ class Equipment(Base):
     )
 
     # ВНЕСЕНА НОВАЯ СВЯЗЬ: Связь с текущей скважиной
-    well: Mapped[Optional["Well"]] = relationship("Well")
+    well: Mapped[Optional["Well"]] = relationship(
+        "Well",
+        back_populates="installed_equipment",
+    )
 
     def __repr__(self):
         return f"<Equipment {self.name} ({self.serial_number})>"

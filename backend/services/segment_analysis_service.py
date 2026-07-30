@@ -41,11 +41,37 @@ from typing import Any
 import pandas as pd
 from sqlalchemy.orm import Session
 
+import math
+
+import numpy as np
+
 from backend.services import segment_analysis_module as sam
 from backend.services import segment_settings_service as settings
 from backend.services.customer_daily_service import load_for_well
 
 log = logging.getLogger(__name__)
+
+
+def _sanitize_for_json(obj: Any) -> Any:
+    """Рекурсивно заменяет inf/nan на None для JSON-сериализации."""
+    if isinstance(obj, dict):
+        return {k: _sanitize_for_json(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_sanitize_for_json(v) for v in obj]
+    if isinstance(obj, float):
+        if math.isnan(obj) or math.isinf(obj):
+            return None
+        return obj
+    if isinstance(obj, np.floating):
+        f = float(obj)
+        if math.isnan(f) or math.isinf(f):
+            return None
+        return f
+    if isinstance(obj, np.integer):
+        return int(obj)
+    if isinstance(obj, np.bool_):
+        return bool(obj)
+    return obj
 
 # Mutex для атомарного применения user-overrides к глобальному
 # SEGMENT_THRESHOLDS dict в standalone-модуле. Сегментный анализ
@@ -466,6 +492,9 @@ def _build_segments_extended(
                           "change_dp_pct", "change_shutdown", "change_choke"):
             if ext_field in ext:
                 merged[ext_field] = ext.get(ext_field)
+        # FIX: _segment_trends_extended uses "change_q_pct", but snapshot expects "change_pct"
+        if "change_q_pct" in ext and merged.get("change_pct") is None:
+            merged["change_pct"] = ext.get("change_q_pct")
         # numbering — пересоберём по новой нумерации (1-based)
         merged["num"] = i + 1
 
@@ -1041,12 +1070,27 @@ def compute_segment_block(
                 }
         # else: ПАВ НЕ вычисляется (требование PLAN A)
 
+        # ── Extended Metrics (NEW) ────────────────────────────────
+        extended_metrics: dict | None = None
+        try:
+            extended_metrics = sam.compute_extended_metrics(
+                segments=segments_extended,
+                df=df,
+                events=None,  # TODO: загрузить из БД если нужны natural_segments
+                well=str(well),
+                d_from=d_from,
+                d_to=d_to,
+            )
+        except Exception:
+            log.exception("compute_extended_metrics failed for well=%s", well)
+            extended_metrics = None
+
     meta = settings.get_metadata()
     days_count = int((d_to - d_from).days) + 1 if (d_from and d_to) else n_points
 
-    return {
+    result = {
         "ok": True,
-        "_v": "segment_v1",
+        "_v": "segment_v2",  # версия увеличена
         "kind_context": "customer_data",
         "well_number": str(well),
         "date_from": d_from.isoformat(),
@@ -1070,6 +1114,9 @@ def compute_segment_block(
         "include_pav_recommendation": bool(include_pav),
         "pav": pav,
 
+        # ── Extended Metrics (NEW) ───────────────────────────────
+        "extended_metrics": extended_metrics,
+
         # ── Сервисное ────────────────────────────────────────────
         "thresholds_used": {
             "has_overrides": meta.get("has_overrides", False),
@@ -1077,6 +1124,8 @@ def compute_segment_block(
         },
         "computed_at": _dt.utcnow().isoformat() + "Z",
     }
+    # Заменяем inf/nan на None для JSON-сериализации
+    return _sanitize_for_json(result)
 
 
 def build_segment_snapshot(

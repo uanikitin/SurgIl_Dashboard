@@ -30,6 +30,9 @@ class ReagentCatalog(Base):
     min_stock = Column(Float, nullable=True)
     max_stock = Column(Float, nullable=True)
 
+    # Цвет для графиков (HEX, например #3b82f6)
+    color = Column(String(20), nullable=True)
+
     # Активен ли реагент
     is_active = Column(Boolean, default=True)
 

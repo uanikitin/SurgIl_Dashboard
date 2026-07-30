@@ -1,0 +1,815 @@
+{% extends "base.html" %}
+
+{% block title %}Ежемесячный отчёт{% endblock %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1"></script>
+<script src="https://cdn.jsdelivr.net/npm/luxon@3"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-luxon@1"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3"></script>
+<!-- Переиспользуем стили из adaptation -->
+<link rel="stylesheet" href="/static/css/step5_adaptation.css?v={{ time() }}">
+<style>
+  /* Базовые стили wizard (совместимы с adaptation) */
+  .wz-page {
+    display: grid; grid-template-columns: 280px minmax(0, 1fr);
+    gap: 1rem; padding: 1rem;
+    min-height: calc(100vh - 130px);
+  }
+  @media (max-width: 1100px) { .wz-page { grid-template-columns: minmax(0, 1fr); } }
+
+  .wz-sidebar {
+    background: #fff; border: 1px solid #ddd; border-radius: 8px;
+    padding: 1rem; height: fit-content; position: sticky; top: 1rem;
+  }
+  .wz-sidebar h3 { margin: 0 0 0.8rem; font-size: 0.95rem; color: #555; }
+
+  .wz-report-list { list-style: none; padding: 0; margin: 0; }
+  .wz-report-item {
+    padding: 0.6rem 0.8rem; border-radius: 6px; cursor: pointer;
+    margin-bottom: 0.3rem; border: 1px solid #e5e7eb;
+    display: flex; align-items: center; gap: 0.5rem;
+  }
+  .wz-report-item:hover { background: #f9fafb; border-color: #d1d5db; }
+  .wz-report-item.active { background: #eff6ff; border-color: #3b82f6; }
+  .wz-report-item .icon { font-size: 1.1rem; }
+  .wz-report-item .label { flex: 1; font-size: 0.88rem; }
+  .wz-report-item .status {
+    font-size: 0.7rem; padding: 0.15rem 0.4rem;
+    border-radius: 3px; background: #e5e7eb; color: #6b7280;
+  }
+  .wz-report-item .status.published { background: #dcfce7; color: #16a34a; }
+
+  .wz-btn-new {
+    width: 100%; padding: 0.6rem; margin-top: 0.8rem;
+    background: #2563eb; color: #fff; border: none;
+    border-radius: 6px; font-size: 0.88rem; cursor: pointer;
+  }
+  .wz-btn-new:hover { background: #1d4ed8; }
+
+  .wz-main {
+    background: #fff; border: 1px solid #ddd; border-radius: 8px;
+    padding: 1.5rem; min-width: 0;
+  }
+
+  .wz-header {
+    display: flex; align-items: center; gap: 1rem;
+    margin-bottom: 1.5rem; padding-bottom: 1rem;
+    border-bottom: 1px solid #e5e7eb;
+  }
+  .wz-header h1 { margin: 0; font-size: 1.2rem; color: #1e293b; }
+  .wz-header select {
+    padding: 0.4rem 0.7rem; border: 1px solid #d1d5db;
+    border-radius: 6px; font-size: 0.9rem; min-width: 200px;
+  }
+
+  .wz-steps {
+    display: flex; gap: 0.3rem; margin-bottom: 1.5rem;
+    flex-wrap: wrap;
+  }
+  .wz-step-btn {
+    padding: 0.5rem 1rem; border: 1px solid #e5e7eb;
+    background: #fff; border-radius: 6px; cursor: pointer;
+    font-size: 0.85rem; color: #6b7280;
+  }
+  .wz-step-btn:hover { background: #f9fafb; }
+  .wz-step-btn.active { background: #eff6ff; border-color: #3b82f6; color: #1e40af; font-weight: 500; }
+  .wz-step-btn.done { background: #dcfce7; border-color: #22c55e; color: #16a34a; }
+
+  .wz-step-content { display: none; }
+  .wz-step-content.active { display: block; }
+
+  .wz-section { margin-bottom: 1.5rem; }
+  .wz-section h2 { margin: 0 0 1rem; font-size: 1.1rem; color: #374151; }
+  .wz-section h3 { margin: 0 0 0.6rem; font-size: 0.95rem; color: #6b7280; }
+
+  .wz-field { margin-bottom: 1rem; }
+  .wz-field label { display: block; font-size: 0.82rem; color: #6b7280; margin-bottom: 0.3rem; }
+  .wz-field input, .wz-field select {
+    width: 100%; padding: 0.5rem 0.7rem; border: 1px solid #d1d5db;
+    border-radius: 6px; font-size: 0.9rem;
+  }
+
+  .wz-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+
+  .wz-stats-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 0.8rem;
+  }
+  .wz-stat-card {
+    background: #f9fafb; border: 1px solid #e5e7eb;
+    border-radius: 6px; padding: 0.8rem;
+  }
+  .wz-stat-card .label { font-size: 0.78rem; color: #6b7280; margin-bottom: 0.3rem; }
+  .wz-stat-card .value { font-size: 1.3rem; font-weight: 600; color: #1e293b; }
+  .wz-stat-card .unit { font-size: 0.8rem; color: #9ca3af; margin-left: 0.2rem; }
+  .wz-stat-card.positive .value { color: #16a34a; }
+  .wz-stat-card.negative .value { color: #dc2626; }
+
+  .wz-actions {
+    display: flex; gap: 0.5rem; margin-top: 1.5rem;
+    padding-top: 1rem; border-top: 1px solid #e5e7eb;
+  }
+  .wz-btn {
+    padding: 0.6rem 1.2rem; border: none; border-radius: 6px;
+    font-size: 0.9rem; cursor: pointer;
+  }
+  .wz-btn-primary { background: #2563eb; color: #fff; }
+  .wz-btn-primary:hover { background: #1d4ed8; }
+  .wz-btn-secondary { background: #e5e7eb; color: #374151; }
+  .wz-btn-secondary:hover { background: #d1d5db; }
+  .wz-btn-success { background: #16a34a; color: #fff; }
+  .wz-btn-success:hover { background: #15803d; }
+
+  .wz-placeholder {
+    text-align: center; padding: 3rem; color: #9ca3af;
+    background: #f9fafb; border-radius: 8px;
+  }
+
+  .wz-loading { text-align: center; padding: 2rem; color: #6b7280; }
+  .wz-spinner {
+    width: 24px; height: 24px; border: 3px solid #e5e7eb;
+    border-top-color: #3b82f6; border-radius: 50%;
+    animation: spin 1s linear infinite;
+    display: inline-block; margin-right: 0.5rem;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .wz-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+  .wz-table th, .wz-table td {
+    padding: 0.5rem 0.7rem; text-align: left;
+    border-bottom: 1px solid #e5e7eb;
+  }
+  .wz-table th { background: #f9fafb; font-weight: 500; color: #6b7280; }
+  .wz-table tr:hover { background: #f9fafb; }
+
+  .wz-pdf-iframe {
+    width: 100%; height: 600px; border: 1px solid #e5e7eb;
+    border-radius: 6px;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="wz-page">
+  <!-- Боковая панель: история отчётов -->
+  <aside class="wz-sidebar">
+    <h3>История отчётов</h3>
+    <ul class="wz-report-list" id="report-list">
+      <!-- Заполняется JS -->
+    </ul>
+    <button class="wz-btn-new" onclick="createNewReport()">+ Новый отчёт</button>
+  </aside>
+
+  <!-- Основная панель -->
+  <main class="wz-main">
+    <div class="wz-header">
+      <h1>Ежемесячный отчёт</h1>
+      <select id="well-select" onchange="onWellChange()">
+        <option value="">Выберите скважину...</option>
+      </select>
+    </div>
+
+    <!-- Шаги wizard -->
+    <div class="wz-steps" id="steps-nav">
+      <button class="wz-step-btn active" data-step="1">1. Период</button>
+      <button class="wz-step-btn" data-step="2">2. Общий анализ</button>
+      <button class="wz-step-btn" data-step="3">3. Сегменты</button>
+      <button class="wz-step-btn" data-step="4">4. ИРВ</button>
+      <button class="wz-step-btn" data-step="5">5. Сравнение</button>
+      <button class="wz-step-btn" data-step="6">6. Превью</button>
+    </div>
+
+    <!-- Контент шагов -->
+    <div id="step-content">
+      <!-- Шаг 1: Выбор периода -->
+      <div class="wz-step-content active" data-step="1">
+        <div class="wz-section">
+          <h2>Выбор периода</h2>
+          <div class="wz-row">
+            <div class="wz-field">
+              <label>Режим выбора</label>
+              <select id="period-mode" onchange="onPeriodModeChange()">
+                <option value="calendar">Календарный месяц</option>
+                <option value="custom">Произвольный период</option>
+              </select>
+            </div>
+            <div class="wz-field" id="calendar-month-field">
+              <label>Месяц</label>
+              <select id="calendar-month">
+                <!-- Заполняется JS -->
+              </select>
+            </div>
+          </div>
+          <div class="wz-row" id="custom-period-fields" style="display:none">
+            <div class="wz-field">
+              <label>Начало периода</label>
+              <input type="date" id="period-from">
+            </div>
+            <div class="wz-field">
+              <label>Конец периода</label>
+              <input type="date" id="period-to">
+            </div>
+          </div>
+        </div>
+        <div class="wz-actions">
+          <button class="wz-btn wz-btn-primary" onclick="loadGeneralAnalysis()">
+            Далее &rarr;
+          </button>
+        </div>
+      </div>
+
+      <!-- Шаг 2: Общий анализ -->
+      <div class="wz-step-content" data-step="2">
+        <div class="wz-section">
+          <h2>Общий анализ периода</h2>
+          <div id="general-analysis-content" class="wz-loading">
+            <span class="wz-spinner"></span> Загрузка...
+          </div>
+        </div>
+        <div class="wz-actions">
+          <button class="wz-btn wz-btn-secondary" onclick="goToStep(1)">&larr; Назад</button>
+          <button class="wz-btn wz-btn-primary" onclick="loadSegments()">Далее &rarr;</button>
+        </div>
+      </div>
+
+      <!-- Шаг 3: Сегментный анализ -->
+      <div class="wz-step-content" data-step="3">
+        <div class="wz-section">
+          <h2>Сегментный анализ</h2>
+          <div id="segments-content" class="wz-placeholder">
+            Сегменты будут загружены после выбора периода
+          </div>
+        </div>
+        <div class="wz-actions">
+          <button class="wz-btn wz-btn-secondary" onclick="goToStep(2)">&larr; Назад</button>
+          <button class="wz-btn wz-btn-primary" onclick="loadIRV()">Далее &rarr;</button>
+        </div>
+      </div>
+
+      <!-- Шаг 4: ИРВ -->
+      <div class="wz-step-content" data-step="4">
+        <div class="wz-section">
+          <h2>Эффективность реагентов (ИРВ)</h2>
+          <div id="irv-content" class="wz-placeholder">
+            ИРВ будет загружен после выбора периода
+          </div>
+        </div>
+        <div class="wz-actions">
+          <button class="wz-btn wz-btn-secondary" onclick="goToStep(3)">&larr; Назад</button>
+          <button class="wz-btn wz-btn-primary" onclick="loadComparison()">Далее &rarr;</button>
+        </div>
+      </div>
+
+      <!-- Шаг 5: Сравнение -->
+      <div class="wz-step-content" data-step="5">
+        <div class="wz-section">
+          <h2>Сравнение</h2>
+          <div id="comparison-content" class="wz-placeholder">
+            Сравнение будет загружено после выбора периода
+          </div>
+        </div>
+        <div class="wz-actions">
+          <button class="wz-btn wz-btn-secondary" onclick="goToStep(4)">&larr; Назад</button>
+          <button class="wz-btn wz-btn-primary" onclick="goToStep(6)">Далее &rarr;</button>
+        </div>
+      </div>
+
+      <!-- Шаг 6: Превью и сохранение -->
+      <div class="wz-step-content" data-step="6">
+        <div class="wz-section">
+          <h2>Превью отчёта</h2>
+          <div class="wz-field">
+            <label>Название отчёта</label>
+            <input type="text" id="report-title" placeholder="Отчёт об эффективности проведённых работ за...">
+          </div>
+          <div id="preview-content" class="wz-placeholder">
+            Выберите период и заполните данные для превью
+          </div>
+        </div>
+        <div class="wz-actions">
+          <button class="wz-btn wz-btn-secondary" onclick="goToStep(5)">&larr; Назад</button>
+          <button class="wz-btn wz-btn-success" onclick="saveReport()">
+            Сохранить отчёт
+          </button>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════
+//  Состояние
+// ═══════════════════════════════════════════════════════════════════
+
+const state = {
+  wellId: null,
+  currentStep: 1,
+  currentReportId: null,
+  periodFrom: null,
+  periodTo: null,
+  periodLabel: null,
+  generalAnalysis: null,
+  segments: null,
+  irv: null,
+  comparison: null,
+};
+
+// ═══════════════════════════════════════════════════════════════════
+//  Инициализация
+// ═══════════════════════════════════════════════════════════════════
+
+document.addEventListener('DOMContentLoaded', async () => {
+  await loadWells();
+  setupStepNavigation();
+});
+
+async function loadWells() {
+  const resp = await fetch('/api/adaptation-report/wells');
+  const data = await resp.json();
+  const select = document.getElementById('well-select');
+  data.wells.forEach(w => {
+    const opt = document.createElement('option');
+    opt.value = w.id;
+    opt.textContent = `Скв ${w.number}`;
+    select.appendChild(opt);
+  });
+}
+
+function setupStepNavigation() {
+  document.querySelectorAll('.wz-step-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const step = parseInt(btn.dataset.step);
+      goToStep(step);
+    });
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  Навигация
+// ═══════════════════════════════════════════════════════════════════
+
+function goToStep(step) {
+  state.currentStep = step;
+
+  // Обновляем кнопки шагов
+  document.querySelectorAll('.wz-step-btn').forEach(btn => {
+    const s = parseInt(btn.dataset.step);
+    btn.classList.toggle('active', s === step);
+  });
+
+  // Показываем контент шага
+  document.querySelectorAll('.wz-step-content').forEach(div => {
+    const s = parseInt(div.dataset.step);
+    div.classList.toggle('active', s === step);
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  Выбор скважины и периода
+// ═══════════════════════════════════════════════════════════════════
+
+async function onWellChange() {
+  const wellId = document.getElementById('well-select').value;
+  if (!wellId) return;
+
+  state.wellId = parseInt(wellId);
+  await loadReportHistory();
+  await loadCalendarMonths();
+}
+
+async function loadReportHistory() {
+  const resp = await fetch(`/api/monthly-report/list?well_id=${state.wellId}`);
+  const data = await resp.json();
+
+  const list = document.getElementById('report-list');
+  list.innerHTML = '';
+
+  (data.reports || []).forEach(r => {
+    const li = document.createElement('li');
+    li.className = 'wz-report-item';
+    li.dataset.id = r.id;
+    li.onclick = () => openReport(r.id);
+    li.innerHTML = `
+      <span class="icon">${r.status === 'published' ? '✅' : '📝'}</span>
+      <span class="label">${r.period_label || r.period_from}</span>
+      <span class="status ${r.status}">${r.status === 'published' ? 'Опубликован' : 'Черновик'}</span>
+    `;
+    list.appendChild(li);
+  });
+}
+
+async function loadCalendarMonths() {
+  const resp = await fetch(`/api/monthly-report/calendar-months?well_id=${state.wellId}`);
+  const data = await resp.json();
+
+  const select = document.getElementById('calendar-month');
+  select.innerHTML = '<option value="">Выберите месяц...</option>';
+
+  (data.months || []).forEach(m => {
+    if (m.has_data) {
+      const opt = document.createElement('option');
+      opt.value = m.year_month;
+      opt.textContent = m.label || m.year_month;
+      select.appendChild(opt);
+    }
+  });
+}
+
+function onPeriodModeChange() {
+  const mode = document.getElementById('period-mode').value;
+  document.getElementById('calendar-month-field').style.display = mode === 'calendar' ? '' : 'none';
+  document.getElementById('custom-period-fields').style.display = mode === 'custom' ? '' : 'none';
+}
+
+function getPeriod() {
+  const mode = document.getElementById('period-mode').value;
+
+  if (mode === 'calendar') {
+    const ym = document.getElementById('calendar-month').value;
+    if (!ym) return null;
+    const [year, month] = ym.split('-').map(Number);
+    const firstDay = new Date(year, month - 1, 1);
+    const lastDay = new Date(year, month, 0);
+    return {
+      from: firstDay.toISOString().split('T')[0],
+      to: lastDay.toISOString().split('T')[0],
+      label: document.getElementById('calendar-month').selectedOptions[0]?.textContent || ym,
+    };
+  } else {
+    const from = document.getElementById('period-from').value;
+    const to = document.getElementById('period-to').value;
+    if (!from || !to) return null;
+    return { from, to, label: `${from} — ${to}` };
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  Загрузка данных шагов
+// ═══════════════════════════════════════════════════════════════════
+
+async function loadGeneralAnalysis() {
+  const period = getPeriod();
+  if (!period) { alert('Выберите период'); return; }
+  if (!state.wellId) { alert('Выберите скважину'); return; }
+
+  state.periodFrom = period.from;
+  state.periodTo = period.to;
+  state.periodLabel = period.label;
+
+  const container = document.getElementById('general-analysis-content');
+  container.innerHTML = '<span class="wz-spinner"></span> Загрузка...';
+  container.className = 'wz-loading';
+
+  goToStep(2);
+
+  try {
+    const resp = await fetch('/api/monthly-report/compute', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        well_id: state.wellId,
+        period_from: state.periodFrom,
+        period_to: state.periodTo,
+      }),
+    });
+    const data = await resp.json();
+    state.generalAnalysis = data;
+    renderGeneralAnalysis(data);
+  } catch (e) {
+    container.innerHTML = `<div class="wz-error">Ошибка: ${e.message}</div>`;
+  }
+}
+
+function renderGeneralAnalysis(data) {
+  const container = document.getElementById('general-analysis-content');
+  container.className = '';
+
+  const fmt = (v, d=1) => v != null ? v.toFixed(d) : '—';
+
+  container.innerHTML = `
+    <div class="wz-stats-grid">
+      <div class="wz-stat-card">
+        <div class="label">Дебит средний</div>
+        <div class="value">${fmt(data.flow_avg)}<span class="unit">тыс.м³/сут</span></div>
+      </div>
+      <div class="wz-stat-card">
+        <div class="label">Дебит медианный</div>
+        <div class="value">${fmt(data.flow_median)}<span class="unit">тыс.м³/сут</span></div>
+      </div>
+      <div class="wz-stat-card">
+        <div class="label">Накопленный</div>
+        <div class="value">${fmt(data.flow_cumulative, 0)}<span class="unit">тыс.м³</span></div>
+      </div>
+      <div class="wz-stat-card">
+        <div class="label">ΔP медиана</div>
+        <div class="value">${fmt(data.dp_median)}<span class="unit">атм</span></div>
+      </div>
+      <div class="wz-stat-card">
+        <div class="label">P устья</div>
+        <div class="value">${fmt(data.p_tube_median)}<span class="unit">атм</span></div>
+      </div>
+      <div class="wz-stat-card">
+        <div class="label">P линии</div>
+        <div class="value">${fmt(data.p_line_median)}<span class="unit">атм</span></div>
+      </div>
+      <div class="wz-stat-card">
+        <div class="label">Рабочее время</div>
+        <div class="value">${data.working_hours || 0}<span class="unit">ч</span></div>
+      </div>
+      <div class="wz-stat-card">
+        <div class="label">Простои</div>
+        <div class="value">${data.downtime_hours || 0}<span class="unit">ч</span></div>
+      </div>
+      <div class="wz-stat-card">
+        <div class="label">Использование</div>
+        <div class="value">${fmt(data.utilization_pct)}<span class="unit">%</span></div>
+      </div>
+    </div>
+  `;
+}
+
+async function loadSegments() {
+  if (!state.wellId || !state.periodFrom) { alert('Выберите период'); return; }
+
+  const container = document.getElementById('segments-content');
+  container.innerHTML = '<span class="wz-spinner"></span> Загрузка сегментов...';
+  container.className = 'wz-loading';
+
+  goToStep(3);
+
+  try {
+    const resp = await fetch('/api/monthly-report/segments', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        well_id: state.wellId,
+        period_from: state.periodFrom,
+        period_to: state.periodTo,
+      }),
+    });
+    const data = await resp.json();
+    state.segments = data;
+    renderSegments(data);
+  } catch (e) {
+    container.innerHTML = `<div class="wz-error">Ошибка: ${e.message}</div>`;
+  }
+}
+
+function renderSegments(data) {
+  const container = document.getElementById('segments-content');
+  container.className = '';
+
+  const segments = data.segments || [];
+  if (segments.length === 0) {
+    container.innerHTML = '<div class="wz-placeholder">Сегменты не обнаружены</div>';
+    return;
+  }
+
+  let html = `<table class="wz-table">
+    <thead>
+      <tr><th>Тип</th><th>Начало</th><th>Конец</th><th>ΔP ср.</th><th>Q ср.</th></tr>
+    </thead>
+    <tbody>`;
+
+  segments.forEach(s => {
+    html += `<tr>
+      <td>${s.segment_type || '—'}</td>
+      <td>${s.start_date || '—'}</td>
+      <td>${s.end_date || '—'}</td>
+      <td>${s.dp_mean?.toFixed(2) || '—'}</td>
+      <td>${s.q_mean?.toFixed(1) || '—'}</td>
+    </tr>`;
+  });
+
+  html += '</tbody></table>';
+  container.innerHTML = html;
+}
+
+async function loadIRV() {
+  if (!state.wellId || !state.periodFrom) { alert('Выберите период'); return; }
+
+  const container = document.getElementById('irv-content');
+  container.innerHTML = '<span class="wz-spinner"></span> Загрузка ИРВ...';
+  container.className = 'wz-loading';
+
+  goToStep(4);
+
+  try {
+    const resp = await fetch('/api/monthly-report/compute-irv', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        well_id: state.wellId,
+        period_from: state.periodFrom,
+        period_to: state.periodTo,
+      }),
+    });
+    const data = await resp.json();
+    state.irv = data;
+    renderIRV(data);
+  } catch (e) {
+    container.innerHTML = `<div class="wz-error">Ошибка: ${e.message}</div>`;
+  }
+}
+
+function renderIRV(data) {
+  const container = document.getElementById('irv-content');
+  container.className = '';
+
+  if (!data.irv_count) {
+    container.innerHTML = '<div class="wz-placeholder">Нет данных по ИРВ за период</div>';
+    return;
+  }
+
+  const fmt = (v, d=1) => v != null ? v.toFixed(d) : '—';
+
+  container.innerHTML = `
+    <div class="wz-stats-grid">
+      <div class="wz-stat-card">
+        <div class="label">Количество ИРВ</div>
+        <div class="value">${data.irv_count}</div>
+      </div>
+      <div class="wz-stat-card">
+        <div class="label">Score средний</div>
+        <div class="value">${fmt(data.score_avg)}</div>
+      </div>
+      <div class="wz-stat-card">
+        <div class="label">Score мин/макс</div>
+        <div class="value">${fmt(data.score_min)} / ${fmt(data.score_max)}</div>
+      </div>
+      <div class="wz-stat-card">
+        <div class="label">Общая доза</div>
+        <div class="value">${fmt(data.total_dose_kg)}<span class="unit">кг</span></div>
+      </div>
+    </div>
+  `;
+}
+
+async function loadComparison() {
+  if (!state.wellId || !state.periodFrom) { alert('Выберите период'); return; }
+
+  const container = document.getElementById('comparison-content');
+  container.innerHTML = '<span class="wz-spinner"></span> Загрузка сравнения...';
+  container.className = 'wz-loading';
+
+  goToStep(5);
+
+  try {
+    const resp = await fetch('/api/monthly-report/compare', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        well_id: state.wellId,
+        period_from: state.periodFrom,
+        period_to: state.periodTo,
+      }),
+    });
+    const data = await resp.json();
+    state.comparison = data;
+    renderComparison(data);
+  } catch (e) {
+    container.innerHTML = `<div class="wz-error">Ошибка: ${e.message}</div>`;
+  }
+}
+
+function renderComparison(data) {
+  const container = document.getElementById('comparison-content');
+  container.className = '';
+
+  const prev = data.comparison_prev_month;
+  const fmt = (v, d=1) => v != null ? v.toFixed(d) : '—';
+  const sign = v => v > 0 ? '+' : '';
+
+  let html = '<div class="wz-section"><h3>vs Прошлый месяц</h3>';
+
+  if (prev) {
+    const cls = prev.delta_q_avg > 0 ? 'positive' : prev.delta_q_avg < 0 ? 'negative' : '';
+    html += `
+      <div class="wz-stats-grid">
+        <div class="wz-stat-card">
+          <div class="label">${prev.period_label}</div>
+          <div class="value">${fmt(prev.prev_q_avg)}<span class="unit">тыс.м³/сут</span></div>
+        </div>
+        <div class="wz-stat-card">
+          <div class="label">Текущий период</div>
+          <div class="value">${fmt(prev.current_q_avg)}<span class="unit">тыс.м³/сут</span></div>
+        </div>
+        <div class="wz-stat-card ${cls}">
+          <div class="label">Изменение</div>
+          <div class="value">${sign(prev.delta_q_avg)}${fmt(prev.delta_q_avg)} (${sign(prev.delta_q_pct)}${fmt(prev.delta_q_pct)}%)</div>
+        </div>
+      </div>
+    `;
+  } else {
+    html += '<div class="wz-placeholder">Нет данных за прошлый месяц</div>';
+  }
+
+  html += '</div>';
+  container.innerHTML = html;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  Сохранение отчёта
+// ═══════════════════════════════════════════════════════════════════
+
+async function saveReport() {
+  if (!state.wellId || !state.periodFrom) {
+    alert('Заполните все шаги');
+    return;
+  }
+
+  const title = document.getElementById('report-title').value ||
+    `Отчёт об эффективности проведённых работ за ${state.periodLabel}`;
+
+  const snapshot = {
+    general_analysis: state.generalAnalysis,
+    segments: state.segments,
+    irv_summary: state.irv,
+    comparison: state.comparison,
+  };
+
+  try {
+    if (state.currentReportId) {
+      // Обновление
+      await fetch(`/api/monthly-report/${state.currentReportId}`, {
+        method: 'PUT',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ data_snapshot: snapshot, title }),
+      });
+      alert('Отчёт обновлён');
+    } else {
+      // Создание
+      const resp = await fetch('/api/monthly-report/create', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          well_id: state.wellId,
+          period_from: state.periodFrom,
+          period_to: state.periodTo,
+          period_label: state.periodLabel,
+          title,
+          data_snapshot: snapshot,
+        }),
+      });
+      const data = await resp.json();
+      state.currentReportId = data.report?.id;
+      alert('Отчёт сохранён');
+    }
+    await loadReportHistory();
+  } catch (e) {
+    alert('Ошибка сохранения: ' + e.message);
+  }
+}
+
+async function openReport(reportId) {
+  const resp = await fetch(`/api/monthly-report/${reportId}`);
+  const report = await resp.json();
+
+  state.currentReportId = report.id;
+  state.periodFrom = report.period_from;
+  state.periodTo = report.period_to;
+  state.periodLabel = report.period_label;
+
+  const snapshot = report.data_snapshot || {};
+  state.generalAnalysis = snapshot.general_analysis;
+  state.segments = snapshot.segments;
+  state.irv = snapshot.irv_summary;
+  state.comparison = snapshot.comparison;
+
+  // Обновляем UI
+  document.getElementById('report-title').value = report.title || '';
+
+  if (state.generalAnalysis) renderGeneralAnalysis(state.generalAnalysis);
+  if (state.segments) renderSegments(state.segments);
+  if (state.irv) renderIRV(state.irv);
+  if (state.comparison) renderComparison(state.comparison);
+
+  // Подсветка в списке
+  document.querySelectorAll('.wz-report-item').forEach(li => {
+    li.classList.toggle('active', parseInt(li.dataset.id) === reportId);
+  });
+
+  goToStep(6);
+}
+
+function createNewReport() {
+  state.currentReportId = null;
+  state.generalAnalysis = null;
+  state.segments = null;
+  state.irv = null;
+  state.comparison = null;
+
+  document.getElementById('report-title').value = '';
+  document.getElementById('general-analysis-content').innerHTML = '';
+  document.getElementById('segments-content').innerHTML = '<div class="wz-placeholder">Сегменты будут загружены после выбора периода</div>';
+  document.getElementById('irv-content').innerHTML = '<div class="wz-placeholder">ИРВ будет загружен после выбора периода</div>';
+  document.getElementById('comparison-content').innerHTML = '<div class="wz-placeholder">Сравнение будет загружено после выбора периода</div>';
+
+  document.querySelectorAll('.wz-report-item').forEach(li => li.classList.remove('active'));
+
+  goToStep(1);
+}
+</script>
+{% endblock %}

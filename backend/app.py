@@ -53,7 +53,7 @@ from collections import defaultdict
 from backend.models.reagent_catalog import ReagentCatalog
 from backend.services.reagent_balance_service import ReagentBalanceService
 from backend.models.users import DashboardUser
-from backend.services.well_sync_service import sync_wells_from_events, fix_wells_missing_data
+from backend.services.well_sync_service import sync_wells_from_events, fix_wells_missing_data, update_well_coordinates_from_events
 from backend.services.pressure_aggregate_service import get_wells_pressure_stats
 from backend.models.events import Event
 from backend.models.reagents import ReagentSupply
@@ -102,10 +102,17 @@ app.add_middleware(
 from backend.routers.documents_pages import router as documents_pages_router
 from backend.routers.pressure import router as pressure_router
 
-# ВАЖНО: financial_acts регистрируем ДО documents_pages, иначе /documents/{doc_id}
-# (path-param) перехватывает /documents/financial-acts и падает на int-парсинге.
+# ВАЖНО: financial_acts и work_plan регистрируем ДО documents_pages, иначе
+# /documents/{doc_id} (path-param) перехватывает /documents/financial-acts|work-plans
+# и падает на int-парсинге.
 from backend.routers import financial_acts as financial_acts_module
 app.include_router(financial_acts_module.router)
+
+from backend.routers import work_plan as work_plan_module
+app.include_router(work_plan_module.router)
+
+from backend.routers import doc_control as doc_control_module
+app.include_router(doc_control_module.router)
 
 app.include_router(documents_pages_router)
 app.include_router(pressure_router)
@@ -2760,6 +2767,11 @@ def well_page(
 
     if not well:
         raise HTTPException(status_code=404, detail="Скважина не найдена")
+
+    # Автоподтяжка координат из events (эталон — установка оборудования).
+    # Выполняется только пока у скважины нет координат.
+    if well.lat is None or well.lon is None:
+        update_well_coordinates_from_events(db, well)
 
     # --- Конструкция скважины + интервалы перфорации ---
     well_construction = None

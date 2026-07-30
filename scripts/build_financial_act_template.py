@@ -111,13 +111,27 @@ def main():
 
     # ── TABLE 2: решение + пропись ──
     t2 = d.tables[2]
-    dec_ru = find_para(t2.rows[0].cells[0], "скважинах")
-    if dec_ru:
-        # НЕ повторяем вводную «По результатам…» — она отдельным абзацем выше остаётся как есть.
-        set_para(dec_ru,
-            "{{ decision_continue }} {{ decision_stop }} "
-            "Выполненные объёмы работ полностью удовлетворяют условиям Контракта. "
-            "Стороны претензий и замечаний друг к другу не имеют.")
+
+    def rebuild_cell(cell, lines):
+        """Очистить ячейку и заполнить заново (убирает дубли-абзацы)."""
+        for par in list(cell.paragraphs):
+            par._p.getparent().remove(par._p)
+        for txt in lines:
+            cell.add_paragraph(txt)
+
+    # решение — обе ячейки (RU и EN) с нуля, чтобы не осталось статичных дублей
+    rebuild_cell(t2.rows[0].cells[0], [
+        "По результатам работ было принято следующее решение:",
+        "{{ decision_continue }} {{ decision_stop }}",
+        "Выполненные объёмы работ полностью удовлетворяют условиям Контракта. "
+        "Стороны претензий и замечаний друг к другу не имеют.",
+    ])
+    rebuild_cell(t2.rows[0].cells[1], [
+        "Based on the results of the work, the following decision was made:",
+        "{{ decision_continue_en }} {{ decision_stop_en }}",
+        "The scope of work performed fully satisfies the terms of the Contract. "
+        "The parties have no claims and comments to each other.",
+    ])
     sum_ru = find_para(t2.rows[1].cells[0], "Общая стоимость")
     if sum_ru:
         set_para(sum_ru,
@@ -132,22 +146,45 @@ def main():
     # ── TABLE 3: блок подписей → циклы по сторонам (несколько подписантов) ──
     t3 = d.tables[3]
 
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    Wsig = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+
     def rebuild_sig_cell(cell, header, loop_var):
         for par in list(cell.paragraphs):           # очистить ячейку
             par._p.getparent().remove(par._p)
         lines = [
             header,
+            "", "",                                  # место под заголовком → черта ниже
             "{%p for s in " + loop_var + " %}",
             "________________________________",
             "{{ s.name_ru }} ({{ s.name_en }})",
             "{{ s.position_ru }} / {{ s.position_en }}",
+            "", "",                                  # интервал между подписантами
             "{%p endfor %}",
         ]
         for txt in lines:
-            cell.add_paragraph(txt)
+            p = cell.add_paragraph(txt)
+            p.alignment = WD_ALIGN_PARAGRAPH.CENTER   # подпись по центру
 
     rebuild_sig_cell(t3.rows[1].cells[0], "The Contractor (Исполнитель)", "sign_contractor")
     rebuild_sig_cell(t3.rows[1].cells[1], "The Customer (Заказчик)", "sign_customer")
+
+    # убрать ВСЕ границы таблицы подписей (вертикальные линии под таблицей работ)
+    tblPr3 = t3._tbl.tblPr
+    for old in tblPr3.findall(Wsig + "tblBorders"):
+        tblPr3.remove(old)
+    borders = OxmlElement("w:tblBorders")
+    for edge in ("top", "left", "bottom", "right", "insideH", "insideV"):
+        e = OxmlElement("w:" + edge); e.set(qn("w:val"), "nil"); borders.append(e)
+    tblPr3.append(borders)
+    for row in t3.rows:
+        for tc in row._tr.findall(Wsig + "tc"):
+            tcPr = tc.find(Wsig + "tcPr")
+            if tcPr is not None:
+                for tb in tcPr.findall(Wsig + "tcBorders"):
+                    tcPr.remove(tb)
 
     # ── Единый шрифт 10pt в таблице работ ──
     from docx.shared import Pt, Cm
@@ -201,6 +238,15 @@ def main():
         if len(tcs) >= 2:
             set_span(tcs[0], 2)  # № → колонки 0+1
             set_span(tcs[1], 1)  # Наименование → одинарная (колонка 2)
+    # повтор заголовка (названия + номера колонок) на каждой новой странице при разрыве
+    for ri in (0, 1):
+        tr = t1.rows[ri]._tr
+        trPr = tr.find(Wns + "trPr")
+        if trPr is None:
+            trPr = OxmlElement("w:trPr"); tr.insert(0, trPr)
+        for old in trPr.findall(Wns + "tblHeader"):
+            trPr.remove(old)
+        trPr.append(OxmlElement("w:tblHeader"))
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
     d.save(str(OUT))

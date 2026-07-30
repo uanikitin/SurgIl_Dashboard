@@ -176,17 +176,25 @@
               if (ir.ok) { const ij = await ir.json(); if (ij && ij.ok) obsIntro = ij.intro; }
             } catch (e) { /* без §3.1/§3.2 */ }
           }
+          // Завершающий текст раздела (для observation)
+          var obsConclusion = null;
+          if (typeof config.get_obs_conclusion === 'function') {
+            try { obsConclusion = config.get_obs_conclusion(); } catch (e) { /* no-op */ }
+          }
           window.renderChapter(blocks, {
             containerId:  htmlContent.id,
             countId:      countEl ? countEl.id : null,
             chapterTitle: config.title || 'Глава',
             useUserOrder: config.useUserOrder || false,
+            wellId:       wellId,  // Для динамической загрузки масок
             // Общий вводный текст + §3.1/§3.2 + «Формулы и методика» — для главы
             // Наблюдение по умолчанию показываем (паритет с PDF §3 / §3.2.1).
             showObsIntro: (config.chapter_filter === 'observation'),
             obsIntro: obsIntro,
             showFormulas: (config.chapter_filter === 'observation') &&
                           (config.showFormulas !== false),
+            // Завершающий текст раздела «Наблюдение»
+            obsConclusion: obsConclusion,
           });
         } catch (e) {
           htmlContent.innerHTML =
@@ -268,9 +276,15 @@
         const extraBody = typeof config.get_pdf_extra_body === 'function'
           ? config.get_pdf_extra_body()
           : (config.pdf_extra_body || {});
+        // Завершающий текст раздела (Наблюдение) — тот же источник, что HTML
+        // (get_obs_conclusion). Раньше клался ТОЛЬКО в HTML → в PDF отсутствовал.
+        const _oc = typeof config.get_obs_conclusion === 'function'
+          ? config.get_obs_conclusion() : null;
         const body = Object.assign(
           { well_id: wellId, only_chapter: config.pdf_only_chapter },
-          extraBody
+          extraBody,
+          _oc ? { obs_conclusion_enabled: _oc.enabled,
+                  obs_conclusion_text: _oc.text || null } : {}
         );
         const resp = await fetch(config.pdf_endpoint, {
           method: 'POST',

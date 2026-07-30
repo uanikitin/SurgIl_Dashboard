@@ -1,0 +1,75 @@
+<!--
+  Модалка: Зависимость двух параметров (scatter + регрессия).
+
+  Использование:
+    { % include "components/_param_correlation_modal.html" % }
+    <script src="/static/js/param_correlation_widget.js"></script>
+    openParamCorrelation({ wellId: 123, wellNumber: '456', chapter: 'observation' });
+-->
+
+<div id="param-correlation-modal" class="modal-overlay" style="display:none;">
+  <div class="modal-content" style="max-width:920px; max-height:90vh; overflow-y:auto;">
+    <div class="modal-header">
+      <h3 style="margin:0;">📈 Зависимость двух параметров (scatter + регрессия)</h3>
+      <button type="button" class="modal-close" onclick="closeParamCorrelationModal()">&times;</button>
+    </div>
+
+    <div class="modal-body" style="padding:1rem;">
+      <div style="display:flex; gap:1rem; align-items:flex-end; flex-wrap:wrap; margin-bottom:0.8rem;">
+        <label>Скважина:<br><input type="text" id="pc-well-number" readonly style="width:80px; background:#f5f5f5;"></label>
+        <label>С:<br><input type="date" id="pc-date-from" style="width:150px;"></label>
+        <label>По:<br><input type="date" id="pc-date-to" style="width:150px;"></label>
+        <label>Что сравнить:<br>
+          <select id="pc-preset" style="padding:3px; min-width:300px;">
+            <optgroup label="Сравнение источников (LoRa ↔ УзКорГаз)">
+              <option value="q_cross">Дебит Q — LoRa ↔ УзКорГаз</option>
+              <option value="qw_cross">Q рабочий — LoRa ↔ УзКорГаз</option>
+              <option value="dp_cross">Перепад ΔP — LoRa ↔ УзКорГаз</option>
+              <option value="pu_cross">P устьевое — LoRa ↔ УзКорГаз</option>
+              <option value="pl_cross">P линейное — LoRa ↔ УзКорГаз</option>
+            </optgroup>
+            <optgroup label="Внутри LoRa (измеренные)">
+              <option value="p_pair">P устьевое ↔ P линейное (LoRa)</option>
+            </optgroup>
+            <optgroup label="Валидация модели">
+              <option value="dpq_valid">ΔP (LoRa, изм.) → Q (УзКорГаз, незав.)</option>
+            </optgroup>
+          </select></label>
+        <button type="button" class="btn btn-primary" onclick="pcCompute()">Рассчитать</button>
+        <span id="pc-status" style="font-size:0.85rem; color:#666;"></span>
+      </div>
+
+      <div style="font-size:0.78rem; color:#6b7280; margin-bottom:0.8rem;">
+        Сравниваются <b>независимые</b> величины: один параметр из двух источников (LoRa ↔ УзКорГаз) либо две измеренные величины. Пары вида ΔP→Q внутри LoRa исключены — там Q <b>вычисляется</b> из ΔP (зависимость тавтологична). Кросс-источник строится посуточно (УзКорГаз — суточные сводки).
+      </div>
+
+      <div id="pc-preview-container" style="min-height:40px;"></div>
+    </div>
+
+    <div class="modal-footer" style="display:flex; justify-content:flex-end; gap:0.5rem; padding:1rem; border-top:1px solid #ddd;">
+      <button type="button" class="btn btn-secondary" onclick="closeParamCorrelationModal()">Отмена</button>
+      <button type="button" class="btn btn-success" id="pc-add-btn" onclick="pcAddToReport()" disabled>
+        Добавить в отчёт
+      </button>
+    </div>
+  </div>
+</div>
+
+<style>
+  #param-correlation-modal.modal-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.5);
+    display: flex; align-items: center; justify-content: center; z-index: 9999;
+  }
+  #param-correlation-modal .modal-content {
+    background: #fff; border-radius: 8px; box-shadow: 0 4px 20px rgba(0,0,0,0.3); width: 95%;
+  }
+  #param-correlation-modal .modal-header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 1rem; border-bottom: 1px solid #ddd; background: #f8f9fa; border-radius: 8px 8px 0 0;
+  }
+  #param-correlation-modal .modal-close {
+    background: none; border: none; font-size: 1.5rem; cursor: pointer; color: #666;
+  }
+  #param-correlation-modal .modal-close:hover { color: #000; }
+  #param-correlation-modal label { font-size: 0.8rem; color: #374151; }
+</style>

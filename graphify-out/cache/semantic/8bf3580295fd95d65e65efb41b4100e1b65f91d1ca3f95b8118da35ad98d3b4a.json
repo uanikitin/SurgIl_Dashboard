@@ -1,0 +1,1 @@
+{"nodes": [{"id": "works_stability_service", "label": "works_stability_service.py", "file_type": "code", "source_file": "backend/services/works_stability_service.py"}, {"id": "compute_works_analysis_func", "label": "compute_works_analysis", "file_type": "code", "source_file": "backend/services/works_stability_service.py"}], "edges": [], "hyperedges": []}

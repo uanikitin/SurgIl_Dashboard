@@ -1,0 +1,1 @@
+{"nodes": [{"id": "financial_acts_template", "label": "financial_acts.html", "file_type": "code", "source_file": "backend/templates/documents/financial_acts.html"}, {"id": "financial_acts_html", "label": "Financial Acts Management Page", "file_type": "code", "source_file": "backend/templates/documents/financial_acts.html"}], "edges": [], "hyperedges": []}

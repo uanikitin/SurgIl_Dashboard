@@ -1,0 +1,3068 @@
+\documentclass[10pt]{article}
+\usepackage{fontspec}
+\IfFontExistsTF{Times New Roman}{\setmainfont{Times New Roman}}{\setmainfont{Liberation Serif}}
+\usepackage[russian]{babel}
+\usepackage{geometry}
+\geometry{a4paper, margin=1.5cm}
+
+\usepackage{longtable, array, booktabs, tabularx}
+\usepackage{ragged2e}
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amssymb}  % \checkmark в колонке «Статус»
+\usepackage{xcolor}
+\usepackage{colortbl}
+\usepackage{float}
+\usepackage{caption}  % Для корректной работы \caption* с russian babel
+\usepackage{tcolorbox}  % Для блоков «Описание словами»
+\usepackage{enumitem}   % Для itemize с nosep
+
+% ─── ПЛИТКИ МЕТРИК (глобальные определения) ───────────────────
+\definecolor{tilebd}{HTML}{FB923C}%   рамка плитки (оранжевая)
+\definecolor{tilebg}{HTML}{FFFAF0}%   фон плитки (очень светлый кремовый)
+\definecolor{tiletit}{HTML}{C2410C}%  цвет заголовка плитки
+\definecolor{tilesub}{HTML}{9CA3AF}%  цвет подписи "ср./мед./мин."
+
+\newlength{\kmTileWidth}
+\setlength{\kmTileWidth}{0.176\textwidth}
+\newcommand{\kmTile}[5]{%
+  % #1 title, #2 line1, #3 line2, #4 footer (unit), #5 footer-sub (hint, опц.)
+  \fcolorbox{tilebd}{tilebg}{%
+    \begin{minipage}[t][1.7cm][t]{\kmTileWidth}\centering
+      {\scriptsize\color{tiletit}\textbf{#1}}\\[0.3em]
+      {\footnotesize\textbf{#2}}\\[0.15em]
+      {\footnotesize\textbf{#3}}\\[0.3em]
+      {\tiny\color{tilesub}#4}\\[0.05em]
+      {\tiny\color{tilesub}#5}%
+    \end{minipage}%
+  }%
+}
+
+\newcolumntype{P}[1]{>{\RaggedRight\arraybackslash\footnotesize}m{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash\footnotesize}m{#1}}
+\newcolumntype{R}[1]{>{\RaggedLeft\arraybackslash\footnotesize}m{#1}}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{1pt}
+\renewcommand{\arraystretch}{1.15}
+
+\usepackage{titlesec}
+\titlespacing*{\section}{0pt}{0.5em}{0.2em}
+\titlespacing*{\subsection}{0pt}{0.4em}{0.15em}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize Отчёт об адаптации Скв №\VAR{well.number} · №\VAR{doc_number}}
+\fancyhead[R]{\footnotesize \thepage\ / \pageref{LastPage}}
+\fancyfoot[C]{\scriptsize Сформировано \VAR{generated_at}}
+
+\begin{document}
+
+% ═══════════════════════════════════════════════════════════════
+%  ТИТУЛЬНЫЙ БЛОК
+% ═══════════════════════════════════════════════════════════════
+\thispagestyle{fancy}
+
+{\large\bfseries Отчёт об адаптации работы скважины №\VAR{well.number}}
+
+\vspace{0.3em}
+
+{\footnotesize
+\begin{tabularx}{\textwidth}{XXXX}
+\toprule
+\textbf{Документ} & \textbf{Горизонт} & \textbf{Штуцер} & \textbf{Сформировано} \\
+№\VAR{doc_number} & \VAR{well.horizon} & \VAR{well.choke_mm}\,мм & \VAR{generated_at} \\
+\midrule
+\textbf{Этап наблюдения} & \textbf{Этап адаптации} & \multicolumn{2}{l}{\textbf{Длительность}} \\
+\VAR{observation.date_from}--\VAR{observation.date_to} & \VAR{adaptation.date_from}--\VAR{adaptation.date_to} & \multicolumn{2}{l}{Набл. \VAR{observation.duration_days} сут., адапт. \VAR{adaptation.duration_days} сут.} \\
+\bottomrule
+\end{tabularx}
+}
+
+\BLOCK{ if warnings }
+\vspace{0.3em}
+{\scriptsize\color{orange!70!black}
+\textbf{Предупреждения:}
+\begin{itemize}\setlength{\itemsep}{-2pt}
+%% for w in warnings
+\item \VAR{w}
+%% endfor
+\end{itemize}}
+\BLOCK{ endif }
+
+\vspace{0.5em}
+
+% ═══════════════════════════════════════════════════════════════
+%  1. ТЕХНИЧЕСКИЕ ДАННЫЕ  (toggle: include_sections.well_info)
+% ═══════════════════════════════════════════════════════════════
+\BLOCK{ if include_sections.well_info }
+\section*{1. Технические данные}
+
+% ── 1.1. Сводная таблица параметров ──
+{\scriptsize Табл.~1.1. Сводные параметры.}
+\vspace{0.2em}
+
+{\footnotesize
+\begin{tabularx}{\textwidth}{|p{0.30\textwidth}|X|}
+\hline
+\textbf{Параметр} & \textbf{Значение} \\
+\hline
+Номер скважины & \VAR{well.number} \\
+\hline
+Наименование & \VAR{well.name} \\
+\hline
+Пласт / Горизонт & \VAR{well.horizon} \\
+\hline
+Диаметр штуцера, мм & \VAR{well.choke_mm}
+\BLOCK{ if well.choke_history and well.choke_history|length > 1 }
+\newline
+{\scriptsize\textit{история:
+\BLOCK{ for h in well.choke_history }\VAR{h.data_as_of or '—'}~{:}~\VAR{'%g'|format(h.choke_mm)}\,мм\BLOCK{ if not loop.last }; \BLOCK{ endif }\BLOCK{ endfor }}}
+\BLOCK{ endif } \\
+\hline
+Дата начала наблюдения & \VAR{observation.date_from} \\
+\hline
+\end{tabularx}
+}
+
+% ── Карта на всю ширину, высотой не более 30% страницы ──
+\BLOCK{ if well.map_chart_path }
+\vspace{0.4em}
+
+\begin{center}
+\includegraphics[width=\textwidth,height=0.30\textheight,keepaspectratio]{\VAR{well.map_chart_path}}
+\end{center}
+{\scriptsize\centering Рис.~1.1. Расположение относительно соседних скважин.
+\textcolor{red!70!black}{\textbf{★}}~--- скв. №\VAR{well.number};
+\textcolor{gray!70!black}{\textbullet}~--- соседние скважины.\par}
+\BLOCK{ endif }
+
+\vspace{0.4em}
+
+% ── 1.2. Конструкция скважины ──
+\BLOCK{ if well.construction }
+\subsection*{1.2. Конструкция скважины}
+
+{\scriptsize Табл.~1.2. Параметры конструкции.}
+\vspace{0.2em}
+
+{\footnotesize
+\begin{tabularx}{\textwidth}{|p{0.68\textwidth}|X|}
+\hline
+\textbf{Параметр} & \textbf{Значение} \\
+\hline
+\BLOCK{ if well.construction.prod_casing_diam_mm is not none }
+Диаметр эксплуатационной колонны, мм & \VAR{'%g'|format(well.construction.prod_casing_diam_mm)} \\
+\hline
+\BLOCK{ endif }
+\BLOCK{ if well.construction.prod_casing_depth_m is not none }
+Глубина спуска эксплуатационной колонны, м & \VAR{'%g'|format(well.construction.prod_casing_depth_m)} \\
+\hline
+\BLOCK{ endif }
+\BLOCK{ if well.construction.current_bottomhole_m is not none }
+Текущий забой, м & \VAR{'%g'|format(well.construction.current_bottomhole_m)} \\
+\hline
+\BLOCK{ endif }
+\BLOCK{ if well.construction.tubing_diam_mm is not none }
+Диаметр НКТ, мм & \VAR{'%g'|format(well.construction.tubing_diam_mm)} \\
+\hline
+\BLOCK{ endif }
+\BLOCK{ if well.construction.tubing_shoe_depth_m is not none }
+Глубина башмака НКТ, м & \VAR{'%g'|format(well.construction.tubing_shoe_depth_m)} \\
+\hline
+\BLOCK{ endif }
+\BLOCK{ if well.construction.packer_depth_m is not none }
+Глубина пакера, м & \VAR{'%g'|format(well.construction.packer_depth_m)} \\
+\hline
+\BLOCK{ endif }
+\BLOCK{ if well.construction.adapter_depth_m is not none }
+Глубина переводника, м & \VAR{'%g'|format(well.construction.adapter_depth_m)} \\
+\hline
+\BLOCK{ endif }
+\BLOCK{ if well.construction.pattern_stuck_depth_m is not none }
+Глубина непрохода шаблона, м & \VAR{'%g'|format(well.construction.pattern_stuck_depth_m)} \\
+\hline
+\BLOCK{ endif }
+\BLOCK{ if well.construction.data_as_of }
+Дата актуализации & \VAR{well.construction.data_as_of} \\
+\hline
+\BLOCK{ endif }
+\end{tabularx}
+}
+
+\BLOCK{ if well.perforation and well.perforation|length > 0 }
+\vspace{0.3em}
+{\scriptsize Табл.~1.3. Интервалы перфорации.}
+\vspace{0.2em}
+
+{\footnotesize
+\begin{tabularx}{\textwidth}{|C{2cm}|R{4cm}|R{4cm}|X|}
+\hline
+\textbf{№} & \textbf{Сверху, м} & \textbf{Снизу, м} & \textbf{Мощность, м} \\
+\hline
+%% for p in well.perforation
+\VAR{p.interval_index}
+& \BLOCK{ if p.top_depth_m is not none }\VAR{'%g'|format(p.top_depth_m)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if p.bottom_depth_m is not none }\VAR{'%g'|format(p.bottom_depth_m)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if p.top_depth_m is not none and p.bottom_depth_m is not none }\VAR{'%g'|format(p.bottom_depth_m - p.top_depth_m)}\BLOCK{ else }---\BLOCK{ endif } \\
+\hline
+%% endfor
+\end{tabularx}
+}
+\BLOCK{ endif }
+\BLOCK{ endif }
+%# /1.2. Конструкция скважины
+
+\BLOCK{ if equipment_acts }
+\vspace{0.3em}
+{\scriptsize Табл.~1.4. Установленное оборудование (акты).}
+\vspace{0.2em}
+
+{\footnotesize
+\begin{tabularx}{\textwidth}{|C{2.5cm}|C{2cm}|X|}
+\hline
+\textbf{Номер акта} & \textbf{Дата} & \textbf{Оборудование} \\
+\hline
+%% for act in equipment_acts
+\VAR{act.act_number} & \VAR{act.act_date} & \VAR{act.equipment_name} \\
+\hline
+%% endfor
+\end{tabularx}
+}
+\BLOCK{ endif }
+
+\vspace{0.3em}
+\BLOCK{ endif }
+%# /1. Технические данные
+
+% ═══════════════════════════════════════════════════════════════
+%  2. АНАЛИЗ ИСХОДНЫХ ДАННЫХ  (toggle: include_sections.customer_data)
+% ═══════════════════════════════════════════════════════════════
+\BLOCK{ if include_sections.customer_data and customer_chapter and (customer_chapter.periods or customer_chapter.comparisons or customer_chapter.segment_blocks or customer_chapter.baselines or customer_chapter.chapter_intros) }
+\section*{2. Анализ исходных данных (по данным заказчика)}
+
+% Раздел 1 главы — общий текст-вступление (chapter_intro блоки).
+% Пользовательский редактируемый текст. Если оператор не задал — секция не печатается.
+\BLOCK{ if customer_chapter.chapter_intros and customer_chapter.chapter_intros|length > 0 }
+%% for ci in customer_chapter.chapter_intros
+\VAR{ci.text_tex}
+
+\vspace{0.5em}
+%% endfor
+\BLOCK{ endif }
+
+\vspace{0.3em}
+
+% Каждый период анализа отдельной подсекцией.
+% Атомарные тогглы внутри блока: p.parts.{prefix_note,intro,description,
+% pressures_chart,dp_chart,flow_dt_chart,monthly_chart,describe_table,
+% monthly_table,monthly_descriptions,overlap_text,strict_compare,suffix_note}.
+% По умолчанию все True (см. adaptation_report_service.py).
+%% for p in customer_chapter.periods
+\BLOCK{ if p.is_baseline }
+\subsection*{2.\VAR{loop.index}. Базовый период B1: \VAR{p.period_from}~--~\VAR{p.period_to}}
+\BLOCK{ else }
+\subsection*{2.\VAR{loop.index}. Период \VAR{p.period_from}~--~\VAR{p.period_to}}
+\BLOCK{ endif }
+
+% ── Описательный текст утверждённого B1 (ТЗ §3 раздел 4) ──
+\BLOCK{ if p.is_baseline }
+{\footnotesize
+В качестве периода для сравнения и оценки эффективности работ
+выбран период \textbf{\VAR{p.period_from} — \VAR{p.period_to}}
+(\VAR{p.days_count or 0}~сут.).
+\BLOCK{ if p.parts.justification and p.justification_tex }
+
+\textbf{Обоснование выбора:} \VAR{p.justification_tex}
+\BLOCK{ endif }
+}
+
+\vspace{0.4em}
+\BLOCK{ endif }
+
+% ── Пользовательский вступительный текст (prefix_note) ──
+\BLOCK{ if p.parts.prefix_note and p.prefix_note_tex }
+{\footnotesize {\itshape \VAR{p.prefix_note_tex}\par}}
+
+\vspace{0.3em}
+\BLOCK{ endif }
+
+% Сводка периода (динамические числа)
+\BLOCK{ if p.parts.intro and p.period_summary }
+{\footnotesize \VAR{p.period_summary}}
+
+\vspace{0.3em}
+\BLOCK{ endif }
+
+\BLOCK{ if p.parts.description and p.description_tex }
+{\footnotesize {\itshape \VAR{p.description_tex}\par}}
+
+\vspace{0.3em}
+\BLOCK{ endif }
+
+% ─── ПЛИТКИ «Ключевые показатели за период» ──────────────────
+% (WYSIWYG с HTML-превью: 5 отдельных плиток в строке — Q общий / Q рабочий /
+% ΔP / P устье+шлейф / Простой. Каждая плитка = fcolorbox с собственной
+% рамкой + minipage внутри. Включается parts.key_metrics.)
+\BLOCK{ if p.parts.key_metrics }
+\vspace{0.3em}
+{\footnotesize\textbf{Ключевые показатели за период}}
+\vspace{0.2em}
+
+\setlength{\fboxsep}{4pt}%
+\setlength{\fboxrule}{0.6pt}%
+\noindent%
+\kmTile{Q ОБЩИЙ}%
+  {\BLOCK{ if p.q_total_avg     is not none }\VAR{'%.2f'|format(p.q_total_avg)}\BLOCK{ else }---\BLOCK{ endif }~{\tiny\color{tilesub}ср.}}%
+  {\BLOCK{ if p.q_total_median  is not none }\VAR{'%.2f'|format(p.q_total_median)}\BLOCK{ else }---\BLOCK{ endif }~{\tiny\color{tilesub}мед.}}%
+  {тыс.м$^3$/сут}{}\hfill%
+\kmTile{Q РАБОЧИЙ}%
+  {\BLOCK{ if p.q_working_avg    is not none }\VAR{'%.2f'|format(p.q_working_avg)}\BLOCK{ else }---\BLOCK{ endif }~{\tiny\color{tilesub}ср.}}%
+  {\BLOCK{ if p.q_working_median is not none }\VAR{'%.2f'|format(p.q_working_median)}\BLOCK{ else }---\BLOCK{ endif }~{\tiny\color{tilesub}мед.}}%
+  {тыс.м$^3$/сут}{}\hfill%
+\kmTile{$\Delta$P}%
+  {\BLOCK{ if p.dp_avg    is not none }\VAR{'%.2f'|format(p.dp_avg)}\BLOCK{ else }---\BLOCK{ endif }~{\tiny\color{tilesub}ср.}}%
+  {\BLOCK{ if p.dp_median is not none }\VAR{'%.2f'|format(p.dp_median)}\BLOCK{ else }---\BLOCK{ endif }~{\tiny\color{tilesub}мед.}}%
+  {кгс/см$^2$}{}\hfill%
+\kmTile{P УСТЬЕ / ШЛЕЙФ}%
+  {\BLOCK{ if p.p_wellhead_median is not none }\VAR{'%.2f'|format(p.p_wellhead_median)}\BLOCK{ else }---\BLOCK{ endif }~{\tiny\color{tilesub}мед. устье}}%
+  {\BLOCK{ if p.p_flowline_median is not none }\VAR{'%.2f'|format(p.p_flowline_median)}\BLOCK{ else }---\BLOCK{ endif }~{\tiny\color{tilesub}мед. шлейф}}%
+  {кгс/см$^2$}{}\hfill%
+\kmTile{ПРОСТОЙ}%
+  {\BLOCK{ if p.shutdown_min_total is not none }\VAR{p.shutdown_min_total}\BLOCK{ else }0\BLOCK{ endif }~{\tiny\color{tilesub}мин всего}}%
+  {\BLOCK{ if p.shutdown_min_total }\VAR{'%.1f'|format(p.shutdown_min_total / 60.0)}\BLOCK{ else }0\BLOCK{ endif }~{\tiny\color{tilesub}часов}}%
+  {\VAR{p.shutdown_days_count or 0}~дн. с простоем}{}%
+\vspace{0.4em}
+\BLOCK{ endif }
+
+% ─── ГРАФИКИ: адаптивная раскладка 2×2 / 1×2 / 1 ─────────────
+% (chart_grid_rows формируется в _build_chart_grid_rows на бэке.
+% Каждый ряд — 1 или 2 графика. parts.{pressures,dp,flow_dt,monthly}_chart
+% фильтруют их перед построением сетки.)
+\BLOCK{ if p.chart_grid_rows and p.chart_grid_rows|length > 0 }
+\vspace{0.3em}
+{\footnotesize\textbf{Графики динамики показателей}}
+\vspace{0.15em}
+
+%% set _outer = loop
+%% set _fignum = namespace(i=0)
+%% for row in p.chart_grid_rows
+\noindent
+%% if row|length == 2
+%% for ch in row
+%% set _fignum.i = _fignum.i + 1
+\begin{minipage}[t]{0.49\textwidth}
+\centering
+\includegraphics[width=\linewidth,keepaspectratio]{\VAR{ch.path}}\\[0.1em]
+{\scriptsize \textbf{Рис.~2.\VAR{_outer.index}.\VAR{_fignum.i}.}\,\VAR{ch.label}\BLOCK{ if ch.caption } \VAR{ch.caption}\BLOCK{ endif }}
+\end{minipage}\BLOCK{ if not loop.last }\hfill\BLOCK{ endif }
+%% endfor
+%% else
+%% for ch in row
+%% set _fignum.i = _fignum.i + 1
+\begin{center}
+\includegraphics[width=0.85\textwidth,keepaspectratio]{\VAR{ch.path}}\\[0.1em]
+{\scriptsize \textbf{Рис.~2.\VAR{_outer.index}.\VAR{_fignum.i}.}\,\VAR{ch.label}\BLOCK{ if ch.caption } \VAR{ch.caption}\BLOCK{ endif }}
+\end{center}
+%% endfor
+%% endif
+
+\vspace{0.4em}
+%% endfor
+\BLOCK{ endif }
+
+% ─── Описательная статистика за период ───
+\BLOCK{ if p.parts.describe_table and p.describe and p.describe|length > 0 }
+\vspace{0.5em}
+{\scriptsize \textbf{Табл.~2.\VAR{loop.index}.1.} Описательная статистика за период (\VAR{p.days_count or 0}~сут.).}
+\vspace{0.2em}
+
+{\scriptsize
+\begin{tabularx}{\textwidth}{|X|R{0.9cm}|R{1.6cm}|R{1.4cm}|R{1.4cm}|R{1.6cm}|R{1.4cm}|}
+\hline
+\textbf{Параметр} & \textbf{N} & \textbf{Среднее} & \textbf{СКО} &
+\textbf{Мин} & \textbf{Медиана} & \textbf{Макс} \\
+\hline
+%% for r in p.describe
+\VAR{r.label} & \VAR{r.n}
+& \BLOCK{ if r.mean   is not none }\VAR{'%.2f'|format(r.mean)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if r.std    is not none }\VAR{'%.2f'|format(r.std)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if r.min    is not none }\VAR{'%.2f'|format(r.min)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if r.median is not none }\VAR{'%.2f'|format(r.median)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if r.max    is not none }\VAR{'%.2f'|format(r.max)}\BLOCK{ else }---\BLOCK{ endif } \\
+\hline
+%% endfor
+\end{tabularx}
+}
+
+\vspace{0.1em}
+{\scriptsize \textit{Пояснения:} \textbf{N} --- число суточных записей с непустым значением;
+\textbf{СКО} --- среднеквадратичное отклонение (разброс относительно среднего).
+Медиана устойчивее к выбросам, чем среднее.}
+\BLOCK{ endif }
+
+% ─── Помесячная агрегация и тренды ───
+\BLOCK{ if p.parts.monthly_table and p.months and p.months|length > 0 }
+\vspace{0.4em}
+{\scriptsize \textbf{Табл.~2.\VAR{loop.index}.2.} Помесячная агрегация и тренды.}
+\vspace{0.2em}
+
+{\scriptsize
+\begin{tabularx}{\textwidth}{|X|R{0.8cm}|R{1.2cm}|R{1.2cm}|R{1.2cm}|R{1.2cm}|R{1.0cm}|R{1.0cm}|R{1.4cm}|R{1.4cm}|}
+\hline
+\textbf{Месяц} & \textbf{Дней}
+& \textbf{Q общ. ср.} & \textbf{Q общ. мед.}
+& \textbf{Q раб. ср.} & \textbf{Q раб. мед.}
+& \textbf{ΔP ср.} & \textbf{ΔP мед.}
+& \textbf{Тренд Q} & \textbf{Тренд ΔP} \\
+\hline
+%% for m in p.months
+\VAR{m.month_label} & \VAR{m.days}
+& \BLOCK{ if m.mean_q_total     is not none }\VAR{'%.2f'|format(m.mean_q_total)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if m.median_q_total   is not none }\VAR{'%.2f'|format(m.median_q_total)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if m.mean_q_working   is not none }\VAR{'%.2f'|format(m.mean_q_working)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if m.median_q_working is not none }\VAR{'%.2f'|format(m.median_q_working)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if m.mean_dp          is not none }\VAR{'%.2f'|format(m.mean_dp)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if m.median_dp        is not none }\VAR{'%.2f'|format(m.median_dp)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if m.trend_q_total    is not none }\VAR{'%+.3f'|format(m.trend_q_total)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if m.trend_dp         is not none }\VAR{'%+.3f'|format(m.trend_dp)}\BLOCK{ else }---\BLOCK{ endif } \\
+\hline
+%% endfor
+\end{tabularx}
+}
+
+\vspace{0.1em}
+{\scriptsize \textit{Пояснения:} тренды --- наклон линейной регрессии за месяц
+(\textbf{Тренд Q} --- прирост тыс.м³/сут за день; \textbf{Тренд ΔP} --- прирост кгс/см² за день).
+Положительное значение --- рост за месяц, отрицательное --- снижение.}
+\BLOCK{ endif }
+
+% ─── Развёрнутое описание изменений по месяцам ──────────────
+% (WYSIWYG c HTML-превью: на каждый месяц — синий блок UzKorGaz
+% + (если есть данные) оранжевый блок UniTool с оценкой расхождения.
+% Источник: analysis.month_descriptions_blocks из snapshot.)
+\BLOCK{ if p.parts.monthly_descriptions and p.month_descriptions_blocks and p.month_descriptions_blocks|length > 0 }
+\vspace{0.3em}
+{\footnotesize\textbf{Развёрнутое описание изменений по месяцам}}
+\vspace{0.15em}
+
+\definecolor{uzkorbg}{HTML}{DBEAFE}%
+\definecolor{uzkorbd}{HTML}{1D4ED8}%
+\definecolor{unitoolbg}{HTML}{FED7AA}%
+\definecolor{unitoolbd}{HTML}{C2410C}%
+\definecolor{nodatabg}{HTML}{F3F4F6}%
+\definecolor{nodatabd}{HTML}{9CA3AF}%
+%% for mb in p.month_descriptions_blocks
+{\footnotesize\textbf{\VAR{mb.label}}}\\[0.15em]
+% Блок UzKorGaz (синий)
+{\noindent\fcolorbox{uzkorbd}{uzkorbg}{\begin{minipage}{0.985\textwidth}\setlength{\parskip}{0pt}
+{\scriptsize \textbf{UzKorGaz.} \VAR{mb.uzkor.text}}
+\end{minipage}}}\\[0.15em]
+\BLOCK{ if mb.unitool }
+% Блок UniTool (оранжевый — если есть данные, серый — если нет)
+%% if mb.unitool.available
+{\noindent\fcolorbox{unitoolbd}{unitoolbg}{\begin{minipage}{0.985\textwidth}\setlength{\parskip}{0pt}
+{\scriptsize \textbf{UniTool (LoRa-датчики).} \BLOCK{ for ln in mb.unitool.lines }\VAR{ln} \BLOCK{ endfor }\BLOCK{ if mb.unitool.compat_text }\VAR{mb.unitool.compat_text}\BLOCK{ endif }}
+\end{minipage}}}\\[0.3em]
+%% else
+{\noindent\fcolorbox{nodatabd}{nodatabg}{\begin{minipage}{0.985\textwidth}\setlength{\parskip}{0pt}
+{\scriptsize \textit{\BLOCK{ for ln in mb.unitool.lines }\VAR{ln} \BLOCK{ endfor }}}
+\end{minipage}}}\\[0.3em]
+%% endif
+\BLOCK{ endif }
+%% endfor
+\BLOCK{ endif }
+
+% ─── 3 описательных блока: UzKorGaz / UniTool / Совместный период ───
+% (Источник: snapshot блока → build_overlap_blocks)
+\BLOCK{ if p.parts.overlap_text and p.overlap_blocks and p.overlap_blocks|length > 0 }
+\vspace{0.4em}
+{\footnotesize\textbf{Анализ периода: UzKorGaz и UniTool}}
+\vspace{0.1em}
+
+%% for ob in p.overlap_blocks
+{\footnotesize\textbf{\VAR{ob.title}}}\\[0.1em]
+{\footnotesize
+\begin{itemize}\setlength{\itemsep}{1pt}
+%% for ln in ob.lines
+\item \textbf{\VAR{ln.label}:} \VAR{ln.value}
+%% endfor
+\end{itemize}
+}
+%% endfor
+\BLOCK{ endif }
+
+% ─── Таблица «Строгое сравнение UzKorGaz vs UniTool на пересечении» ───
+% (Источник: snapshot.strict_compare)
+\BLOCK{ if p.parts.strict_compare and p.strict_compare }
+\vspace{0.4em}
+{\scriptsize\textbf{Табл.~2.\VAR{loop.index}.3.} Строгое сравнение UzKorGaz vs UniTool
+на пересечении дат (\VAR{p.strict_compare.days}~сут.,
+\VAR{p.strict_compare.dates_from}~--~\VAR{p.strict_compare.dates_to}).}
+\vspace{0.2em}
+
+{\scriptsize
+\begin{tabularx}{\textwidth}{|X|R{1.2cm}|R{1.2cm}|R{1.2cm}|R{1.2cm}|R{1.2cm}|R{1.2cm}|}
+\hline
+\textbf{Параметр}
+& \textbf{UzKor ср.} & \textbf{UzKor мед.}
+& \textbf{UniT ср.}  & \textbf{UniT мед.}
+& \textbf{Δ ср.}     & \textbf{Δ мед.} \\
+\hline
+%% for row in p.strict_compare_rows
+\VAR{row.label}
+& \VAR{row.cust_mean} & \VAR{row.cust_median}
+& \VAR{row.our_mean}  & \VAR{row.our_median}
+& \VAR{row.delta_mean} & \VAR{row.delta_median} \\
+\hline
+%% endfor
+\end{tabularx}
+}
+
+\vspace{0.1em}
+{\scriptsize \textit{Δ положительное} = UniTool выше UzKorGaz; \textit{отрицательное} = ниже.}
+\BLOCK{ endif }
+
+% ── Пользовательский заключительный текст (suffix_note) ──
+\BLOCK{ if p.parts.suffix_note and p.suffix_note_tex }
+\vspace{0.3em}
+{\footnotesize {\itshape \VAR{p.suffix_note_tex}\par}}
+\BLOCK{ endif }
+
+\vspace{0.5em}
+
+%% endfor
+
+% ─── Подсекция 2.N: сравнения участков (kind='comparison', wz3cmp_v1) ───
+\BLOCK{ if customer_chapter.comparisons and customer_chapter.comparisons|length > 0 }
+%% set _periods_n = customer_chapter.periods|length
+%% for c in customer_chapter.comparisons
+%% set _sub_idx = _periods_n + loop.index
+\subsection*{2.\VAR{_sub_idx}. \VAR{c.title}}
+
+% ── Пользовательский вступительный текст ──
+\BLOCK{ if c.parts.prefix_note and c.prefix_note_tex }
+{\footnotesize {\itshape \VAR{c.prefix_note_tex}\par}}
+
+\vspace{0.2em}
+\BLOCK{ endif }
+
+{\footnotesize
+\textbf{Метрика:} \VAR{c.metric_label} \quad
+\textbf{Метод тренда:} \VAR{c.method_label} \quad
+\textbf{Сегментов:} \VAR{c.segments|length}
+\BLOCK{ if c.parts.description and c.comment }
+
+{\itshape \VAR{c.comment}\par}
+\BLOCK{ endif }
+}
+
+\vspace{0.2em}
+
+\BLOCK{ if c.has_data }
+\BLOCK{ if c.parts.segments_table }
+{\scriptsize \textbf{Табл.~2.\VAR{_sub_idx}.1.} Параметры выбранных участков.}
+\vspace{0.2em}
+
+{\scriptsize
+\begin{tabularx}{\textwidth}{|c|X|R{1.6cm}|R{0.7cm}|R{1.4cm}|R{1.4cm}|R{1.4cm}|R{1.4cm}|c|}
+\hline
+\textbf{Сег.} & \textbf{Источник} & \textbf{Длит.} & \textbf{N} &
+\textbf{Среднее} & \textbf{Медиана} &
+\textbf{Накл./час} & \textbf{Накл./день} & \textbf{Тренд} \\
+\hline
+%% for s in c.segments
+\VAR{s.letter} & \VAR{s.source} & \VAR{s.duration} & \VAR{s.n}
+& \VAR{s.mean_fmt} & \VAR{s.median_fmt}
+& \VAR{s.slope_h_fmt} & \VAR{s.slope_d_fmt} & \VAR{s.arrow} \\
+\hline
+%% endfor
+\end{tabularx}
+}
+
+\vspace{0.1em}
+{\scriptsize \textit{Период каждого сегмента:}
+\BLOCK{ for s in c.segments }\textbf{\VAR{s.letter}.} \VAR{s.from}~--~\VAR{s.to}\BLOCK{ if not loop.last }; \BLOCK{ endif }\BLOCK{ endfor }.}
+\BLOCK{ endif }
+%# /segments_table
+
+% ── График сравнения (если кривые есть в снапшоте) ──
+\BLOCK{ if c.parts.chart and c.chart_path }
+\vspace{0.4em}
+\begin{center}
+\includegraphics[width=\textwidth,height=0.32\textheight,keepaspectratio]{\VAR{c.chart_path}}
+\end{center}
+{\scriptsize \textbf{Рис.~2.\VAR{_sub_idx}.1.} Сравнение участков по показателю \VAR{c.metric_label}.
+Кривые совмещены по началу (Δt = 0); пунктир --- линия тренда (\VAR{c.method_label}).}
+\BLOCK{ endif }
+\BLOCK{ else }
+{\footnotesize \textit{Снимок данных пуст — пересохраните блок на странице анализа.}}
+\BLOCK{ endif }
+
+% ── Пользовательский заключительный текст ──
+\BLOCK{ if c.parts.suffix_note and c.suffix_note_tex }
+\vspace{0.3em}
+{\footnotesize {\itshape \VAR{c.suffix_note_tex}\par}}
+\BLOCK{ endif }
+
+\vspace{0.5em}
+%% endfor
+\BLOCK{ endif }
+%# /comparisons
+
+% ─── Подсекция 2.N: сегментный анализ (kind='segment_analysis', segment_v1) ───
+% PB-V2: PDF-вывод приведён в соответствие HTML PART_LABELS.segment_analysis.
+% Parts:  prefix_note, q_segment_chart, segments_table,
+%         descriptions, cp_descriptions, description, suffix_note.
+% dual_comparison — выводится всегда (как в HTML, toggle отсутствует).
+% PAV — в PDF НЕ выводится (по согласованию).
+\BLOCK{ if customer_chapter.segment_blocks and customer_chapter.segment_blocks|length > 0 }
+%% set _p_n = customer_chapter.periods|length
+%% set _c_n = customer_chapter.comparisons|length
+%% for sb in customer_chapter.segment_blocks
+%% set _sub_idx = _p_n + _c_n + loop.index
+\subsection*{2.\VAR{_sub_idx}. \VAR{sb.title}}
+
+% ── prefix_note ──
+\BLOCK{ if sb.parts.prefix_note and sb.prefix_note_tex }
+{\footnotesize {\itshape \VAR{sb.prefix_note_tex}\par}}
+
+\vspace{0.2em}
+\BLOCK{ endif }
+
+\BLOCK{ if sb.has_data }
+{\footnotesize
+\textbf{Скважина:} \VAR{sb.well_number} \quad
+\textbf{Период:} \VAR{sb.date_from}~--~\VAR{sb.date_to} \quad
+\textbf{Сегментов:} \VAR{sb.segments_rows|length} \quad
+\textbf{Точек:} \VAR{sb.n_points}
+}
+
+\vspace{0.3em}
+
+% ── q_segment_chart: график Q + downtime subplot (полная ширина) ──
+% PDF layout fix: убран жёсткий height-constraint (height=0.42\textheight).
+% PNG теперь компактный (без пустого поля сверху), поэтому масштабируем
+% строго по ширине страницы — высота берётся из реальной пропорции figure.
+\BLOCK{ if sb.parts.q_segment_chart and sb.chart_q_path }
+\begin{center}
+\includegraphics[width=\textwidth]{\VAR{sb.chart_q_path}}
+\end{center}
+{\scriptsize \textbf{Рис.~2.\VAR{_sub_idx}.1.} Сегментный анализ: суточный $Q$
+с трендами (slope$\times$x+intercept), переломами и кластерами простоев.
+Нижняя панель --- длительность простоев по дням.}
+
+\vspace{0.4em}
+\BLOCK{ endif }
+
+% ── segments_table: таблица сегментов (11 колонок) ──
+\BLOCK{ if sb.parts.segments_table and sb.segments_rows|length > 0 }
+{\scriptsize \textbf{Табл.~2.\VAR{_sub_idx}.1.} Параметры сегментов.}
+\vspace{0.2em}
+
+{\scriptsize
+\begin{tabularx}{\textwidth}{|c|X|R{0.7cm}|R{0.9cm}|R{0.9cm}|R{0.9cm}|R{0.9cm}|R{0.7cm}|R{0.7cm}|R{0.7cm}|R{0.7cm}|R{0.7cm}|c|}
+\hline
+\textbf{№} & \textbf{Период} & \textbf{Дн.} &
+\textbf{Q общ} & \textbf{Q раб} &
+\textbf{Накл.} & \textbf{$\Delta$Q, \%} &
+\textbf{Прост.} & \textbf{Раб., \%} &
+\textbf{P шл} & \textbf{P уст} & \textbf{$\Delta$P} & \textbf{Тип} \\
+\hline
+%% for s in sb.segments_rows
+\VAR{s.num} & \VAR{s.period_tex} & \VAR{s.days}
+& \VAR{s.q_total_fmt} & \VAR{s.q_working_fmt}
+& \VAR{s.slope_fmt} & \VAR{s.change_fmt_tex}
+& \VAR{s.shutdown_fmt} & \VAR{s.working_fmt}
+& \VAR{s.p_flowline_fmt} & \VAR{s.p_wellhead_fmt} & \VAR{s.dp_fmt} & \VAR{s.type_tex} \\
+\hline
+%% endfor
+\end{tabularx}
+}
+
+\vspace{0.4em}
+\BLOCK{ endif }
+%# /segments_table
+
+% ── descriptions: HTML §6.4 rich + snap.descriptions[] ──
+\BLOCK{ if sb.parts.descriptions }
+\BLOCK{ if sb.rich_segment_describes|length > 0 }
+{\scriptsize \textbf{Описание сегментов:}\par}
+\vspace{0.1em}
+{\footnotesize \raggedright
+\begin{itemize}\setlength\itemsep{0.25em}
+%% for note in sb.rich_segment_describes
+\item \textbf{\VAR{note.header}.}
+%% for line in note.lines
+\VAR{line}\\
+%% endfor
+
+%% endfor
+\end{itemize}
+}
+
+\vspace{0.3em}
+\BLOCK{ endif }
+%# /rich_segment_describes
+
+\BLOCK{ if sb.descriptions_lines|length > 0 }
+{\scriptsize \textbf{Развёрнутые описания (из алгоритма):}\par}
+\vspace{0.1em}
+{\footnotesize \raggedright \sloppy
+\begin{itemize}\setlength\itemsep{0.15em}
+%% for line in sb.descriptions_lines
+\item \VAR{line}
+%% endfor
+\end{itemize}
+}
+
+\vspace{0.3em}
+\BLOCK{ endif }
+%# /descriptions_lines
+
+\BLOCK{ endif }
+%# /descriptions
+
+% ── cp_descriptions: snap.cp_descriptions[] либо fallback cp_bullets ──
+\BLOCK{ if sb.parts.cp_descriptions }
+\BLOCK{ if sb.cp_descriptions_lines|length > 0 }
+{\scriptsize \textbf{События переломов:}\par}
+\vspace{0.1em}
+{\footnotesize \raggedright \sloppy
+\begin{itemize}\setlength\itemsep{0.15em}
+%% for line in sb.cp_descriptions_lines
+\item \VAR{line}
+%% endfor
+\end{itemize}
+}
+
+\vspace{0.3em}
+\BLOCK{ else }
+\BLOCK{ if sb.cp_bullets|length > 0 }
+{\scriptsize \textbf{Точки переломов:}\par}
+\vspace{0.1em}
+{\footnotesize
+\begin{itemize}\setlength\itemsep{0.05em}
+%% for bullet in sb.cp_bullets
+\item \VAR{bullet}
+%% endfor
+\end{itemize}
+}
+
+\vspace{0.3em}
+\BLOCK{ endif }
+\BLOCK{ endif }
+\BLOCK{ endif }
+%# /cp_descriptions
+
+% ── dual_comparison: выводится ВСЕГДА (как в HTML, без toggle) ──
+{\scriptsize \textbf{Сравнение $Q$ общий $\leftrightarrow$ $Q$ рабочий:}\par}
+\vspace{0.1em}
+{\footnotesize
+По $Q$ общему найдено переломов: \textbf{\VAR{sb.dual_summary_tex.primary}}.
+По $Q$ рабочему: \textbf{\VAR{sb.dual_summary_tex.working}}.
+Подтверждено обеими: \textbf{\VAR{sb.dual_summary_tex.common}}\BLOCK{ if sb.dual_summary_tex.common_dates_tex } (\VAR{sb.dual_summary_tex.common_dates_tex})\BLOCK{ endif }.
+\BLOCK{ if sb.dual_summary_tex.only_working_tex }
+
+Только в $Q$ рабочем: \VAR{sb.dual_summary_tex.only_working_tex}.
+\BLOCK{ endif }
+\BLOCK{ if sb.dual_summary_tex.only_total_tex }
+
+Только в $Q$ общем: \VAR{sb.dual_summary_tex.only_total_tex}.
+\BLOCK{ endif }
+}
+
+\vspace{0.3em}
+
+% ── description: комментарий пользователя (отдельная секция) ──
+\BLOCK{ if sb.parts.description and sb.comment }
+{\scriptsize \textbf{Комментарий к блоку:}\par}
+\vspace{0.1em}
+{\footnotesize \raggedright {\itshape \VAR{sb.comment}\par}}
+
+\vspace{0.3em}
+\BLOCK{ endif }
+
+\BLOCK{ else }
+{\footnotesize \textit{Снимок данных пуст или расчёт неудачен --- пересохраните блок на странице анализа.}}
+\BLOCK{ endif }
+%# /has_data
+
+% ── suffix_note ──
+\BLOCK{ if sb.parts.suffix_note and sb.suffix_note_tex }
+\vspace{0.3em}
+{\footnotesize {\itshape \VAR{sb.suffix_note_tex}\par}}
+\BLOCK{ endif }
+
+\vspace{0.6em}
+%% endfor
+\BLOCK{ endif }
+%# /segment_blocks
+
+% ─── Подсекция 2.N: розы критериев (kind='criteria_rose') ────
+\BLOCK{ if customer_chapter.rose_blocks and customer_chapter.rose_blocks|length > 0 }
+%% set _p_n = customer_chapter.periods|length
+%% set _c_n = customer_chapter.comparisons|length
+%% set _s_n = customer_chapter.segment_blocks|length
+%% for rb in customer_chapter.rose_blocks
+%% set _sub_idx = _p_n + _c_n + _s_n + loop.index
+\subsection*{2.\VAR{_sub_idx}. \VAR{rb.title}}
+
+% ── Пользовательский вступительный текст ──
+\BLOCK{ if rb.parts.prefix_note and rb.prefix_note_tex }
+{\footnotesize {\itshape \VAR{rb.prefix_note_tex}\par}}
+
+\vspace{0.2em}
+\BLOCK{ endif }
+
+{\footnotesize
+\textbf{Скважина:} \VAR{rb.well_number} \quad
+\textbf{Период:} \VAR{rb.period_from}~--~\VAR{rb.period_to} (\VAR{rb.period_days}~дн.) \quad
+\textbf{Штуцер:} \VAR{rb.choke_mm_fmt}~мм \quad
+\textbf{Режим:} \VAR{rb.mode_label} \quad
+\textbf{Окон в истории:} \VAR{rb.history_windows}
+
+\textbf{Балл кандидата:} \VAR{rb.score_fmt}~из~100
+\BLOCK{ if rb.parts.description and rb.comment }
+
+{\itshape \VAR{rb.comment}\par}
+\BLOCK{ endif }
+}
+
+\vspace{0.4em}
+
+\BLOCK{ if rb.has_data }
+% Две диаграммы рядом (галочки rose_chart / contributions_chart управляют видимостью)
+\BLOCK{ if rb.parts.rose_chart and rb.parts.contributions_chart and rb.chart_rose_path and rb.chart_contrib_path }
+\noindent
+\begin{minipage}[t]{0.46\textwidth}
+\centering
+\includegraphics[width=\linewidth,keepaspectratio]{\VAR{rb.chart_rose_path}}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.52\textwidth}
+\centering
+\includegraphics[width=\linewidth,keepaspectratio]{\VAR{rb.chart_contrib_path}}
+\end{minipage}
+
+\vspace{0.2em}
+{\scriptsize \textbf{Рис.~2.\VAR{_sub_idx}.1.} Слева --- роза критериев (отклонения от собственной нормы скважины).
+Справа --- вклад каждого критерия в итоговый балл.}
+\BLOCK{ else }
+\BLOCK{ if rb.parts.rose_chart and rb.chart_rose_path }
+\begin{center}
+\includegraphics[width=0.55\textwidth,keepaspectratio]{\VAR{rb.chart_rose_path}}
+\end{center}
+{\scriptsize \textbf{Рис.~2.\VAR{_sub_idx}.1.} Роза критериев.}
+\BLOCK{ endif }
+\BLOCK{ if rb.parts.contributions_chart and rb.chart_contrib_path }
+\begin{center}
+\includegraphics[width=0.85\textwidth,keepaspectratio]{\VAR{rb.chart_contrib_path}}
+\end{center}
+{\scriptsize \textbf{Рис.~2.\VAR{_sub_idx}.2.} Вклад каждого критерия в итоговый балл.}
+\BLOCK{ endif }
+\BLOCK{ endif }
+
+\BLOCK{ if rb.parts.metrics_table }
+\vspace{0.5em}
+{\scriptsize \textbf{Табл.~2.\VAR{_sub_idx}.1.} Критерии, отклонения и вклад в балл.}
+\vspace{0.2em}
+
+{\scriptsize
+\begin{tabularx}{\textwidth}{|X|R{1.7cm}|R{1.7cm}|c|R{1.0cm}|R{0.9cm}|R{1.2cm}|l|}
+\hline
+\textbf{Критерий} & \textbf{Период} & \textbf{Норма} & \textbf{Ед.} &
+\textbf{Ранг} & \textbf{Вес} & \textbf{Вклад} & \textbf{Зона} \\
+\hline
+%% for mr in rb.metric_rows
+\VAR{mr.label} & \VAR{mr.current_fmt} & \VAR{mr.history_fmt} & \VAR{mr.unit}
+& \VAR{mr.rank_fmt} & \VAR{mr.weight_fmt} & \VAR{mr.actual_fmt} & \VAR{mr.zone} \\
+\hline
+%% endfor
+\end{tabularx}
+}
+\BLOCK{ endif }
+
+\BLOCK{ if rb.parts.warnings and rb.warnings and rb.warnings|length > 0 }
+\vspace{0.3em}
+{\footnotesize
+\BLOCK{ for w in rb.warnings }
+$\triangleright$ \VAR{w}\\
+\BLOCK{ endfor }
+}
+\BLOCK{ endif }
+
+\vspace{0.2em}
+{\scriptsize
+\textit{Как читать:} серая зона (r$\le$50) --- ось внутри = период не хуже
+медианы собственных окон. Красный лепесток наружу --- хуже нормы; зелёный
+внутрь --- лучше. Светло-красное кольцо 75--100 --- зона риска. Число у конца
+лепестка --- точный ранг 0--100. Бар-чарт: цифра у полосы = ранг $\times$ вес;
+сумма $=$ балл кандидата.
+}
+
+\BLOCK{ else }
+{\footnotesize \textit{Снимок данных пуст или расчёт неудачен --- пересохраните блок на странице анализа.}}
+\BLOCK{ endif }
+
+% ── Пользовательский заключительный текст ──
+\BLOCK{ if rb.parts.suffix_note and rb.suffix_note_tex }
+\vspace{0.3em}
+{\footnotesize {\itshape \VAR{rb.suffix_note_tex}\par}}
+\BLOCK{ endif }
+
+\vspace{0.6em}
+%% endfor
+\BLOCK{ endif }
+%# /rose_blocks
+
+% ─── Подсекция 2.N: УТВЕРЖДЁННЫЙ B1 (baseline) — ВСЕГДА последним ───
+% Принцип ТЗ: «раздел заканчивается выбором базового периода и метриками».
+% baseline-блоки выведены отдельно из общего списка periods и идут после
+% comparisons + rose_blocks (см. adaptation_report_service.py).
+\BLOCK{ if customer_chapter.baseline_blocks and customer_chapter.baseline_blocks|length > 0 }
+%% set _p_n = customer_chapter.periods|length
+%% set _c_n = customer_chapter.comparisons|length
+%% set _s_n = customer_chapter.segment_blocks|length
+%% set _r_n = customer_chapter.rose_blocks|length
+%% for p in customer_chapter.baseline_blocks
+%% set _sub_idx = _p_n + _c_n + _s_n + _r_n + loop.index
+\subsection*{2.\VAR{_sub_idx}. Базовый период B1: \VAR{p.period_from}~--~\VAR{p.period_to}}
+
+% ── Описательный текст B1 (ТЗ §3 раздел 4) ──
+{\footnotesize
+В качестве периода для сравнения и оценки эффективности работ
+выбран период \textbf{\VAR{p.period_from} — \VAR{p.period_to}}
+(\VAR{p.days_count or 0}~сут.).
+\BLOCK{ if p.parts.justification and p.justification_tex }
+
+\textbf{Обоснование выбора:} \VAR{p.justification_tex}
+\BLOCK{ endif }
+}
+
+\vspace{0.4em}
+
+% Дальше — тот же набор плиток + графиков + таблиц + блоков, что для
+% period_analysis. Реализация идентична подразделам выше: используется
+% та же структура `p.parts.key_metrics`, `p.chart_grid_rows`,
+% `p.month_descriptions_blocks` и т.д. — но в шаблоне для краткости
+% включена только сводка (плитки), потому что подробный анализ уже
+% дан в подразделах period_analysis выше.
+
+\BLOCK{ if p.parts.prefix_note and p.prefix_note_tex }
+{\footnotesize {\itshape \VAR{p.prefix_note_tex}\par}}
+
+\vspace{0.3em}
+\BLOCK{ endif }
+
+\BLOCK{ if p.parts.intro and p.period_summary }
+{\footnotesize \VAR{p.period_summary}}
+
+\vspace{0.3em}
+\BLOCK{ endif }
+
+% Плитки «Ключевые показатели за период» — основной результат B1.
+\BLOCK{ if p.parts.key_metrics }
+\vspace{0.3em}
+{\footnotesize\textbf{Ключевые показатели B1}}
+\vspace{0.2em}
+
+\noindent%
+\kmTile{Q ОБЩИЙ}%
+  {\BLOCK{ if p.q_total_avg     is not none }\VAR{'%.2f'|format(p.q_total_avg)}\BLOCK{ else }---\BLOCK{ endif }~{\tiny\color{tilesub}ср.}}%
+  {\BLOCK{ if p.q_total_median  is not none }\VAR{'%.2f'|format(p.q_total_median)}\BLOCK{ else }---\BLOCK{ endif }~{\tiny\color{tilesub}мед.}}%
+  {тыс.м$^3$/сут}{}\hfill%
+\kmTile{Q РАБОЧИЙ}%
+  {\BLOCK{ if p.q_working_avg    is not none }\VAR{'%.2f'|format(p.q_working_avg)}\BLOCK{ else }---\BLOCK{ endif }~{\tiny\color{tilesub}ср.}}%
+  {\BLOCK{ if p.q_working_median is not none }\VAR{'%.2f'|format(p.q_working_median)}\BLOCK{ else }---\BLOCK{ endif }~{\tiny\color{tilesub}мед.}}%
+  {тыс.м$^3$/сут}{}\hfill%
+\kmTile{$\Delta$P}%
+  {\BLOCK{ if p.dp_avg    is not none }\VAR{'%.2f'|format(p.dp_avg)}\BLOCK{ else }---\BLOCK{ endif }~{\tiny\color{tilesub}ср.}}%
+  {\BLOCK{ if p.dp_median is not none }\VAR{'%.2f'|format(p.dp_median)}\BLOCK{ else }---\BLOCK{ endif }~{\tiny\color{tilesub}мед.}}%
+  {кгс/см$^2$}{}\hfill%
+\kmTile{P УСТЬЕ / ШЛЕЙФ}%
+  {\BLOCK{ if p.p_wellhead_median is not none }\VAR{'%.2f'|format(p.p_wellhead_median)}\BLOCK{ else }---\BLOCK{ endif }~{\tiny\color{tilesub}мед. устье}}%
+  {\BLOCK{ if p.p_flowline_median is not none }\VAR{'%.2f'|format(p.p_flowline_median)}\BLOCK{ else }---\BLOCK{ endif }~{\tiny\color{tilesub}мед. шлейф}}%
+  {кгс/см$^2$}{}\hfill%
+\kmTile{ПРОСТОЙ}%
+  {\BLOCK{ if p.shutdown_min_total is not none }\VAR{p.shutdown_min_total}\BLOCK{ else }0\BLOCK{ endif }~{\tiny\color{tilesub}мин всего}}%
+  {\BLOCK{ if p.shutdown_min_total }\VAR{'%.1f'|format(p.shutdown_min_total / 60.0)}\BLOCK{ else }0\BLOCK{ endif }~{\tiny\color{tilesub}часов}}%
+  {\VAR{p.shutdown_days_count or 0}~дн. с простоем}{}%
+\vspace{0.4em}
+\BLOCK{ endif }
+
+% ─── Графики (адаптивная раскладка 2×2 / 1×2 / 1) — ТОТ ЖЕ набор что у period_analysis ───
+\BLOCK{ if p.chart_grid_rows and p.chart_grid_rows|length > 0 }
+\vspace{0.3em}
+{\footnotesize\textbf{Графики динамики показателей}}
+\vspace{0.15em}
+
+%% set _outer_b = loop
+%% set _fignum_b = namespace(i=0)
+%% for row in p.chart_grid_rows
+\noindent
+%% if row|length == 2
+%% for ch in row
+%% set _fignum_b.i = _fignum_b.i + 1
+\begin{minipage}[t]{0.49\textwidth}
+\centering
+\includegraphics[width=\linewidth,keepaspectratio]{\VAR{ch.path}}\\[0.1em]
+{\scriptsize \textbf{Рис.~2.\VAR{_sub_idx}.\VAR{_fignum_b.i}.}\,\VAR{ch.label}\BLOCK{ if ch.caption } \VAR{ch.caption}\BLOCK{ endif }}
+\end{minipage}\BLOCK{ if not loop.last }\hfill\BLOCK{ endif }
+%% endfor
+%% else
+%% for ch in row
+%% set _fignum_b.i = _fignum_b.i + 1
+\begin{center}
+\includegraphics[width=0.85\textwidth,keepaspectratio]{\VAR{ch.path}}\\[0.1em]
+{\scriptsize \textbf{Рис.~2.\VAR{_sub_idx}.\VAR{_fignum_b.i}.}\,\VAR{ch.label}\BLOCK{ if ch.caption } \VAR{ch.caption}\BLOCK{ endif }}
+\end{center}
+%% endfor
+%% endif
+
+\vspace{0.4em}
+%% endfor
+\BLOCK{ endif }
+
+% ─── Описательная статистика за период ───
+\BLOCK{ if p.parts.describe_table and p.describe and p.describe|length > 0 }
+\vspace{0.5em}
+{\scriptsize \textbf{Табл.~2.\VAR{_sub_idx}.1.} Описательная статистика за период B1 (\VAR{p.days_count or 0}~сут.).}
+\vspace{0.2em}
+
+{\scriptsize
+\begin{tabularx}{\textwidth}{|X|R{0.9cm}|R{1.6cm}|R{1.4cm}|R{1.4cm}|R{1.6cm}|R{1.4cm}|}
+\hline
+\textbf{Параметр} & \textbf{N} & \textbf{Среднее} & \textbf{СКО} &
+\textbf{Мин} & \textbf{Медиана} & \textbf{Макс} \\
+\hline
+%% for r in p.describe
+\VAR{r.label} & \VAR{r.n}
+& \BLOCK{ if r.mean   is not none }\VAR{'%.2f'|format(r.mean)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if r.std    is not none }\VAR{'%.2f'|format(r.std)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if r.min    is not none }\VAR{'%.2f'|format(r.min)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if r.median is not none }\VAR{'%.2f'|format(r.median)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if r.max    is not none }\VAR{'%.2f'|format(r.max)}\BLOCK{ else }---\BLOCK{ endif } \\
+\hline
+%% endfor
+\end{tabularx}
+}
+\BLOCK{ endif }
+
+% ─── Помесячная агрегация и тренды ───
+\BLOCK{ if p.parts.monthly_table and p.months and p.months|length > 0 }
+\vspace{0.4em}
+{\scriptsize \textbf{Табл.~2.\VAR{_sub_idx}.2.} Помесячная агрегация и тренды (B1).}
+\vspace{0.2em}
+
+{\scriptsize
+\begin{tabularx}{\textwidth}{|X|R{0.8cm}|R{1.2cm}|R{1.2cm}|R{1.2cm}|R{1.2cm}|R{1.0cm}|R{1.0cm}|R{1.4cm}|R{1.4cm}|}
+\hline
+\textbf{Месяц} & \textbf{Дней}
+& \textbf{Q общ. ср.} & \textbf{Q общ. мед.}
+& \textbf{Q раб. ср.} & \textbf{Q раб. мед.}
+& \textbf{ΔP ср.} & \textbf{ΔP мед.}
+& \textbf{Тренд Q} & \textbf{Тренд ΔP} \\
+\hline
+%% for m in p.months
+\VAR{m.month_label} & \VAR{m.days}
+& \BLOCK{ if m.mean_q_total     is not none }\VAR{'%.2f'|format(m.mean_q_total)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if m.median_q_total   is not none }\VAR{'%.2f'|format(m.median_q_total)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if m.mean_q_working   is not none }\VAR{'%.2f'|format(m.mean_q_working)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if m.median_q_working is not none }\VAR{'%.2f'|format(m.median_q_working)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if m.mean_dp          is not none }\VAR{'%.2f'|format(m.mean_dp)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if m.median_dp        is not none }\VAR{'%.2f'|format(m.median_dp)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if m.trend_q_total    is not none }\VAR{'%+.3f'|format(m.trend_q_total)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if m.trend_dp         is not none }\VAR{'%+.3f'|format(m.trend_dp)}\BLOCK{ else }---\BLOCK{ endif } \\
+\hline
+%% endfor
+\end{tabularx}
+}
+\BLOCK{ endif }
+
+% ─── Развёрнутое описание изменений по месяцам (UzKor+UniTool блоки) ───
+\BLOCK{ if p.parts.monthly_descriptions and p.month_descriptions_blocks and p.month_descriptions_blocks|length > 0 }
+\vspace{0.3em}
+{\footnotesize\textbf{Развёрнутое описание изменений по месяцам}}
+\vspace{0.15em}
+
+%% for mb in p.month_descriptions_blocks
+{\footnotesize\textbf{\VAR{mb.label}}}\\[0.15em]
+{\noindent\fcolorbox{uzkorbd}{uzkorbg}{\begin{minipage}{0.985\textwidth}\setlength{\parskip}{0pt}
+{\scriptsize \textbf{UzKorGaz.} \VAR{mb.uzkor.text}}
+\end{minipage}}}\\[0.15em]
+\BLOCK{ if mb.unitool }
+%% if mb.unitool.available
+{\noindent\fcolorbox{unitoolbd}{unitoolbg}{\begin{minipage}{0.985\textwidth}\setlength{\parskip}{0pt}
+{\scriptsize \textbf{UniTool (LoRa-датчики).} \BLOCK{ for ln in mb.unitool.lines }\VAR{ln} \BLOCK{ endfor }\BLOCK{ if mb.unitool.compat_text }\VAR{mb.unitool.compat_text}\BLOCK{ endif }}
+\end{minipage}}}\\[0.3em]
+%% else
+{\noindent\fcolorbox{nodatabd}{nodatabg}{\begin{minipage}{0.985\textwidth}\setlength{\parskip}{0pt}
+{\scriptsize \textit{\BLOCK{ for ln in mb.unitool.lines }\VAR{ln} \BLOCK{ endfor }}}
+\end{minipage}}}\\[0.3em]
+%% endif
+\BLOCK{ endif }
+%% endfor
+\BLOCK{ endif }
+
+% ─── 3 описательных блока: UzKorGaz / UniTool / Совместный период ───
+\BLOCK{ if p.parts.overlap_text and p.overlap_blocks and p.overlap_blocks|length > 0 }
+\vspace{0.4em}
+{\footnotesize\textbf{Анализ периода: UzKorGaz и UniTool}}
+\vspace{0.1em}
+
+%% for ob in p.overlap_blocks
+{\footnotesize\textbf{\VAR{ob.title}}}\\[0.1em]
+{\footnotesize
+\begin{itemize}\setlength{\itemsep}{1pt}
+%% for ln in ob.lines
+\item \textbf{\VAR{ln.label}:} \VAR{ln.value}
+%% endfor
+\end{itemize}
+}
+%% endfor
+\BLOCK{ endif }
+
+% ─── Таблица строгого сравнения ───
+\BLOCK{ if p.parts.strict_compare and p.strict_compare }
+\vspace{0.4em}
+{\scriptsize\textbf{Табл.~2.\VAR{_sub_idx}.3.} Строгое сравнение UzKorGaz vs UniTool
+на пересечении дат (\VAR{p.strict_compare.days}~сут.,
+\VAR{p.strict_compare.dates_from}~--~\VAR{p.strict_compare.dates_to}).}
+\vspace{0.2em}
+
+{\scriptsize
+\begin{tabularx}{\textwidth}{|X|R{1.2cm}|R{1.2cm}|R{1.2cm}|R{1.2cm}|R{1.2cm}|R{1.2cm}|}
+\hline
+\textbf{Параметр}
+& \textbf{UzKor ср.} & \textbf{UzKor мед.}
+& \textbf{UniT ср.}  & \textbf{UniT мед.}
+& \textbf{Δ ср.}     & \textbf{Δ мед.} \\
+\hline
+%% for row in p.strict_compare_rows
+\VAR{row.label}
+& \VAR{row.cust_mean} & \VAR{row.cust_median}
+& \VAR{row.our_mean}  & \VAR{row.our_median}
+& \VAR{row.delta_mean} & \VAR{row.delta_median} \\
+\hline
+%% endfor
+\end{tabularx}
+}
+\BLOCK{ endif }
+
+\BLOCK{ if p.parts.suffix_note and p.suffix_note_tex }
+\vspace{0.3em}
+{\footnotesize {\itshape \VAR{p.suffix_note_tex}\par}}
+\BLOCK{ endif }
+
+\vspace{0.5em}
+%% endfor
+\BLOCK{ endif }
+%# /baseline_blocks
+
+\newpage
+
+\BLOCK{ else }
+% Заглушка если глава не включена
+\BLOCK{ endif }
+
+% ═══════════════════════════════════════════════════════════════
+%  3. ЭТАП НАБЛЮДЕНИЯ  (toggle: include_sections.observation)
+%  Структура по ТЗ:
+%    3.1. Период и описание этапа
+%    3.2. Датчики
+%    3.3. Плитка B2 (utверждённый baseline UniTool)
+%    3.4. Прикреплённые блоки observation_analysis
+%    3.5. События за этап
+% ═══════════════════════════════════════════════════════════════
+\BLOCK{ if include_sections.observation }
+\section*{3. Этап наблюдения}
+
+%# При превью одного блока (only_attached_blocks=True) скрываем все
+%# подразделы кроме §3.4 «Прикреплённые блоки». Гейт открывается здесь
+%# и закрывается прямо перед §3.4.
+\BLOCK{ if not include_sections.only_attached_blocks }
+
+% ─── 3.1. Период и описание ───
+\subsection*{3.1. Период и описание этапа}
+
+\BLOCK{ if observation.intro and observation.intro.intro_text }
+{\footnotesize \VAR{observation.intro.intro_text}}
+
+\vspace{0.3em}
+\BLOCK{ endif }
+
+{\footnotesize
+\textbf{Период наблюдения:} \VAR{observation.date_from}~---~\VAR{observation.date_to} (\VAR{observation.duration_days}~сут.).
+\BLOCK{ if observation.choke_label }
+\quad \textbf{Штуцер:} \VAR{observation.choke_label}.
+\BLOCK{ endif }
+\BLOCK{ if observation.description }
+
+{\itshape \VAR{observation.description}\par}
+\BLOCK{ endif }
+}
+
+\vspace{0.3em}
+
+% ─── 3.2. Датчики ───
+\BLOCK{ if observation.intro and observation.intro.sensors and observation.intro.sensors|length > 0 }
+\subsection*{3.2. Датчики давления}
+
+{\scriptsize \textbf{Табл.~3.1.} Датчики, на которых построен этап.}
+\vspace{0.2em}
+
+{\footnotesize
+\begin{tabularx}{\textwidth}{|R{3cm}|X|R{2.4cm}|R{2.6cm}|}
+\hline
+\textbf{Серийный номер} & \textbf{Метка} & \textbf{Положение} & \textbf{Дата установки} \\
+\hline
+%% for s in observation.intro.sensors
+\VAR{s.serial} & \VAR{s.label or '---'} & \VAR{s.position_label} & \VAR{s.installed_at_fmt or '---'} \\
+\hline
+%% endfor
+\end{tabularx}
+}
+
+\vspace{0.3em}
+\BLOCK{ endif }
+
+% ─── 3.3. Плитка B2 — утверждённый baseline наблюдения (UniTool/LoRa) ───
+\BLOCK{ if b2_tile }
+\newpage
+\subsection*{3.3. Утверждённый baseline наблюдения (B2)}
+
+{\footnotesize
+\textbf{\VAR{b2_tile.name}}.
+Период: \VAR{b2_tile.period_from}~---~\VAR{b2_tile.period_to} (\VAR{b2_tile.days}~сут.).
+Источник: pressure\_raw + flow\_rate (наши датчики UniTool, тот же pipeline, что страница скважины).
+\BLOCK{ if b2_tile.notes }
+
+\textbf{Описание:} \VAR{b2_tile.notes}
+\BLOCK{ endif }
+}
+
+\vspace{0.4em}
+
+{\scriptsize \textbf{Табл.~3.2.} Ключевые показатели за период B2 (средние и медианные).}
+\vspace{0.2em}
+
+% «Плитка» 5 карточек метрик — широкая таблица с разделением «ср./мед.»
+{\footnotesize
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}X|>{\centering\arraybackslash}X|>{\centering\arraybackslash}X|>{\centering\arraybackslash}X|>{\centering\arraybackslash}X|}
+\hline
+\textbf{Q общий} & \textbf{Q рабочий} & \textbf{$\Delta P$} & \textbf{P уст. / шл.} & \textbf{Простой} \\
+\textit{\scriptsize тыс.м³/сут} & \textit{\scriptsize тыс.м³/сут} & \textit{\scriptsize кгс/см²} & \textit{\scriptsize кгс/см²} & \textit{\scriptsize мин / часы} \\
+\hline
+{\large\VAR{b2_tile.q_total_avg_fmt}} ср. & {\large\VAR{b2_tile.q_working_avg_fmt}} ср. & {\large\VAR{b2_tile.dp_avg_fmt}} ср. & {\large\VAR{b2_tile.p_wellhead_median_fmt}} уст. & {\large\VAR{b2_tile.shutdown_min_total}} мин \\
+{\large\VAR{b2_tile.q_total_median_fmt}} мед. & {\large\VAR{b2_tile.q_working_median_fmt}} мед. & {\large\VAR{b2_tile.dp_median_fmt}} мед. & {\large\VAR{b2_tile.p_flowline_median_fmt}} шл. & {\large\VAR{b2_tile.shutdown_hours_fmt}} ч \\
+\hline
+\end{tabularx}
+}
+
+\vspace{0.4em}
+
+% ── 3 графика плитки: Plotly (как §3.4) или matplotlib-фолбэк ──
+\BLOCK{ set k_b2p = 'prev-b2' ~ b2_tile.id ~ '-obs-pres' }
+\BLOCK{ set k_b2d = 'prev-b2' ~ b2_tile.id ~ '-obs-dp' }
+\BLOCK{ set k_b2q = 'prev-b2' ~ b2_tile.id ~ '-obs-q' }
+\BLOCK{ if plotly_charts.get(k_b2p) or b2_tile.chart_pressures }
+\begin{center}
+\BLOCK{ if plotly_charts.get(k_b2p) }
+\includegraphics[width=\textwidth,height=0.27\textheight,keepaspectratio]{\VAR{plotly_charts[k_b2p]}}
+\BLOCK{ else }
+\includegraphics[width=\textwidth,height=0.27\textheight,keepaspectratio]{\VAR{b2_tile.chart_pressures}}
+\BLOCK{ endif }
+\end{center}
+{\scriptsize \textbf{Рис.~3.1.} Давления: $P_\text{тр}$ (синий) и $P_\text{лин}$ (красный) за период B2.}
+\vspace{0.3em}
+\BLOCK{ endif }
+
+\BLOCK{ if plotly_charts.get(k_b2d) or b2_tile.chart_dp }
+\begin{center}
+\BLOCK{ if plotly_charts.get(k_b2d) }
+\includegraphics[width=\textwidth,height=0.24\textheight,keepaspectratio]{\VAR{plotly_charts[k_b2d]}}
+\BLOCK{ else }
+\includegraphics[width=\textwidth,height=0.24\textheight,keepaspectratio]{\VAR{b2_tile.chart_dp}}
+\BLOCK{ endif }
+\end{center}
+{\scriptsize \textbf{Рис.~3.2.} Перепад $\Delta P = \max(0,\, P_\text{тр} - P_\text{лин})$ за период B2.}
+\vspace{0.3em}
+\BLOCK{ endif }
+
+\BLOCK{ if plotly_charts.get(k_b2q) or b2_tile.chart_flow }
+\begin{center}
+\BLOCK{ if plotly_charts.get(k_b2q) }
+\includegraphics[width=\textwidth,height=0.24\textheight,keepaspectratio]{\VAR{plotly_charts[k_b2q]}}
+\BLOCK{ else }
+\includegraphics[width=\textwidth,height=0.24\textheight,keepaspectratio]{\VAR{b2_tile.chart_flow}}
+\BLOCK{ endif }
+\end{center}
+{\scriptsize \textbf{Рис.~3.3.} Мгновенный $Q$ дебит за период B2.}
+\BLOCK{ endif }
+
+\BLOCK{ else }
+{\footnotesize \textit{Утверждённый baseline наблюдения (B2) для этой скважины не зафиксирован.
+Зафиксируйте его в Шаге 3 мастера отчёта (кнопка «Зафиксировать как baseline наблюдения»).}}
+\BLOCK{ endif }
+%# /3.3 плитка B2
+
+% ── СТАРЫЙ §3.2 «Рабочие параметры» (удалён по ТЗ) ──────────────
+% (содержимое было: таблица P_тр/P_лин/ΔP/Q/КИВ/простой из live pipeline.
+%  По ТЗ источник цифр — снапшот baseline B2, не live-пересчёт.)
+\iffalse
+\subsection*{HIDDEN. Старая «Рабочие параметры»}
+
+{\scriptsize Табл.~3.1. Рабочие параметры этапа наблюдения.}
+\vspace{0.2em}
+
+{\footnotesize
+\begin{tabularx}{\textwidth}{|P{4.2cm}|R{2cm}|C{2cm}|X|}
+\hline
+\textbf{Параметр} & \textbf{Значение} & \textbf{Единица} & \textbf{Примечание} \\
+\hline
+$P_{\text{тр}}$ (медиана) & \VAR{observation.p_tube_median_fmt} & кгс/см$^2$ & Трубное давление до штуцера, медиана за этап \\
+\hline
+$P_{\text{лин}}$ (медиана) & \VAR{observation.p_line_median_fmt} & кгс/см$^2$ & Линейное давление после штуцера, медиана за этап \\
+\hline
+$\Delta P$ (медиана) & \VAR{observation.dp_median_fmt} & кгс/см$^2$ & Перепад $P_{\text{тр}} - P_{\text{лин}}$, медиана за этап \\
+\hline
+\BLOCK{ if observation.dp_trend }
+Тренд $\Delta P$ & \VAR{observation.dp_trend_fmt} & кгс/см$^2$/сут &
+\BLOCK{ if observation.dp_trend.direction == "up" }$\uparrow$ Рост перепада: улучшение работы скважины (более стабильный режим, рост дебита)
+\BLOCK{ elif observation.dp_trend.direction == "down" }$\downarrow$ Снижение перепада: ослабление работы скважины
+\BLOCK{ else }$\rightarrow$ Стабильно, без выраженного тренда\BLOCK{ endif } \\
+\hline
+\BLOCK{ endif }
+$Q$ медианный & \VAR{observation.flow_median_fmt} & тыс.м$^3$/сут & Медиана мгновенного дебита (устойчива к выбросам) \\
+\hline
+$Q$ средний & \VAR{observation.flow_avg_fmt} & тыс.м$^3$/сут & Среднее арифметическое мгновенного дебита \\
+\hline
+$\Sigma Q$ накопленный & \VAR{observation.flow_cumulative_fmt} & тыс.м$^3$ & Накопленная добыча за период этапа \\
+\hline
+$T_{\text{раб}}$ & \VAR{observation.working_hours_fmt} & ч & Часов в работе (с $\Delta P > 0{,}1$ кгс/см$^2$) \\
+\hline
+КИВ & \VAR{observation.utilization_pct_fmt}\% & --- & Коэфф. использования времени: $T_{\text{раб}}$ / длительность этапа \\
+\hline
+Простои & \VAR{observation.downtime_hours_fmt} & ч & Суммарное время простоев за этап \\
+\hline
+$L_{\text{простой}}$ & \VAR{observation.downtime_loss_fmt} & тыс.м$^3$ & Недополученная добыча из-за простоев \\
+\hline
+\end{tabularx}
+}
+
+\vspace{0.3em}
+
+\subsection*{3.3. События и реагенты}
+
+{\scriptsize Табл.~3.2. События за этап наблюдения.}
+\vspace{0.2em}
+
+{\footnotesize
+\begin{tabularx}{\textwidth}{|X|R{3cm}|R{3cm}|}
+\hline
+\textbf{Тип} & \textbf{Количество} & \textbf{Расход} \\
+\hline
+Продувки & \VAR{observation.purge_count} & --- \\
+\hline
+Вбросы реагентов (всего) & \VAR{observation.reagent_count} & \VAR{observation.reagent_qty_fmt} \\
+\hline
+\BLOCK{ for r in observation.reagent_stats }
+\quad \VAR{r.name} & \VAR{r.count} & \VAR{r.total_qty_fmt} \\
+\hline
+\BLOCK{ endfor }
+\end{tabularx}
+}
+
+\vspace{0.4em}
+
+\subsection*{3.4. Анализ этапа наблюдения}
+
+\BLOCK{ if observation.narrative }
+{\footnotesize
+\VAR{observation.narrative}
+}
+\BLOCK{ endif }
+
+% ── Графики этапа наблюдения на отдельной странице ──
+\BLOCK{ if observation.combined_chart_path }
+\newpage
+\subsection*{3.5. Графики этапа наблюдения}
+
+\begin{center}
+\includegraphics[width=\textwidth,height=0.85\textheight,keepaspectratio]{\VAR{observation.combined_chart_path}}
+\end{center}
+
+{\scriptsize \textbf{Рис.~3.1.} Давления (трубное и линейное), перепад $\Delta P$ и мгновенный дебит $Q(t)$ за этап наблюдения.
+\BLOCK{ if observation.p_tube_median is not none }Медиана $P_\text{тр}$ \VAR{'%.2f'|format(observation.p_tube_median)}~кгс/см²\BLOCK{ endif }\BLOCK{ if observation.p_line_median is not none }, $P_\text{лин}$ \VAR{'%.2f'|format(observation.p_line_median)}~кгс/см²\BLOCK{ endif }\BLOCK{ if observation.dp_median is not none }, $\Delta P$ \VAR{'%.2f'|format(observation.dp_median)}~кгс/см²\BLOCK{ endif }.
+\BLOCK{ if observation.flow_median is not none }Медианный $Q$ \VAR{'%.2f'|format(observation.flow_median)}, средний \VAR{'%.2f'|format(observation.flow_avg)}~тыс.м³/сут\BLOCK{ endif }\BLOCK{ if observation.flow_cumulative is not none }, накопленная добыча \VAR{'%.1f'|format(observation.flow_cumulative)}~тыс.м³ за период\BLOCK{ endif }.
+Маркеры: зелёные точки --- вбросы реагента, фиолетовый пунктир --- продувки, серые линии --- прочие события.}
+\BLOCK{ endif }
+
+% ── 3.6. Сравнение этапа наблюдения с базовым периодом (если выбран) ──
+\BLOCK{ if obs_vs_baseline and obs_vs_baseline.baseline }
+\newpage
+\subsection*{3.6. Сравнение с базовым периодом (по данным заказчика)}
+
+{\footnotesize
+В качестве базового периода (до начала работ по адаптации) выбран:
+\textbf{\VAR{obs_vs_baseline.baseline.name}}
+(\VAR{obs_vs_baseline.baseline.period_from}~--~\VAR{obs_vs_baseline.baseline.period_to},
+\VAR{obs_vs_baseline.baseline.days_count or 0}~сут.).
+Сравнение характерных значений этапа наблюдения с базовым периодом.
+}
+
+\vspace{0.3em}
+
+{\scriptsize \textbf{Табл.~3.3.} Сравнение этапа наблюдения с базовым периодом.}
+\vspace{0.2em}
+
+{\footnotesize
+\begin{tabularx}{\textwidth}{|X|R{2.4cm}|R{2.4cm}|R{2.0cm}|R{1.8cm}|}
+\hline
+\textbf{Параметр} & \textbf{Базовый период} & \textbf{Этап наблюдения} & \textbf{$\Delta$} & \textbf{$\Delta$, \%} \\
+\hline
+$Q$ медианный, тыс.м³/сут
+& \BLOCK{ if obs_vs_baseline.baseline.q_total_median is not none }\VAR{'%.2f'|format(obs_vs_baseline.baseline.q_total_median)}\BLOCK{ else }---\BLOCK{ endif }
+& \VAR{observation.flow_median_fmt}
+& \BLOCK{ if obs_vs_baseline.customer.delta_q_med is not none }\VAR{'%+.2f'|format(obs_vs_baseline.customer.delta_q_med)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if obs_vs_baseline.customer.delta_q_med_pct is not none }\VAR{'%+.1f'|format(obs_vs_baseline.customer.delta_q_med_pct)}\BLOCK{ else }---\BLOCK{ endif } \\
+\hline
+$\Delta P$ медианный, кгс/см²
+& \BLOCK{ if obs_vs_baseline.baseline.dp_median is not none }\VAR{'%.2f'|format(obs_vs_baseline.baseline.dp_median)}\BLOCK{ else }---\BLOCK{ endif }
+& \VAR{observation.dp_median_fmt}
+& \BLOCK{ if obs_vs_baseline.customer.delta_dp_med is not none }\VAR{'%+.2f'|format(obs_vs_baseline.customer.delta_dp_med)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if obs_vs_baseline.customer.delta_dp_med_pct is not none }\VAR{'%+.1f'|format(obs_vs_baseline.customer.delta_dp_med_pct)}\BLOCK{ else }---\BLOCK{ endif } \\
+\hline
+$P_\text{уст}$ медианный, кгс/см²
+& \BLOCK{ if obs_vs_baseline.baseline.p_wellhead_median is not none }\VAR{'%.2f'|format(obs_vs_baseline.baseline.p_wellhead_median)}\BLOCK{ else }---\BLOCK{ endif }
+& \VAR{observation.p_tube_median_fmt}
+& \BLOCK{ if obs_vs_baseline.customer.delta_p_tube_med is not none }\VAR{'%+.2f'|format(obs_vs_baseline.customer.delta_p_tube_med)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if obs_vs_baseline.customer.delta_p_tube_med_pct is not none }\VAR{'%+.1f'|format(obs_vs_baseline.customer.delta_p_tube_med_pct)}\BLOCK{ else }---\BLOCK{ endif } \\
+\hline
+$P_\text{лин}$ медианный, кгс/см²
+& \BLOCK{ if obs_vs_baseline.baseline.p_flowline_median is not none }\VAR{'%.2f'|format(obs_vs_baseline.baseline.p_flowline_median)}\BLOCK{ else }---\BLOCK{ endif }
+& \VAR{observation.p_line_median_fmt}
+& \BLOCK{ if obs_vs_baseline.customer.delta_p_line_med is not none }\VAR{'%+.2f'|format(obs_vs_baseline.customer.delta_p_line_med)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if obs_vs_baseline.customer.delta_p_line_med_pct is not none }\VAR{'%+.1f'|format(obs_vs_baseline.customer.delta_p_line_med_pct)}\BLOCK{ else }---\BLOCK{ endif } \\
+\hline
+Простой, ч
+& \BLOCK{ if obs_vs_baseline.baseline.shutdown_min_total is not none }\VAR{'%.1f'|format(obs_vs_baseline.baseline.shutdown_min_total / 60.0)}\BLOCK{ else }---\BLOCK{ endif }
+& \VAR{observation.downtime_hours_fmt}
+& \BLOCK{ if obs_vs_baseline.customer.delta_downtime is not none }\VAR{'%+.1f'|format(obs_vs_baseline.customer.delta_downtime)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if obs_vs_baseline.customer.delta_downtime_pct is not none }\VAR{'%+.1f'|format(obs_vs_baseline.customer.delta_downtime_pct)}\BLOCK{ else }---\BLOCK{ endif } \\
+\hline
+\end{tabularx}
+}
+
+\vspace{0.2em}
+{\scriptsize \textit{Пояснения:} столбец $\Delta$ --- разность «этап наблюдения минус базовый период» по медианным значениям;
+$\Delta\,\%$ --- то же относительно базы. Положительный $\Delta Q$ --- скважина даёт больше; положительный $\Delta(\Delta P)$ --- перепад вырос.}
+
+\BLOCK{ endif }
+%# /3.6 сравнение с базовым периодом (СКРЫТО — переехало в §5 по ТЗ)
+\fi
+%# /конец скрытого блока (старые 3.2 + 3.4-3.6)
+
+\BLOCK{ endif }
+%# /конец гейта only_attached_blocks (всё до §3.4)
+
+% ─── 3.4. Прикреплённые блоки observation_analysis ───
+\BLOCK{ if observation_blocks and observation_blocks|length > 0 }
+\newpage
+\subsection*{3.4. Прикреплённые блоки анализа наблюдения}
+
+{\footnotesize
+Блоки сохранены пользователем со страницы анализа наблюдения
+(Шаг 3 мастера отчёта). Каждый блок --- зафиксированный набор метрик
+за выбранный период на данных наших датчиков (UniTool).
+Всего блоков: \VAR{observation_blocks|length}.
+}
+
+\vspace{0.3em}
+
+%% for ob in observation_blocks
+%# ── segment_analysis: график Plotly (segprev-{id}-qchart) или matplotlib-фолбэк,
+%#    затем широкая таблица + описания сегментов из latex_content ──
+\BLOCK{ if ob.kind == 'segment_analysis' }
+\subsubsection*{3.4.\VAR{loop.index}. \VAR{ob.title}}
+\BLOCK{ set k_seg = 'segprev-' ~ ob.block_id ~ '-qchart' }
+\BLOCK{ if plotly_charts.get(k_seg) }
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\VAR{plotly_charts[k_seg]}}
+\caption*{{\footnotesize Рис.~3.4.\VAR{loop.index}. Дебит, точки перелома и линейные тренды по сегментам.}}
+\end{figure}
+\BLOCK{ elif ob.seg_chart_path }
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,keepaspectratio]{\VAR{ob.seg_chart_path}}
+\caption*{{\footnotesize Рис.~3.4.\VAR{loop.index}. Дебит, точки перелома и линейные тренды по сегментам.}}
+\end{figure}
+\BLOCK{ endif }
+\VAR{ob.latex_content}
+%# ── sensor_customer_comparison: график Plotly (scc-{id}-chart-q) + таблицы ──
+\BLOCK{ elif ob.kind == 'sensor_customer_comparison' }
+\subsubsection*{3.4.\VAR{loop.index}. \VAR{ob.title}}
+\BLOCK{ set k_scc = 'scc-' ~ ob.block_id ~ '-chart-q' }
+\BLOCK{ if plotly_charts.get(k_scc) }
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\VAR{plotly_charts[k_scc]}}
+\caption*{{\footnotesize Рис.~3.4.\VAR{loop.index}. Сопоставление дебита LoRa / УзКорГаз.}}
+\end{figure}
+\BLOCK{ endif }
+\VAR{ob.latex_content}
+%# ── pressure_spectrum: две гистограммы (P_уст + ΔP) + таблица метрик ──
+\BLOCK{ elif ob.kind == 'pressure_spectrum' }
+\subsubsection*{3.4.\VAR{loop.index}. \VAR{ob.title}}
+\BLOCK{ set k_pt = 'ps-' ~ ob.block_id ~ '-chart-ptube' }
+\BLOCK{ set k_pd = 'ps-' ~ ob.block_id ~ '-chart-dp' }
+\BLOCK{ if plotly_charts.get(k_pt) or plotly_charts.get(k_pd) }
+\begin{figure}[H]
+\centering
+\BLOCK{ if plotly_charts.get(k_pt) }\includegraphics[width=0.49\textwidth]{\VAR{plotly_charts[k_pt]}}\BLOCK{ endif }
+\BLOCK{ if plotly_charts.get(k_pd) }\includegraphics[width=0.49\textwidth]{\VAR{plotly_charts[k_pd]}}\BLOCK{ endif }
+\caption*{{\footnotesize Рис.~3.4.\VAR{loop.index}. Спектр распределения устьевого давления и перепада $\Delta P$ (пунктир --- медиана).}}
+\end{figure}
+\BLOCK{ endif }
+\VAR{ob.latex_content}
+%# ── param_correlation: scatter + линия регрессии ──
+\BLOCK{ elif ob.kind == 'param_correlation' }
+\subsubsection*{3.4.\VAR{loop.index}. \VAR{ob.title}}
+\BLOCK{ set k_pc = 'pc-' ~ ob.block_id ~ '-chart' }
+\BLOCK{ if plotly_charts.get(k_pc) }
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\textwidth]{\VAR{plotly_charts[k_pc]}}
+\caption*{{\footnotesize Рис.~3.4.\VAR{loop.index}. Зависимость параметров (точки + линия регрессии).}}
+\end{figure}
+\BLOCK{ endif }
+\VAR{ob.latex_content}
+\BLOCK{ elif ob.latex_content }
+\VAR{ob.latex_content}
+\BLOCK{ else }
+\subsubsection*{3.4.\VAR{loop.index}. \VAR{ob.title}\BLOCK{ if ob.is_b2 } \textsuperscript{\textcolor{blue!70!black}{[B2]}}\BLOCK{ endif }}
+%# ── observation_analysis: стандартная таблица метрик ──
+{\footnotesize
+\BLOCK{ if ob.is_b2 }
+\textbf{\textcolor{blue!70!black}{Утверждённый baseline наблюдения (B2).}} \\
+\BLOCK{ endif }
+\textbf{Период:} \VAR{ob.date_from}~--~\VAR{ob.date_to}
+(\VAR{ob.days}~сут.).
+}
+
+\BLOCK{ if ob.description_paragraphs and ob.description_paragraphs|length > 0 }
+\vspace{0.3em}
+{\footnotesize \textbf{Описание блока:}\par
+%% for para in ob.description_paragraphs
+\VAR{para}\par
+%% endfor
+}
+\BLOCK{ endif }
+
+\vspace{0.3em}
+
+%# ── Метрики: плитки (как в Адаптации) + полная таблица + рабочее время/продувки ──
+\vspace{0.2em}
+{\footnotesize\textbf{Ключевые показатели за период}}
+\vspace{0.3em}
+
+\setlength{\fboxsep}{4pt}%
+\setlength{\fboxrule}{0.6pt}%
+\noindent%
+\kmTile{Q ОБЩИЙ}%
+  {\VAR{ob.q_total_avg_fmt}~{\tiny\color{tilesub}ср.}}%
+  {\VAR{ob.q_total_median_fmt}~{\tiny\color{tilesub}мед.}}%
+  {тыс.м$^3$/сут}{}\hfill%
+\kmTile{Q РАБОЧИЙ}%
+  {\VAR{ob.q_working_avg_fmt}~{\tiny\color{tilesub}ср.}}%
+  {\VAR{ob.q_working_median_fmt}~{\tiny\color{tilesub}мед.}}%
+  {тыс.м$^3$/сут}{}\hfill%
+\kmTile{$\Delta$P}%
+  {\VAR{ob.dp_avg_fmt}~{\tiny\color{tilesub}ср.}}%
+  {\VAR{ob.dp_median_fmt}~{\tiny\color{tilesub}мед.}}%
+  {кгс/см$^2$}{}\hfill%
+\kmTile{P УСТЬЕ / ШЛЕЙФ}%
+  {\VAR{ob.p_wellhead_median_fmt}~{\tiny\color{tilesub}устье}}%
+  {\VAR{ob.p_flowline_median_fmt}~{\tiny\color{tilesub}шлейф}}%
+  {кгс/см$^2$}{}\hfill%
+\kmTile{ПРОСТОЙ}%
+  {\VAR{ob.shutdown_min_total}~{\tiny\color{tilesub}мин}}%
+  {\VAR{ob.shutdown_hours_fmt}~{\tiny\color{tilesub}часов}}%
+  {КИВ~\VAR{ob.utilization_pct_fmt}\,\%}{}%
+\vspace{0.6em}
+
+%# ── Полная таблица метрик (среднее/медиана) ──
+{\scriptsize \textbf{Табл.~3.4.\VAR{loop.index}.1.} Ключевые метрики блока (среднее и медиана).}
+\vspace{0.2em}
+{\footnotesize
+\begin{tabularx}{\textwidth}{|X|R{2.6cm}|R{2.6cm}|}
+\hline
+\textbf{Параметр} & \textbf{Среднее} & \textbf{Медиана} \\
+\hline
+$Q$ общий, тыс.м$^3$/сут       & \VAR{ob.q_total_avg_fmt}    & \VAR{ob.q_total_median_fmt} \\
+\hline
+$Q$ рабочий, тыс.м$^3$/сут     & \VAR{ob.q_working_avg_fmt}  & \VAR{ob.q_working_median_fmt} \\
+\hline
+$\Delta P$, кгс/см$^2$         & \VAR{ob.dp_avg_fmt}         & \VAR{ob.dp_median_fmt} \\
+\hline
+$P_\text{уст}$, кгс/см$^2$     & \VAR{ob.p_wellhead_avg_fmt} & \VAR{ob.p_wellhead_median_fmt} \\
+\hline
+$P_\text{лин}$, кгс/см$^2$     & \VAR{ob.p_flowline_avg_fmt} & \VAR{ob.p_flowline_median_fmt} \\
+\hline
+\end{tabularx}
+}
+\vspace{0.3em}
+
+%# ── Анализ рабочего времени и продувок ──
+{\scriptsize \textbf{Табл.~3.4.\VAR{loop.index}.2.} Рабочее время, простои и продувки.}
+\vspace{0.2em}
+{\footnotesize
+\begin{tabularx}{\textwidth}{|X|R{3.6cm}|}
+\hline
+\textbf{Показатель} & \textbf{Значение} \\
+\hline
+КИВ — коэффициент использования времени, \% & \VAR{ob.utilization_pct_fmt} \\
+\hline
+Рабочее время, ч                            & \VAR{ob.working_hours_fmt} \\
+\hline
+Простой суммарный, мин                      & \VAR{ob.shutdown_min_total} \\
+\hline
+Простой суммарный, ч                        & \VAR{ob.shutdown_hours_fmt} \\
+\hline
+Продувок за период                          & \VAR{ob.purge_count} \\
+\hline
+Вбросов реагента                            & \VAR{ob.reagent_count} \\
+\hline
+\end{tabularx}
+}
+\vspace{0.2em}
+{\footnotesize\itshape Период анализа --- \VAR{ob.days}~сут. КИВ показывает долю рабочего
+времени скважины; простой --- суммарное время остановок. Продувки и вбросы реагента ---
+число событий за период. Метрики рассчитаны по минутным данным датчиков (UniTool),
+тот же pipeline, что и страница скважины.}
+
+%# Графики: сначала Plotly (тот же график, что в HTML — chapter_render.js),
+%# фолбэк на matplotlib. Ключи совпадают с id Plotly-дивов из chapter_render.js.
+\BLOCK{ set k_pres = 'prev-' ~ ob.block_id ~ '-obs-pres' }
+\BLOCK{ set k_dp   = 'prev-' ~ ob.block_id ~ '-obs-dp' }
+\BLOCK{ set k_q    = 'prev-' ~ ob.block_id ~ '-obs-q' }
+\BLOCK{ set k_util = 'prev-' ~ ob.block_id ~ '-obs-util' }
+\BLOCK{ if plotly_charts.get(k_pres) or plotly_charts.get(k_dp) or plotly_charts.get(k_q) or ob.chart_pressures or ob.chart_dp or ob.chart_flow }
+\vspace{0.5em}
+{\scriptsize \textbf{Рис.~3.4.\VAR{loop.index}.}\ Динамика показателей за период блока
+(минутные ряды, тот же pipeline, что страница скважины UniTool).}
+\vspace{0.2em}
+
+{\footnotesize\itshape Ниже приведены графики динамики за период блока: устьевое и
+линейное давление, перепад $\Delta P$, расчётный дебит $Q$ и учёт рабочего времени
+по дням. Розовые зоны --- интервалы простоя; зелёные маркеры --- вбросы реагента.
+Графики идентичны интерактивным на странице скважины.}
+\vspace{0.2em}
+
+%# Давления
+\BLOCK{ if plotly_charts.get(k_pres) }
+\begin{center}
+\includegraphics[width=\textwidth,keepaspectratio]{\VAR{plotly_charts[k_pres]}}
+\end{center}
+{\scriptsize \textit{Давления: $P_\text{тр}$ (синий) и $P_\text{лин}$ (красный), кгс/см$^2$.}}
+\BLOCK{ elif ob.chart_pressures }
+\begin{center}
+\includegraphics[width=\textwidth,keepaspectratio]{\VAR{ob.chart_pressures}}
+\end{center}
+{\scriptsize \textit{Давления: $P_\text{тр}$ (синий) и $P_\text{лин}$ (красный), кгс/см$^2$.}}
+\BLOCK{ endif }
+
+%# Перепад ΔP
+\BLOCK{ if plotly_charts.get(k_dp) }
+\vspace{0.2em}
+\begin{center}
+\includegraphics[width=\textwidth,keepaspectratio]{\VAR{plotly_charts[k_dp]}}
+\end{center}
+{\scriptsize \textit{$\Delta P = \max(0,\,P_\text{тр}-P_\text{лин})$, кгс/см$^2$.}}
+\BLOCK{ elif ob.chart_dp }
+\vspace{0.2em}
+\begin{center}
+\includegraphics[width=\textwidth,keepaspectratio]{\VAR{ob.chart_dp}}
+\end{center}
+{\scriptsize \textit{$\Delta P = \max(0,\,P_\text{тр}-P_\text{лин})$, кгс/см$^2$.}}
+\BLOCK{ endif }
+
+%# Дебит Q
+\BLOCK{ if plotly_charts.get(k_q) }
+\vspace{0.2em}
+\begin{center}
+\includegraphics[width=\textwidth,keepaspectratio]{\VAR{plotly_charts[k_q]}}
+\end{center}
+{\scriptsize \textit{Мгновенный дебит $Q$, тыс.м$^3$/сут.}}
+\BLOCK{ elif ob.chart_flow }
+\vspace{0.2em}
+\begin{center}
+\includegraphics[width=\textwidth,keepaspectratio]{\VAR{ob.chart_flow}}
+\end{center}
+{\scriptsize \textit{Мгновенный дебит $Q$, тыс.м$^3$/сут.}}
+\BLOCK{ endif }
+
+%# Использование (КИВ) — только Plotly (в matplotlib-пути нет)
+\BLOCK{ if plotly_charts.get(k_util) }
+\vspace{0.2em}
+\begin{center}
+\includegraphics[width=\textwidth,keepaspectratio]{\VAR{plotly_charts[k_util]}}
+\end{center}
+{\scriptsize \textit{Использование: рабочее время и простои по дням.}}
+\BLOCK{ endif }
+\BLOCK{ endif }
+\BLOCK{ endif }
+%# /конец условия latex_content / observation_analysis
+
+\vspace{0.5em}
+%% endfor
+
+\BLOCK{ endif }
+%# /3.4 прикреплённые блоки наблюдения
+
+%# При превью одного блока — скрываем §3.5 (события за этап).
+\BLOCK{ if not include_sections.only_attached_blocks }
+
+% ─── 3.5. События за этап (вбросы реагентов + продувки) ───
+\subsection*{3.5. События за этап (реагенты и продувки)}
+
+{\scriptsize \textbf{Табл.~3.5.} События за этап наблюдения.}
+\vspace{0.2em}
+
+{\footnotesize
+\begin{tabularx}{\textwidth}{|X|R{3cm}|R{3cm}|}
+\hline
+\textbf{Тип} & \textbf{Количество} & \textbf{Расход} \\
+\hline
+Продувки & \VAR{observation.purge_count} & --- \\
+\hline
+Вбросы реагентов (всего) & \VAR{observation.reagent_count} & \VAR{observation.reagent_qty_fmt} \\
+\hline
+\BLOCK{ for r in observation.reagent_stats }
+\quad \VAR{r.name} & \VAR{r.count} & \VAR{r.total_qty_fmt} \\
+\hline
+\BLOCK{ endfor }
+\end{tabularx}
+}
+
+\BLOCK{ endif }
+%# /конец гейта only_attached_blocks (всё после §3.4 до конца §3)
+
+\newpage
+\BLOCK{ endif }
+%# /3. Этап наблюдения
+
+% ═══════════════════════════════════════════════════════════════
+%  4. ЭТАП АДАПТАЦИИ  (toggle: include_sections.adaptation)
+% ═══════════════════════════════════════════════════════════════
+\BLOCK{ if include_sections.adaptation }
+\section*{4. Этап адаптации}
+
+%# При превью одного блока (only_attached_blocks=True) скрываем
+%# §4.1-4.6 и §4.8, оставляем только §4.7 «Прикреплённые блоки».
+\BLOCK{ if not include_sections.only_attached_blocks }
+
+%# ═══════════════════════════════════════════════════════════════
+%# СЕКЦИИ 4.1–4.4 УБРАНЫ (парность с HTML — рендерятся только блоки)
+%# Если нужно вернуть, раскомментируйте ниже.
+%# ═══════════════════════════════════════════════════════════════
+%# \subsection*{4.1. Период и описание}
+%# {\footnotesize Период: \VAR{adaptation.date_from}~---~\VAR{adaptation.date_to} ...}
+%# \subsection*{4.2. Рабочие параметры} — плитки
+%# \subsection*{4.3. События и реагенты} — сводная таблица
+%# \subsection*{4.4. Анализ этапа адаптации} — narrative
+
+%# ── Графики этапа адаптации на отдельной странице ──
+%# ОТКЛЮЧЕНО: в HTML этих графиков нет, все через Plotly-блоки.
+%# \BLOCK{ if adaptation.combined_chart_path }
+%# \newpage
+%# \subsection*{4.5. Графики этапа адаптации}
+%# \begin{center}
+%# \includegraphics[width=\textwidth,height=0.85\textheight,keepaspectratio]{\VAR{adaptation.combined_chart_path}}
+%# \end{center}
+%# {\scriptsize Рис.~4.1. Давления, перепад $\Delta P$ и мгновенный дебит Q(t) за этап адаптации.
+%# Маркеры: зелёные точки --- вбросы реагента, фиолетовый пунктир --- продувки, серые линии --- прочие события.}
+%# \BLOCK{ endif }
+
+% ── Оптимальный режим (подпериод внутри адаптации) — §4.6 ОТКЛЮЧЁН ──
+%# Парность с HTML: данные оптимального окна теперь полностью несёт блок
+%# 4.7.x optimal_window (snapshot.regime обогащён в wizard wz5AttachBlock:
+%# давления, Q, КИВ, Score). Обёртка §4.6 (только PDF) убрана.
+\BLOCK{ if false }
+\newpage
+\subsection*{4.6. Оптимальный режим работы}
+
+{\footnotesize
+Оптимальный режим --- подпериод внутри этапа адаптации со стабильной
+работой скважины и лучшими показателями (выделен \BLOCK{ if optimal_regime.source == "auto" }автоматически по composite Score\BLOCK{ else }вручную\BLOCK{ endif }).
+Сравнение с этапом наблюдения выполнено именно по этому окну.
+}
+
+\vspace{0.3em}
+
+{\scriptsize Табл.~4.3. Параметры оптимального режима.}
+\vspace{0.2em}
+
+{\footnotesize
+\begin{tabularx}{\textwidth}{|X|R{3.5cm}|}
+\hline
+\textbf{Параметр} & \textbf{Значение} \\
+\hline
+Период & \VAR{optimal_regime.date_from}~---~\VAR{optimal_regime.date_to} \\
+\hline
+Длительность & \VAR{optimal_regime.duration_label} \\
+\hline
+$P_{\text{тр}}$ (медиана) & \VAR{optimal_regime.p_tube_median_fmt} кгс/см$^2$ \\
+\hline
+$P_{\text{лин}}$ (медиана) & \VAR{optimal_regime.p_line_median_fmt} кгс/см$^2$ \\
+\hline
+$\Delta P$ (медиана) & \VAR{optimal_regime.dp_median_fmt} кгс/см$^2$ \\
+\hline
+$Q$ медианный & \VAR{optimal_regime.flow_median_fmt} тыс.м$^3$/сут \\
+\hline
+$Q$ средний & \VAR{optimal_regime.flow_avg_fmt} тыс.м$^3$/сут \\
+\hline
+$Q$ min / max & \VAR{optimal_regime.q_min_fmt} / \VAR{optimal_regime.q_max_fmt} тыс.м$^3$/сут \\
+\hline
+$\Sigma Q$ накопленный & \VAR{optimal_regime.flow_cumulative_fmt} тыс.м$^3$ \\
+\hline
+КИВ & \VAR{optimal_regime.utilization_pct_fmt}\% \\
+\hline
+Продувок & \VAR{optimal_regime.purge_count} \\
+\hline
+Вбросов реагента & \VAR{optimal_regime.reagent_count} \\
+\hline
+\BLOCK{ if optimal_regime.source == "auto" and optimal_regime.score is defined }
+Score & \VAR{optimal_regime.score_fmt} \\
+\hline
+\BLOCK{ endif }
+\end{tabularx}
+}
+
+\BLOCK{ if optimal_regime.narrative }
+\vspace{0.4em}
+{\footnotesize \VAR{optimal_regime.narrative} }
+\BLOCK{ endif }
+
+%# \BLOCK{ if optimal_regime.combined_chart_path }
+%# ОТКЛЮЧЕНО: графики через Plotly-блоки, в HTML этого нет.
+%# \vspace{0.5em}
+%# \begin{center}
+%# \includegraphics[width=\textwidth,height=0.55\textheight,keepaspectratio]{\VAR{optimal_regime.combined_chart_path}}
+%# \end{center}
+%# {\scriptsize Рис.~4.2. Оптимальный режим: давления, $\Delta P$ и Q(t).}
+%# \BLOCK{ endif }
+
+\BLOCK{ endif }
+
+\BLOCK{ endif }
+%# /конец гейта only_attached_blocks (всё до §4.7)
+
+% ─── 4.7. Прикреплённые блоки адаптации ───
+%   kind: adaptation_period_analysis, adaptation_comparison,
+%         optimal_window, reagent_irv_summary
+\BLOCK{ if adaptation_blocks and adaptation_blocks|length > 0 }
+\newpage
+\subsection*{4.7. Прикреплённые блоки анализа адаптации}
+
+{\footnotesize
+Блоки сохранены пользователем со Шага 5 мастера отчёта (Анализ адаптации).
+Всего блоков: \VAR{adaptation_blocks|length}.
+}
+
+\vspace{0.3em}
+
+%% for ab in adaptation_blocks
+
+%# ─── Анализ периода адаптации (полный анализ) ───
+\BLOCK{ if ab.kind == 'adaptation_period_analysis' }
+\subsubsection*{4.7.\VAR{loop.index}. \VAR{ab.title} {\small\textmd{(анализ периода)}}}
+
+%# 1. Введение с датчиками
+\BLOCK{ if ab.has_intro }
+{\footnotesize
+\VAR{ab.intro_text}
+}
+\vspace{0.2em}
+\BLOCK{ endif }
+
+%# Период (если нет intro)
+\BLOCK{ if not ab.has_intro }
+{\footnotesize
+\textbf{Период:} \VAR{ab.date_from}~--~\VAR{ab.date_to}
+\BLOCK{if ab.adapt_duration_days} (\VAR{ab.adapt_duration_days}~сут.)\BLOCK{endif}.
+\BLOCK{if ab.adapt_working_hours_fmt != '---'}
+Рабочих часов: \VAR{ab.adapt_working_hours_fmt}, КИВ: \VAR{ab.adapt_utilization_fmt}\%.
+\BLOCK{endif}
+}
+\vspace{0.2em}
+\BLOCK{ endif }
+
+\BLOCK{ if ab.comment }
+{\footnotesize\itshape \VAR{ab.comment}\par}
+\vspace{0.2em}
+\BLOCK{ endif }
+
+%# 1.2 — переходный текст с описанием графиков
+\vspace{0.2em}
+{\footnotesize Ниже показана динамика ключевых параметров скважины за период адаптации
+по данным датчиков давления (1 измерение/мин). На графиках отображены: устьевое и линейное
+давление (Рис.~4.\VAR{loop.index}.1), перепад $\Delta P$ между ними (Рис.~4.\VAR{loop.index}.2)
+и расчётный дебит газа $Q$ (Рис.~4.\VAR{loop.index}.3). Маркеры — события периода:
+точки — вбросы реагента, вертикальные линии — продувки.}
+\vspace{0.2em}
+
+%# 2,3,4. Графики давлений, ΔP, Q — сначала Plotly, фолбэк на matplotlib
+\BLOCK{ set k_pres = 'adapt-' ~ ab.block_id ~ '-pres' }
+\BLOCK{ set k_dp   = 'adapt-' ~ ab.block_id ~ '-dp' }
+\BLOCK{ set k_flow = 'adapt-' ~ ab.block_id ~ '-flow' }
+
+%# Давления: Plotly или matplotlib
+\BLOCK{ if plotly_charts.get(k_pres) }
+\vspace{0.3em}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\VAR{plotly_charts[k_pres]}}
+\caption*{{\footnotesize Рис.~4.\VAR{loop.index}.1. Динамика устьевого и линейного давления за период адаптации.
+Вертикальные линии — продувки, точки — вбросы реагента.}}
+\end{figure}
+\BLOCK{ elif ab.chart_pressures }
+\vspace{0.3em}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\VAR{ab.chart_pressures}}
+\caption*{{\footnotesize Рис.~4.\VAR{loop.index}.1. Динамика устьевого и линейного давления за период адаптации.
+Вертикальные линии — продувки, точки — вбросы реагента.}}
+\end{figure}
+\BLOCK{ endif }
+
+%# Перепад ΔP: Plotly или matplotlib
+\BLOCK{ if plotly_charts.get(k_dp) }
+\vspace{0.2em}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\VAR{plotly_charts[k_dp]}}
+\caption*{{\footnotesize Рис.~4.\VAR{loop.index}.2. Перепад давления ($\Delta P = P$ устье $- P$ линия).
+Рост $\Delta P$ указывает на увеличение дебита; снижение — на возможное накопление жидкости.}}
+\end{figure}
+\BLOCK{ elif ab.chart_dp }
+\vspace{0.2em}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\VAR{ab.chart_dp}}
+\caption*{{\footnotesize Рис.~4.\VAR{loop.index}.2. Перепад давления ($\Delta P = P$ устье $- P$ линия).
+Рост $\Delta P$ указывает на увеличение дебита; снижение — на возможное накопление жидкости.}}
+\end{figure}
+\BLOCK{ endif }
+
+%# Дебит Q: Plotly или matplotlib
+\BLOCK{ if plotly_charts.get(k_flow) }
+\vspace{0.2em}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\VAR{plotly_charts[k_flow]}}
+\caption*{{\footnotesize Рис.~4.\VAR{loop.index}.3. Расчётный дебит газа по показаниям датчиков давления.}}
+\end{figure}
+\BLOCK{ elif ab.chart_flow }
+\vspace{0.2em}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\VAR{ab.chart_flow}}
+\caption*{{\footnotesize Рис.~4.\VAR{loop.index}.3. Расчётный дебит газа по показаниям датчиков давления.}}
+\end{figure}
+\BLOCK{ endif }
+
+%# 1.3 Посуточный график рабочего/нерабочего времени (PNG из того же Plotly)
+\BLOCK{ set k_down = 'adapt-' ~ ab.block_id ~ '-downtime' }
+\BLOCK{ if plotly_charts.get(k_down) }
+\vspace{0.2em}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\VAR{plotly_charts[k_down]}}
+\caption*{{\footnotesize Рис.~4.\VAR{loop.index}.4. Рабочее и нерабочее время по суткам.
+Зелёным (полупрозрачно) — часы работы, красным — простой; высота столбца — число часов с данными за сутки.}}
+\end{figure}
+\BLOCK{ endif }
+
+%# 4.5. Таблица статистических показателей (1.4) — парность с chapter_render.js
+\BLOCK{ if ab.has_stat_table }
+\vspace{0.3em}
+{\footnotesize\textbf{Табл. Статистические показатели за период}}\\
+{\scriptsize Сводные статистики по активным точкам (исключены простои): среднее, медиана,
+минимум, максимум и стандартное отклонение $\sigma$ по дебиту $Q$ и давлениям;
+ниже — сводка режима работы (продувки, рабочее время/КИВ, простои).}
+\vspace{0.15em}
+
+{\footnotesize
+\begin{tabularx}{\textwidth}{|X|R{2cm}|R{2cm}|R{2cm}|R{2cm}|R{2cm}|}
+\hline
+\textbf{Показатель} & \textbf{Среднее} & \textbf{Медиана} & \textbf{Мин} & \textbf{Макс} & \textbf{$\sigma$} \\
+\hline
+%% for s in ab.stat_rows
+\VAR{s.label} & \VAR{s.mean} & \VAR{s.median} & \VAR{s.min} & \VAR{s.max} & \VAR{s.sd} \\
+\hline
+%% endfor
+\end{tabularx}
+}
+
+\vspace{0.2em}
+{\footnotesize
+\textbf{Продувки:} \VAR{ab.stat_purge_count if ab.stat_purge_count is not none else '—'} \quad
+\textbf{Рабочее время:} \VAR{ab.stat_working_hours_fmt}~ч (КИВ \VAR{ab.stat_utilization_fmt}\%) \quad
+\textbf{Простои:} \VAR{ab.stat_downtime_hours_fmt}~ч\BLOCK{ if ab.stat_downtime_periods } (\VAR{ab.stat_downtime_periods} периодов)\BLOCK{ endif }
+}
+\BLOCK{ endif }
+
+%# 5. Таблица событий (до таблицы сравнения)
+\BLOCK{ if ab.has_events }
+\vspace{0.3em}
+{\scriptsize \textbf{Табл.~4.7.\VAR{loop.index}.1.} События за период (\VAR{ab.events_count}).}\\
+{\scriptsize Хронология событий: вбросы реагента (название и количество), продувки и прочие события; для каждого приведены давления устья и линии на момент события.}
+\vspace{0.2em}
+
+{\scriptsize
+\begin{tabularx}{\textwidth}{|P{2.4cm}|P{2.0cm}|X|R{0.7cm}|R{0.7cm}|R{0.7cm}|}
+\hline
+\textbf{Дата/время} & \textbf{Тип} & \textbf{Описание} & \textbf{Кол-во} & \textbf{P уст.} & \textbf{P лин.} \\
+\hline
+%% for ev in ab.events
+\VAR{ev.ts} & \VAR{ev.type} & \VAR{ev.label} & \VAR{ev.qty} & \VAR{ev.p_tube} & \VAR{ev.p_line} \\
+\hline
+%% endfor
+\end{tabularx}
+}
+
+%# Плитки «Статистика событий» (1.6) — парность с chapter_render.js
+\vspace{0.2em}
+\setlength{\kmTileWidth}{0.30\textwidth}%
+\setlength{\fboxsep}{4pt}\setlength{\fboxrule}{0.6pt}\noindent%
+\kmTile{ВБРОСЫ РЕАГЕНТА}{\VAR{ab.reagent_count_ev}}{\BLOCK{ if ab.reagent_qty_sum != '---' }$\Sigma$ \VAR{ab.reagent_qty_sum}~ед.\BLOCK{ endif }}{}{}\hfill%
+\kmTile{ПРОДУВКИ}{\VAR{ab.purge_count_ev}}{}{}{}\hfill%
+\kmTile{ПРОЧИЕ СОБЫТИЯ}{\VAR{ab.other_count_ev}}{}{}{}%
+\setlength{\kmTileWidth}{0.176\textwidth}%
+\vspace{0.3em}
+\BLOCK{ endif }
+
+%# 7. Богатая таблица сравнения B1·B2·R·R★ + дельты (3.2) — парность с HTML/wz5RenderCompare
+\BLOCK{ if ab.has_cmp_rich }
+\vspace{0.3em}
+{\small \textbf{Сравнение метрик: Адаптация · R$^\star$ · B2 · B1}}
+\vspace{0.1em}
+
+{\scriptsize Каждая метрика R и R$^\star$ в контексте baseline'ов. Зелёный --- улучшение,
+красный --- деградация, серый --- без значимого изменения ($<5\%$).}
+\vspace{0.2em}
+
+{\scriptsize
+\begin{tabularx}{\textwidth}{|X|r|r|r|r|R{1.9cm}|R{1.9cm}|R{1.9cm}|}
+\hline
+\rowcolor[HTML]{f3f4f6}
+\textbf{Показатель} & \textbf{B1} & \textbf{B2} & \textbf{R} & \textbf{R$^\star$} &
+\textbf{$\Delta$ R/B2} & \textbf{$\Delta$ R/B1} & \textbf{$\Delta$ R$^\star$/B2} \\
+\hline
+%% for row in ab.cmp_rich
+\BLOCK{ if row.section }
+\rowcolor[HTML]{eef2ff}
+\multicolumn{8}{|l|}{\textbf{\VAR{row.section}}} \\
+\hline
+\BLOCK{ else }
+\VAR{row.label}{\scriptsize ,~\VAR{row.unit}} & \VAR{row.b1} & \VAR{row.b2} & \VAR{row.r} & \VAR{row.rs}
+ & \textcolor{\VAR{row.d_r_b2.color}}{\VAR{row.d_r_b2.text}}
+ & \textcolor{\VAR{row.d_r_b1.color}}{\VAR{row.d_r_b1.text}}
+ & \textcolor{\VAR{row.d_rs_b2.color}}{\VAR{row.d_rs_b2.text}} \\
+\hline
+\BLOCK{ endif }
+%% endfor
+\end{tabularx}
+}
+
+%# Детальное пояснение баз сравнения и метрик (3.x) — парность с HTML
+\vspace{0.3em}
+{\footnotesize
+\textbf{Базы сравнения (что это за период):}
+\begin{itemize}[nosep,leftmargin=1.4em]
+\item \textbf{B1 — База заказчика:} официальные суточные показатели заказчика (УзКорГаз) до наблюдения — исходная точка «как было».
+\item \textbf{B2 — Наблюдение:} период наблюдения без активного дозирования реагента — фон, относительно которого оценивается эффект адаптации.
+\item \textbf{R — Адаптация:} весь период активного дозирования реагента.
+\item \textbf{R$^\star$ — Оптимум:} лучший подпериод внутри адаптации (\VAR{ab.opt_duration_days}~сут.), выбранный скользящим окном по максимуму композитного Score (стабильность $Q$, прирост $\Delta P$, КИВ, минимум простоев).
+\end{itemize}
+\vspace{0.1em}
+\textbf{Метрики (как считаются на каждом периоде):}
+\begin{itemize}[nosep,leftmargin=1.4em]
+\item \textbf{$Q$ медиана / среднее} — центральная / средняя суточная добыча газа (тыс.м$^3$/сут) по суточным значениям периода; медиана устойчива к выбросам.
+\item \textbf{$Q$ максимум / накопл.} — наибольшая суточная и суммарная добыча за период.
+\item \textbf{$\Delta P$ медиана / среднее} — перепад «трубное~−~линейное» (кгс/см$^2$); в данной оценке снижение $\Delta P$ трактуется как улучшение.
+\item \textbf{$P$ трубное / линейное мед.} — медианные устьевое (трубное) и линейное давления (кгс/см$^2$).
+\item \textbf{КИВ, \%} — коэффициент использования времени: доля рабочего времени без простоев за период.
+\item \textbf{Простой, ч} — суммарная длительность простоев (меньше — лучше).
+\item \textbf{Вбросов реагента / Продувок, шт} — число вбросов реагента и продувок за период.
+\item \textbf{Длительность, сут} — длина соответствующего периода.
+\end{itemize}
+\vspace{0.1em}
+\textbf{Дельты:} $\Delta$~R/B2 — эффект адаптации относительно наблюдения; $\Delta$~R/B1 — относительно базы заказчика; $\Delta$~R$^\star$/B2 — эффект лучшего окна относительно наблюдения. Цвет: зелёный — улучшение, красный — деградация, серый — изменение $<5\%$. Для $\Delta P$, простоев и продувок «улучшение» означает снижение.\par}
+
+\BLOCK{ endif }
+
+%# ─── 4 карточки метрик (R, R★, B2, B1) — плитки ───
+\vspace{0.4em}
+{\scriptsize \textbf{Карточки метрик} (R — Адаптация, R$^\star$ — Оптимум, B2 — Наблюдение, B1 — Базовый).}
+\vspace{0.2em}
+
+% Переключаем на 4 плитки (ширина 0.21\textwidth)
+\setlength{\kmTileWidth}{0.21\textwidth}%
+\setlength{\fboxsep}{4pt}%
+\setlength{\fboxrule}{0.6pt}%
+\noindent%
+\kmTile{R (Адапт.)}%
+  {\VAR{ab.adapt_flow_median_fmt}~{\tiny\color{tilesub}Q мед.}}%
+  {\VAR{ab.adapt_dp_median_fmt}~{\tiny\color{tilesub}$\Delta$P}}%
+  {\VAR{ab.adapt_duration_days}~дн.}{}\hfill%
+\kmTile{R$^\star$ (Опт.)}%
+  {\VAR{ab.opt_flow_median_fmt}~{\tiny\color{tilesub}Q мед.}}%
+  {\VAR{ab.opt_dp_median_fmt}~{\tiny\color{tilesub}$\Delta$P}}%
+  {\VAR{ab.opt_duration_days}~дн.}{}\hfill%
+\kmTile{B2 (Набл.)}%
+  {\VAR{ab.obs_flow_median_fmt}~{\tiny\color{tilesub}Q мед.}}%
+  {\VAR{ab.obs_dp_median_fmt}~{\tiny\color{tilesub}$\Delta$P}}%
+  {\VAR{ab.obs_duration_days}~дн.}{}\hfill%
+\kmTile{B1 (Баз.)}%
+  {\VAR{ab.b1_flow_median_fmt}~{\tiny\color{tilesub}Q мед.}}%
+  {\VAR{ab.b1_dp_median_fmt}~{\tiny\color{tilesub}$\Delta$P}}%
+  {\VAR{ab.b1_duration_days}~дн.}{}%
+% Возвращаем ширину для 5 плиток
+\setlength{\kmTileWidth}{0.176\textwidth}%
+
+%# ─── Тренды (все 4 параметра) ───
+\BLOCK{ if ab.has_trends }
+\vspace{0.3em}
+{\footnotesize
+\textbf{Тренды за период адаптации:}
+$Q$: \VAR{ab.q_trend_dir} (\VAR{ab.q_trend_slope_fmt}~тыс.м$^3$/сут/д), значимость: \VAR{ab.q_trend_sig}.
+$\Delta P$: \VAR{ab.dp_trend_dir} (\VAR{ab.dp_trend_slope_fmt}~кгс/см$^2$/д).
+$P$ труб: \VAR{ab.p_tube_trend_dir} (\VAR{ab.p_tube_trend_slope_fmt}~кгс/см$^2$/д).
+$P$ лин: \VAR{ab.p_line_trend_dir} (\VAR{ab.p_line_trend_slope_fmt}~кгс/см$^2$/д).
+
+\vspace{0.15em}
+{\scriptsize Тренд --- наклон линейной регрессии показателя за период (изменение в сутки);
+«значимость: да» --- статистически значимый тренд по критерию Манна--Кендалла.
+Рост $Q$ и $\Delta P$ при снижении $P$ трубного указывает на эффективную очистку ствола реагентом.}
+}
+\BLOCK{ endif }
+
+%# ─── R★ Оптимальное окно ───
+\BLOCK{ if ab.has_optimal }
+\vspace{0.3em}
+{\footnotesize
+\textbf{R$^\star$ Оптимальное окно:} \VAR{ab.opt_date_from}~--~\VAR{ab.opt_date_to}
+\BLOCK{if ab.opt_duration_label}(\VAR{ab.opt_duration_label})\BLOCK{endif}.
+\BLOCK{if ab.opt_score_fmt != '---'}Score: \textbf{\VAR{ab.opt_score_fmt}}.\BLOCK{endif}
+$Q$ мед.: \VAR{ab.opt_flow_median_fmt}~тыс.м$^3$/сут,
+$\Delta P$: \VAR{ab.opt_dp_median_fmt}~кгс/см$^2$.
+
+\vspace{0.15em}
+{\scriptsize Методика выбора: внутри этапа адаптации скользящим окном (\textasciitilde3~сут.)
+ищется подпериод с наилучшим композитным Score (0--100), агрегирующим стабильность дебита
+(низкий CV), максимум $Q$, высокий КИВ и минимум продувок. Сравнение «до/после» --- по этому окну.}
+}
+\BLOCK{ endif }
+
+%# ─── Сегментный анализ УБРАН из отчёта (1.7/3.1) ───
+%# Отдельный функционал (блок segment_analysis), не дублируем внутри «Полного анализа».
+
+%# ─── Описание (без заголовка «Автоматическое описание») ───
+\BLOCK{ if ab.has_narrative }
+\vspace{0.3em}
+{\footnotesize
+\VAR{ab.narrative}
+}
+\BLOCK{ endif }
+
+%# ─── Выводы: оценка эффективности (R★ vs B2/B1) ───
+\BLOCK{ if ab.has_effectiveness }
+\vspace{0.45em}
+{\footnotesize\textbf{Выводы (оценка эффективности).}}
+\vspace{0.15em}
+
+%# Сравнительная диаграмма (Plotly-снимок того же графика, что в HTML)
+\BLOCK{ set k_eff = 'adapt-' ~ ab.block_id ~ '-eff' }
+\BLOCK{ if plotly_charts.get(k_eff) }
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{\VAR{plotly_charts[k_eff]}}
+\caption*{{\footnotesize Рис.~4.\VAR{loop.index}.5. Сравнение ключевых показателей: наблюдение (B2) и оптимальный режим (R$^\star$).}}
+\end{figure}
+\BLOCK{ endif }
+
+{\footnotesize
+\begin{itemize}\setlength{\itemsep}{-1pt}
+%% for ln in ab.effectiveness_lines
+\item \VAR{ln}
+%% endfor
+\end{itemize}
+}
+\BLOCK{ if ab.effectiveness_verdict }
+\vspace{0.1em}
+\noindent\fbox{\begin{minipage}{0.96\textwidth}
+{\footnotesize\textbf{Заключение.} \VAR{ab.effectiveness_verdict}}
+\end{minipage}}
+\BLOCK{ endif }
+\BLOCK{ if ab.effectiveness_recommendations }
+\par\vspace{0.3em}
+\noindent{\footnotesize\textbf{Рекомендации.} \VAR{ab.effectiveness_recommendations}}
+\BLOCK{ endif }
+\BLOCK{ endif }
+
+\BLOCK{ endif }
+
+%# ─── Сравнение участков адаптации (wz3cmp_v1) ───
+\BLOCK{ if ab.kind == 'adaptation_comparison' }
+\subsubsection*{4.7.\VAR{loop.index}. \VAR{ab.title} {\small\textmd{(сравнение участков)}}}
+
+{\footnotesize
+\textbf{Метрика:} \VAR{ab.metric_label} \quad
+\textbf{Метод тренда:} \VAR{ab.method_label} \quad
+\textbf{Сегментов:} \VAR{ab.segments|length}
+\BLOCK{ if ab.comment }
+
+{\itshape \VAR{ab.comment}\par}
+\BLOCK{ endif }
+}
+
+\vspace{0.2em}
+\BLOCK{ if ab.has_data }
+{\scriptsize
+\begin{tabularx}{\textwidth}{|c|X|R{1.6cm}|R{0.7cm}|R{1.4cm}|R{1.4cm}|R{1.4cm}|c|}
+\hline
+\textbf{Сег.} & \textbf{Источник} & \textbf{Длит.} & \textbf{N} &
+\textbf{Среднее} & \textbf{Медиана} & \textbf{Накл./день} & \textbf{Тренд} \\
+\hline
+%% for s in ab.segments
+\VAR{s.letter} & \VAR{s.source} & \VAR{s.duration} & \VAR{s.n}
+& \VAR{s.mean_fmt} & \VAR{s.median_fmt}
+& \VAR{s.slope_d_fmt} & \VAR{s.arrow} \\
+\hline
+%% endfor
+\end{tabularx}
+}
+
+\BLOCK{ if ab.chart_path }
+\vspace{0.3em}
+\begin{center}
+\includegraphics[width=\textwidth,height=0.30\textheight,keepaspectratio]{\VAR{ab.chart_path}}
+\end{center}
+{\scriptsize \textbf{Рис.~4.7.\VAR{loop.index}.1.} Сравнение участков (\VAR{ab.metric_label}). Кривые совмещены по началу; пунктир --- тренд (\VAR{ab.method_label}).}
+\BLOCK{ endif }
+\BLOCK{ else }
+{\footnotesize \textit{Снимок данных пуст.}}
+\BLOCK{ endif }
+\BLOCK{ endif }
+
+%# ─── Оптимальное окно R★ ───
+\BLOCK{ if ab.kind == 'optimal_window' }
+\subsubsection*{4.7.\VAR{loop.index}. \VAR{ab.title} {\small\textmd{(окно R★)}}}
+
+{\footnotesize
+\textbf{Окно:} \VAR{ab.regime_from}~--~\VAR{ab.regime_to}\BLOCK{ if ab.duration_label } (\VAR{ab.duration_label})\BLOCK{ endif }.
+\BLOCK{ if ab.comment }
+
+{\itshape \VAR{ab.comment}\par}
+\BLOCK{ endif }
+}
+
+\vspace{0.2em}
+\BLOCK{ if ab.has_data }
+{\footnotesize
+\begin{tabularx}{\textwidth}{|X|R{3.5cm}|}
+\hline
+$P_\text{тр}$ (медиана), кгс/см$^2$ & \VAR{ab.p_tube_median_fmt} \\
+\hline
+$P_\text{лин}$ (медиана), кгс/см$^2$ & \VAR{ab.p_line_median_fmt} \\
+\hline
+$\Delta P$ (медиана), кгс/см$^2$ & \VAR{ab.dp_median_fmt} \\
+\hline
+$Q$ медианный, тыс.м$^3$/сут & \VAR{ab.flow_median_fmt} \\
+\hline
+$Q$ средний, тыс.м$^3$/сут & \VAR{ab.flow_avg_fmt} \\
+\hline
+КИВ, \% & \VAR{ab.utilization_pct_fmt} \\
+\hline
+Score & \VAR{ab.score_fmt} \\
+\hline
+\end{tabularx}
+}
+\BLOCK{ else }
+{\footnotesize \textit{Окно не выбрано / снимок пуст.}}
+\BLOCK{ endif }
+\BLOCK{ endif }
+
+%# ─── Сводка по реагентам (ИРВ + Score) — ПОЛНАЯ (парность с HTML) ───
+\BLOCK{ if ab.kind == 'reagent_irv_summary' }
+\subsubsection*{4.7.\VAR{loop.index}. Анализ эффективности реагентов {\small\textmd{(\VAR{ab.title})}}}
+
+%# ═══ Три плитки как в HTML — строго в один ряд ═══
+\vspace{0.2em}
+\setlength{\kmTileWidth}{0.30\textwidth}%
+\setlength{\fboxsep}{3pt}%
+\setlength{\fboxrule}{0.6pt}%
+% ВАЖНО: между \kmTile НЕ ставить %#-строк (Jinja line_comment) — они оставляют
+% пустую строку (\par), и плитки ломаются на отдельные строки. Только обычный %.
+\noindent%
+\kmTile{ЛУЧШИЙ РЕАГЕНТ}%
+  {\VAR{ab.best_reagent}}%
+  {Score: \VAR{ab.best_score_fmt} · Уровень: \VAR{ab.best_level}}%
+  {Q/шт мед.: \VAR{ab.best_q_per_unit} · Эффект: \VAR{ab.best_effect_h}~ч}{}\hfill%
+\kmTile{ВСЕГО ВБРОСОВ}%
+  {Событий: \VAR{ab.injections_total}}%
+  {После группировки: \VAR{ab.merged_injections}}%
+  {Типов реагентов: \VAR{ab.reagent_types} · Темп: \VAR{ab.rate_per_day}~вбр./сут}{}\hfill%
+\kmTile{РАСХОД}%
+  {Σ~qty: \VAR{ab.total_qty}}%
+  {Штуцер: \VAR{ab.choke_mm}~мм}%
+  {}{}%
+\setlength{\kmTileWidth}{0.176\textwidth}%
+
+%# ═══ «Описание словами» (7 пунктов) ═══
+\BLOCK{ if ab.narrative and ab.narrative|length > 0 }
+\vspace{0.4em}
+\begin{tcolorbox}[colback=violet!3, colframe=violet!40, boxrule=0.5pt]
+\footnotesize
+\begin{itemize}[nosep,leftmargin=12pt]
+%% for line in ab.narrative
+\item \VAR{line}
+%% endfor
+\end{itemize}
+\end{tcolorbox}
+\BLOCK{ endif }
+
+\BLOCK{ if ab.comment }
+\vspace{0.2em}
+{\footnotesize\itshape \VAR{ab.comment}\par}
+\BLOCK{ endif }
+
+%# ═══ Таблица «Эффективность реагентов» (11 колонок) ═══
+\BLOCK{ if ab.scores and ab.scores|length > 0 }
+\vspace{0.3em}
+%# Описание метода ПЕРЕД таблицей (2.4) — статический текст, парность с HTML
+{\footnotesize
+Метод ИРВ (Интервал Реагентного Воздействия): анализируется каждый отрезок
+«от вброса до следующего вброса/продувки». По каждому реагенту считается сводный
+\textbf{Score (0--100)}, агрегирующий расширенные метрики. Пояснение колонок:
+\textbf{Вбр.} — число ИРВ; \textbf{Валид.} — пригодных к расчёту;
+\textbf{Σ~qty} — суммарный расход;
+\textbf{Q/шт} — медианный прирост дебита на единицу реагента (тыс.м$^3$/сут);
+\textbf{ΔP} — медианный рост перепада после вброса (кгс/см$^2$);
+\textbf{Эфф.,ч} — медианная длительность эффекта (ч);
+\textbf{Уровень} — качественная оценка по Score;
+\textbf{Деград.} — тренд Score от вброса к вбросу;
+\textbf{Флаги} — предупреждения (мало данных, нестабильность и т.п.).\par}
+\vspace{0.2em}
+
+{\scriptsize \textbf{Табл.~4.7.\VAR{loop.index}.1.} Эффективность реагентов.}
+\vspace{0.2em}
+
+{\scriptsize
+\begin{tabularx}{\textwidth}{|X|R{0.7cm}|R{0.8cm}|R{0.8cm}|R{0.9cm}|R{0.8cm}|R{0.8cm}|R{0.7cm}|R{1.1cm}|R{1.3cm}|R{1.5cm}|}
+\hline
+\textbf{Реагент} & \textbf{Вбр.} & \textbf{Валид.} & \textbf{Σ~qty} & \textbf{Q/шт} & \textbf{ΔP} & \textbf{Эфф.,ч} & \textbf{Score} & \textbf{Уровень} & \textbf{Деград.} & \textbf{Флаги} \\
+\hline
+%% for r in ab.scores
+\VAR{r.name} & \VAR{r.irv_count} & \VAR{r.valid_irv_count} & \VAR{r.qty_fmt} & \VAR{r.q_per_unit_fmt} & \VAR{r.dp_gain_fmt} & \VAR{r.effect_h_fmt} & \VAR{r.score_fmt} & \VAR{r.level_name} & \VAR{r.degradation_fmt} & \VAR{r.flags} \\
+\hline
+%% endfor
+\end{tabularx}
+}
+\BLOCK{ endif }
+
+%# ═══ Анализ периодичности вбросов (2.7) + ступенчатая диаграмма (2.8) ═══
+\BLOCK{ if ab.periodicity }
+\vspace{0.4em}
+{\footnotesize \textbf{Табл.~4.7.\VAR{loop.index}.2.} Анализ периодичности вбросов.}
+\vspace{0.1em}
+
+{\footnotesize
+\VAR{ab.periodicity.n} интервалов между \VAR{ab.periodicity.n_inj} вбросами.
+CV = σ/среднее — мера регулярности дозирования: режим \textbf{\VAR{ab.periodicity.regime}}.\par
+\vspace{0.2em}
+\textbf{Среднее:} \VAR{ab.periodicity.mean_fmt} \quad
+\textbf{Медиана:} \VAR{ab.periodicity.median_fmt} \quad
+\textbf{Мин:} \VAR{ab.periodicity.min_fmt} \quad
+\textbf{Макс:} \VAR{ab.periodicity.max_fmt} \quad
+\textbf{σ:} \VAR{ab.periodicity.sd_fmt} \quad
+\textbf{CV:} \VAR{ab.periodicity.cv_fmt}\par}
+
+\BLOCK{ if ab.periodicity.rows and ab.periodicity.rows|length > 0 }
+\vspace{0.2em}
+{\footnotesize \textit{Полный список интервалов (\VAR{ab.periodicity.rows|length}):}}
+\vspace{0.1em}
+
+{\scriptsize
+\begin{longtable}{|@{\extracolsep{\fill}}r|l|l|l|r|}
+\hline
+\textbf{№} & \textbf{От вброса} & \textbf{До вброса} & \textbf{Реагент} & \textbf{Интервал} \\
+\hline
+\endfirsthead
+\hline
+\textbf{№} & \textbf{От вброса} & \textbf{До вброса} & \textbf{Реагент} & \textbf{Интервал} \\
+\hline
+\endhead
+%% for r in ab.periodicity.rows
+\VAR{r.n} & \VAR{r.t0} & \VAR{r.t1} & \VAR{r.reagent_pair} & \VAR{r.h_fmt} \\
+\hline
+%% endfor
+\end{longtable}
+}
+\BLOCK{ endif }
+
+%# Ступенчатая диаграмма интервалов (2.8) — Plotly PNG
+\BLOCK{ set k_intervals = 'irv-' ~ ab.block_id ~ '-intervals' }
+\BLOCK{ if plotly_charts.get(k_intervals) }
+\vspace{0.2em}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\VAR{plotly_charts[k_intervals]}}
+\caption*{{\footnotesize Рис.~4.7.\VAR{loop.index}.3. Диаграмма интервалов между вбросами.
+Ступенчатая линия — длительность интервала (ч) между последовательными вбросами по их
+номеру; точки окрашены по реагенту начала интервала. Высокая неравномерность ступеней =
+нерегулярный режим дозирования.}}
+\end{figure}
+\BLOCK{ endif }
+\BLOCK{ endif }
+
+%# ═══ Детальная таблица ИРВ по вбросам (11 колонок × N строк) ═══
+\BLOCK{ if ab.irv_details and ab.irv_details|length > 0 }
+\vspace{0.4em}
+{\scriptsize \textbf{Табл.~4.7.\VAR{loop.index}.3.} Детализация по интервалам реагентного воздействия (ИРВ) (\VAR{ab.irv_details|length} строк).}
+\vspace{0.2em}
+
+{\scriptsize
+\begin{longtable}{|@{\extracolsep{\fill}}l|l|r|r|r|r|r|r|r|r|l|}
+\hline
+\textbf{Дата вброса} & \textbf{Реагент} & \textbf{qty} & \textbf{Длит.,ч} & \textbf{Q/шт} & \textbf{ΔP} & \textbf{Эфф.,ч} & \textbf{КИВ,\%} & \textbf{Σ~Q} & \textbf{Score} & \textbf{Статус} \\
+\hline
+\endfirsthead
+\hline
+\textbf{Дата} & \textbf{Реагент} & \textbf{qty} & \textbf{Дл.,ч} & \textbf{Q/шт} & \textbf{ΔP} & \textbf{Эф.,ч} & \textbf{КИВ} & \textbf{Σ~Q} & \textbf{Sc} & \textbf{Ст.} \\
+\hline
+\endhead
+%% for d in ab.irv_details
+\VAR{d.event_time} & \VAR{d.reagent} & \VAR{d.qty} & \VAR{d.duration_h} & \VAR{d.q_per_unit} & \VAR{d.dp_gain} & \VAR{d.effect_h} & \VAR{d.kiv_pct} & \VAR{d.q_cumulative} & \VAR{d.score} & \VAR{d.status} \\
+\hline
+%% endfor
+\end{longtable}
+}
+\BLOCK{ endif }
+
+%# ═══ Графики реагентов (pie + score) — 2 колонки (как в HTML) ═══
+\BLOCK{ set k_pie   = 'irv-' ~ ab.block_id ~ '-pie' }
+\BLOCK{ set k_score = 'irv-' ~ ab.block_id ~ '-score' }
+\BLOCK{ if plotly_charts.get(k_pie) or plotly_charts.get(k_score) }
+\vspace{0.4em}
+\noindent
+\begin{minipage}[t]{0.48\textwidth}\centering
+\BLOCK{ if plotly_charts.get(k_pie) }
+\includegraphics[width=\textwidth]{\VAR{plotly_charts[k_pie]}}\\[0.2em]
+{\scriptsize \textbf{Рис.~4.7.\VAR{loop.index}.4.} Круговая диаграмма: доля каждого
+реагента в суммарном расходе (Σ~qty); подписи — число ИРВ.\par}
+\BLOCK{ endif }
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\textwidth}\centering
+\BLOCK{ if plotly_charts.get(k_score) }
+\includegraphics[width=\textwidth]{\VAR{plotly_charts[k_score]}}\\[0.2em]
+{\scriptsize \textbf{Рис.~4.7.\VAR{loop.index}.5.} Score (0--100) каждого вброса во времени,
+цвет по реагенту; пунктир 70/45 — «хороший»/«средний».\par}
+\BLOCK{ endif }
+\end{minipage}
+\par\vspace{0.3em}
+\BLOCK{ endif }
+
+\BLOCK{ endif }
+
+%# ─── Сегментный анализ (segment_analysis с chapter='adaptation') ───
+\BLOCK{ if ab.kind == 'segment_analysis' }
+\subsubsection*{4.7.\VAR{loop.index}. \VAR{ab.title} {\small\textmd{(сегментный анализ)}}}
+
+\BLOCK{ if ab.has_data }
+{\footnotesize
+\textbf{Скважина:} \VAR{ab.well_number} \quad
+\textbf{Период:} \VAR{ab.date_from}~--~\VAR{ab.date_to} \quad
+\textbf{Сегментов:} \VAR{ab.segments_rows|length} \quad
+\textbf{Точек:} \VAR{ab.n_points}
+}
+
+%# ── Prefix note ──
+\BLOCK{ if ab.parts.prefix_note and ab.prefix_note_tex }
+\vspace{0.2em}
+{\footnotesize {\itshape \VAR{ab.prefix_note_tex}\par}}
+\BLOCK{ endif }
+
+%# ── График Q с сегментами — Plotly или matplotlib ──
+\BLOCK{ set k_seg_block = 'segprev-' ~ ab.block_id ~ '-qchart' }
+\BLOCK{ if ab.parts.q_segment_chart }
+\BLOCK{ if plotly_charts.get(k_seg_block) }
+\vspace{0.3em}
+\begin{center}
+\includegraphics[width=\textwidth]{\VAR{plotly_charts[k_seg_block]}}
+\end{center}
+{\scriptsize \textbf{Рис.~4.7.\VAR{loop.index}.1.} Сегментный анализ: суточный $Q$
+с трендами, переломами и кластерами простоев.
+Нижняя панель --- длительность простоев по дням.}
+\vspace{0.4em}
+\BLOCK{ elif ab.chart_q_path }
+\vspace{0.3em}
+\begin{center}
+\includegraphics[width=\textwidth]{\VAR{ab.chart_q_path}}
+\end{center}
+{\scriptsize \textbf{Рис.~4.7.\VAR{loop.index}.1.} Сегментный анализ: суточный $Q$
+с трендами, переломами и кластерами простоев.
+Нижняя панель --- длительность простоев по дням.}
+\vspace{0.4em}
+\BLOCK{ endif }
+\BLOCK{ endif }
+
+%# ── Таблица сегментов (11 колонок) ──
+\BLOCK{ if ab.parts.segments_table and ab.segments_rows|length > 0 }
+{\scriptsize \textbf{Табл.~4.7.\VAR{loop.index}.1.} Параметры сегментов.}
+\vspace{0.2em}
+
+{\scriptsize
+\begin{tabularx}{\textwidth}{|c|X|R{0.7cm}|R{0.9cm}|R{0.9cm}|R{0.9cm}|R{0.9cm}|R{0.7cm}|R{0.7cm}|R{0.7cm}|R{0.7cm}|R{0.7cm}|c|}
+\hline
+\textbf{№} & \textbf{Период} & \textbf{Дн.} &
+\textbf{Q общ} & \textbf{Q раб} &
+\textbf{Накл.} & \textbf{$\Delta$Q, \%} &
+\textbf{Прост.} & \textbf{Раб., \%} &
+\textbf{P шл} & \textbf{P уст} & \textbf{$\Delta$P} & \textbf{Тип} \\
+\hline
+%% for s in ab.segments_rows
+\VAR{s.num} & \VAR{s.period_tex} & \VAR{s.days}
+& \VAR{s.q_total_fmt} & \VAR{s.q_working_fmt}
+& \VAR{s.slope_fmt} & \VAR{s.change_fmt_tex}
+& \VAR{s.shutdown_fmt} & \VAR{s.working_fmt}
+& \VAR{s.p_flowline_fmt} & \VAR{s.p_wellhead_fmt} & \VAR{s.dp_fmt} & \VAR{s.type_tex} \\
+\hline
+%% endfor
+\end{tabularx}
+}
+
+\vspace{0.4em}
+\BLOCK{ endif }
+
+%# ── Описания сегментов (rich + lines) ──
+\BLOCK{ if ab.parts.descriptions }
+\BLOCK{ if ab.rich_segment_describes|length > 0 }
+{\scriptsize \textbf{Описание сегментов:}\par}
+\vspace{0.1em}
+{\footnotesize \raggedright
+\begin{itemize}\setlength\itemsep{0.25em}
+%% for note in ab.rich_segment_describes
+\item \textbf{\VAR{note.header}.}
+%% for line in note.lines
+\VAR{line}\\
+%% endfor
+
+%% endfor
+\end{itemize}
+}
+
+\vspace{0.3em}
+\BLOCK{ endif }
+
+\BLOCK{ if ab.descriptions_lines|length > 0 }
+{\scriptsize \textbf{Развёрнутые описания:}\par}
+\vspace{0.1em}
+{\footnotesize \raggedright \sloppy
+\begin{itemize}\setlength\itemsep{0.15em}
+%% for line in ab.descriptions_lines
+\item \VAR{line}
+%% endfor
+\end{itemize}
+}
+
+\vspace{0.3em}
+\BLOCK{ endif }
+\BLOCK{ endif }
+
+%# ── Changepoints ──
+\BLOCK{ if ab.parts.cp_descriptions }
+\BLOCK{ if ab.cp_descriptions_lines|length > 0 }
+{\scriptsize \textbf{События переломов:}\par}
+\vspace{0.1em}
+{\footnotesize \raggedright \sloppy
+\begin{itemize}\setlength\itemsep{0.15em}
+%% for line in ab.cp_descriptions_lines
+\item \VAR{line}
+%% endfor
+\end{itemize}
+}
+
+\vspace{0.3em}
+\BLOCK{ else }
+\BLOCK{ if ab.cp_bullets|length > 0 }
+{\scriptsize \textbf{Точки переломов:}\par}
+\vspace{0.1em}
+{\footnotesize
+\begin{itemize}\setlength\itemsep{0.05em}
+%% for bullet in ab.cp_bullets
+\item \VAR{bullet}
+%% endfor
+\end{itemize}
+}
+
+\vspace{0.3em}
+\BLOCK{ endif }
+\BLOCK{ endif }
+\BLOCK{ endif }
+
+%# ── Suffix note ──
+\BLOCK{ if ab.parts.suffix_note and ab.suffix_note_tex }
+\vspace{0.2em}
+{\footnotesize {\itshape \VAR{ab.suffix_note_tex}\par}}
+\BLOCK{ endif }
+
+\BLOCK{ else }
+{\footnotesize \textit{Снимок данных пуст / анализ не выполнен.}}
+\BLOCK{ endif }
+\BLOCK{ endif }
+
+%# ─── Сопоставление LoRa / УзКорГаз (sensor_customer_comparison) ───
+\BLOCK{ if ab.kind == 'sensor_customer_comparison' }
+\subsubsection*{4.7.\VAR{loop.index}. \VAR{ab.title}}
+\BLOCK{ if ab.has_data }
+{\small Период: \VAR{ab.period_from} — \VAR{ab.period_to}. Сопоставлено дней: \VAR{ab.summary.days_matched} из \VAR{ab.summary.days_total}.}
+
+\vspace{0.4em}
+\textbf{Сводные показатели:}
+\begin{itemize}[nosep,leftmargin=1.2em]
+  \item Q (LoRa / УзКорГаз): \VAR{ab.summary.sensor_q_avg} / \VAR{ab.summary.customer_q_avg} тыс.м³/сут,
+        $\Delta$ = \VAR{ab.summary.delta_q_avg} (\VAR{ab.summary.delta_q_pct})
+  \item $\Delta$P (LoRa / УзКорГаз): \VAR{ab.summary.sensor_dp_avg} / \VAR{ab.summary.customer_dp_avg} кгс/см²,
+        $\Delta$ = \VAR{ab.summary.delta_dp_avg} (\VAR{ab.summary.delta_dp_pct})
+\end{itemize}
+
+\BLOCK{ if ab.settings.show_table and ab.table_rows }
+\vspace{0.4em}
+{\footnotesize
+\begin{longtable}{|l|r|r|r|r|r|r|}
+\hline
+\textbf{Дата} & \textbf{Q LoRa} & \textbf{Q УзК} & \textbf{$\Delta$Q} &
+\textbf{$\Delta$P LoRa} & \textbf{$\Delta$P УзК} & \textbf{$\Delta\Delta$P} \\
+\hline
+\endhead
+\BLOCK{ for row in ab.table_rows }
+\VAR{row.date} & \VAR{row.sensor_q} & \VAR{row.customer_q} & \VAR{row.delta_q} &
+\VAR{row.sensor_dp} & \VAR{row.customer_dp} & \VAR{row.delta_dp} \\
+\hline
+\BLOCK{ endfor }
+\BLOCK{ if ab.has_more_rows }
+\multicolumn{7}{|c|}{\textit{... и ещё \VAR{ab.total_rows - 15} строк}} \\
+\hline
+\BLOCK{ endif }
+\end{longtable}
+}
+\BLOCK{ endif }
+
+\BLOCK{ if ab.settings.show_conclusion and ab.conclusion }
+\vspace{0.3em}
+\textbf{Заключение:} \VAR{ab.conclusion}
+\BLOCK{ endif }
+
+\BLOCK{ else }
+{\footnotesize \textit{Снимок данных пуст / анализ не выполнен.}}
+\BLOCK{ endif }
+\BLOCK{ endif }
+
+%# ─── Сравнение участков (segment_comparison с chapter='adaptation') ───
+\BLOCK{ if ab.kind == 'segment_comparison' }
+\BLOCK{ if ab.latex_content }
+\VAR{ab.latex_content}
+\BLOCK{ else }
+\subsubsection*{4.7.\VAR{loop.index}. \VAR{ab.title} {\small\textmd{(сравнение участков)}}}
+{\footnotesize \textit{Снимок данных пуст / анализ не выполнен.}}
+\BLOCK{ endif }
+\BLOCK{ endif }
+
+%# ─── Спектр распределения давления (pressure_spectrum, chapter='adaptation') ───
+\BLOCK{ if ab.kind == 'pressure_spectrum' }
+\subsubsection*{4.7.\VAR{loop.index}. \VAR{ab.title}}
+\BLOCK{ set k_pt = 'ps-' ~ ab.block_id ~ '-chart-ptube' }
+\BLOCK{ set k_pd = 'ps-' ~ ab.block_id ~ '-chart-dp' }
+\BLOCK{ if plotly_charts.get(k_pt) or plotly_charts.get(k_pd) }
+\begin{figure}[H]
+\centering
+\BLOCK{ if plotly_charts.get(k_pt) }\includegraphics[width=0.49\textwidth]{\VAR{plotly_charts[k_pt]}}\BLOCK{ endif }
+\BLOCK{ if plotly_charts.get(k_pd) }\includegraphics[width=0.49\textwidth]{\VAR{plotly_charts[k_pd]}}\BLOCK{ endif }
+\caption*{{\footnotesize Рис.~4.7.\VAR{loop.index}. Спектр распределения $P_\text{уст}$ и $\Delta P$ (пунктир --- медиана).}}
+\end{figure}
+\BLOCK{ endif }
+\BLOCK{ if ab.latex_content }\VAR{ab.latex_content}\BLOCK{ endif }
+\BLOCK{ endif }
+
+%# ─── param_correlation (chapter='adaptation'): scatter + регрессия ───
+\BLOCK{ if ab.kind == 'param_correlation' }
+\subsubsection*{4.7.\VAR{loop.index}. \VAR{ab.title}}
+\BLOCK{ set k_pc = 'pc-' ~ ab.block_id ~ '-chart' }
+\BLOCK{ if plotly_charts.get(k_pc) }
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\textwidth]{\VAR{plotly_charts[k_pc]}}
+\caption*{{\footnotesize Рис.~4.7.\VAR{loop.index}. Зависимость параметров (точки + линия регрессии).}}
+\end{figure}
+\BLOCK{ endif }
+\BLOCK{ if ab.latex_content }\VAR{ab.latex_content}\BLOCK{ endif }
+\BLOCK{ endif }
+
+\vspace{0.6em}
+%% endfor
+
+\BLOCK{ endif }
+%# /4.7 прикреплённые блоки адаптации
+
+%# §4.8 УБРАН для парности с HTML — реагентный контент полностью покрыт
+%# блоком 4.7.x reagent_irv_summary (плитки, «Описание словами», таблица
+%# из 11 колонок, детальная таблица по ИРВ, круговая + Score-графики).
+\BLOCK{ if not include_sections.only_attached_blocks }
+
+% ─── 4.8. Анализ эффективности реагентов (ИРВ + Score) — ОТКЛЮЧЕНО ───
+\BLOCK{ if false }
+\newpage
+\subsection*{4.8. Анализ эффективности реагентов}
+
+{\footnotesize
+Оценка эффективности реагентов по методике ИРВ (Интервал Реагентного Воздействия) ---
+анализируется каждый отрезок «от вброса до следующего вброса/продувки».
+Для каждого реагента считается сводный Score (0\,--\,100), агрегирующий 7 расширенных
+метрик: рост $\Delta P$, прирост дебита на единицу реагента, длительность действия,
+наклон деградации и др.
+
+\vspace{0.3em}
+\textbf{Всего вбросов:} \VAR{reagent_effectiveness.injections_total or 0}. \quad
+\textbf{ИРВ:} \VAR{reagent_effectiveness.irv_count or 0}
+(валидных --- \VAR{reagent_effectiveness.valid_irv_count or 0}).
+\BLOCK{ if reagent_effectiveness.best_reagent }
+\quad
+\textbf{Лучший реагент:} \VAR{reagent_effectiveness.best_reagent.reagent}
+(Score \VAR{'%.1f'|format(reagent_effectiveness.best_reagent.score or 0)},
+\VAR{reagent_effectiveness.best_reagent.level_name or '---'}).
+\BLOCK{ endif }
+}
+
+\BLOCK{ if reagent_effectiveness.scores and reagent_effectiveness.scores|length > 0 }
+\vspace{0.4em}
+
+{\scriptsize \textbf{Табл.~4.4.} Score эффективности по реагентам.}
+\vspace{0.2em}
+
+{\footnotesize
+\begin{tabularx}{\textwidth}{|X|R{1.4cm}|R{1.4cm}|R{1.4cm}|R{1.6cm}|R{1.6cm}|R{1.4cm}|}
+\hline
+\textbf{Реагент} &
+\textbf{Штуцер, мм} &
+\textbf{ИРВ} &
+\textbf{Score} &
+\textbf{$\Delta Q$/ед.} &
+\textbf{$\Delta(\Delta P)$} &
+\textbf{$T_\text{эфф}$, ч} \\
+\hline
+%% for s in reagent_effectiveness.scores
+\VAR{s.reagent}
+& \BLOCK{ if s.choke_mm is not none }\VAR{'%g'|format(s.choke_mm)}\BLOCK{ else }---\BLOCK{ endif }
+& \VAR{s.valid_irv_count or 0} / \VAR{s.irv_count or 0}
+& \BLOCK{ if s.score is not none }\VAR{'%.1f'|format(s.score)}\BLOCK{ else }---\BLOCK{ endif }
+\BLOCK{ if s.level_name } (\VAR{s.level_name})\BLOCK{ endif }
+& \BLOCK{ if s.median_q_per_unit is not none }\VAR{'%.2f'|format(s.median_q_per_unit)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if s.median_dp_gain is not none }\VAR{'%+.2f'|format(s.median_dp_gain)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if s.median_effect_hours is not none }\VAR{'%.1f'|format(s.median_effect_hours)}\BLOCK{ else }---\BLOCK{ endif } \\
+\hline
+%% endfor
+\end{tabularx}
+}
+
+\vspace{0.2em}
+{\scriptsize \textit{Пояснения.}
+\textbf{ИРВ} --- число валидных интервалов / всего;
+\textbf{Score} --- сводная оценка 0\,--\,100 (выше = лучше);
+\textbf{$\Delta Q$/ед.} --- медианный прирост Q на 1 ед. реагента (тыс.\,м³/сут);
+\textbf{$\Delta(\Delta P)$} --- медианный рост перепада после вброса (кгс/см²);
+\textbf{$T_\text{эфф}$} --- медианная длительность эффекта (ч).
+}
+\BLOCK{ endif }
+
+\BLOCK{ if reagent_effectiveness.warnings and reagent_effectiveness.warnings|length > 0 }
+\vspace{0.3em}
+{\footnotesize \textit{Предупреждения:}}
+\begin{itemize}\setlength{\itemsep}{1pt}
+%% for w in reagent_effectiveness.warnings
+\item {\footnotesize \VAR{w}}
+%% endfor
+\end{itemize}
+\BLOCK{ endif }
+
+\BLOCK{ endif }
+%# /4.8 анализ эффективности реагентов
+
+\BLOCK{ endif }
+%# /конец гейта only_attached_blocks (всё после §4.7 до конца §4)
+
+\newpage
+\BLOCK{ endif }
+%# /4. Этап адаптации
+
+% ═══════════════════════════════════════════════════════════════
+%  5. ГРАФИКИ СРАВНЕНИЯ (toggle: include_sections.charts_compare)
+% ═══════════════════════════════════════════════════════════════
+\BLOCK{ if include_sections.charts_compare }
+\section*{5. Графики этапов (сравнение)}
+
+\BLOCK{ if observation.pressure_chart_path or adaptation.pressure_chart_path }
+\noindent
+\begin{minipage}[t]{0.49\textwidth}
+\centering
+\BLOCK{ if observation.pressure_chart_path }
+\includegraphics[width=\textwidth]{\VAR{observation.pressure_chart_path}}\\[-0.3em]
+{\scriptsize Наблюдение}
+\BLOCK{ else }
+{\scriptsize Нет данных}
+\BLOCK{ endif }
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}
+\centering
+\BLOCK{ if adaptation.pressure_chart_path }
+\includegraphics[width=\textwidth]{\VAR{adaptation.pressure_chart_path}}\\[-0.3em]
+{\scriptsize Адаптация}
+\BLOCK{ else }
+{\scriptsize Нет данных}
+\BLOCK{ endif }
+\end{minipage}
+
+\vspace{0.3em}
+{\scriptsize\centering Рис.~5.1. Давления P\,трубное / P\,линейное. Маркеры: пунктир --- продувки, точки --- вбросы реагента.\par}
+\vspace{0.6em}
+\BLOCK{ endif }
+
+\BLOCK{ if observation.dp_chart_path or adaptation.dp_chart_path }
+\noindent
+\begin{minipage}[t]{0.49\textwidth}
+\centering
+\BLOCK{ if observation.dp_chart_path }
+\includegraphics[width=\textwidth]{\VAR{observation.dp_chart_path}}\\[-0.3em]
+{\scriptsize Наблюдение}
+\BLOCK{ else }
+{\scriptsize Нет данных}
+\BLOCK{ endif }
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}
+\centering
+\BLOCK{ if adaptation.dp_chart_path }
+\includegraphics[width=\textwidth]{\VAR{adaptation.dp_chart_path}}\\[-0.3em]
+{\scriptsize Адаптация}
+\BLOCK{ else }
+{\scriptsize Нет данных}
+\BLOCK{ endif }
+\end{minipage}
+
+\vspace{0.3em}
+{\scriptsize\centering Рис.~5.2. Перепад $\Delta P$ с линией тренда.\par}
+\vspace{0.6em}
+\BLOCK{ endif }
+
+\BLOCK{ if observation.flow_chart_path or adaptation.flow_chart_path }
+\noindent
+\begin{minipage}[t]{0.49\textwidth}
+\centering
+\BLOCK{ if observation.flow_chart_path }
+\includegraphics[width=\textwidth]{\VAR{observation.flow_chart_path}}\\[-0.3em]
+{\scriptsize Наблюдение}
+\BLOCK{ else }
+{\scriptsize Нет данных}
+\BLOCK{ endif }
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}
+\centering
+\BLOCK{ if adaptation.flow_chart_path }
+\includegraphics[width=\textwidth]{\VAR{adaptation.flow_chart_path}}\\[-0.3em]
+{\scriptsize Адаптация}
+\BLOCK{ else }
+{\scriptsize Нет данных}
+\BLOCK{ endif }
+\end{minipage}
+
+\vspace{0.3em}
+{\scriptsize\centering Рис.~5.3. Мгновенный дебит Q(t), тыс.\,м$^3$/сут.\par}
+\BLOCK{ endif }
+
+\newpage
+\BLOCK{ endif }
+%# /5. Графики сравнения
+
+% ═══════════════════════════════════════════════════════════════
+%  6. СРАВНИТЕЛЬНЫЙ АНАЛИЗ  (toggle: include_sections.comparison)
+% ═══════════════════════════════════════════════════════════════
+\BLOCK{ if include_sections.comparison }
+\section*{6. Сравнительный анализ этапов}
+
+\subsection*{6.1. Сравнительная таблица показателей}
+
+{\scriptsize Табл.~6.1. Сравнение основных показателей\BLOCK{ if optimal_regime } (+ колонки оптимального режима)\BLOCK{ endif }.}
+\vspace{0.2em}
+
+{\scriptsize
+\BLOCK{ if optimal_regime }
+\begin{tabularx}{\textwidth}{|P{3.2cm}|R{1.2cm}|R{1.2cm}|R{1.1cm}|R{1.1cm}|R{1.2cm}|R{1.1cm}|R{1.1cm}|}
+\hline
+\textbf{Показатель} & \textbf{Набл.} & \textbf{Адапт.} & \textbf{$\Delta$} & \textbf{$\Delta$\%} & \textbf{Оптим.} & \textbf{$\Delta$} & \textbf{$\Delta$\%} \\
+\hline
+$P_{\text{тр}}$, кгс/см$^2$ & \VAR{observation.p_tube_median_fmt} & \VAR{adaptation.p_tube_median_fmt} & \VAR{comparison.delta_p_tube_fmt} & \VAR{comparison.delta_p_tube_pct_fmt} & \VAR{optimal_regime.p_tube_median_fmt} & \VAR{comparison_optimal.delta_p_tube_fmt} & \VAR{comparison_optimal.delta_p_tube_pct_fmt} \\
+\hline
+$P_{\text{лин}}$, кгс/см$^2$ & \VAR{observation.p_line_median_fmt} & \VAR{adaptation.p_line_median_fmt} & \VAR{comparison.delta_p_line_fmt} & \VAR{comparison.delta_p_line_pct_fmt} & \VAR{optimal_regime.p_line_median_fmt} & \VAR{comparison_optimal.delta_p_line_fmt} & \VAR{comparison_optimal.delta_p_line_pct_fmt} \\
+\hline
+$\Delta P$, кгс/см$^2$ & \VAR{observation.dp_median_fmt} & \VAR{adaptation.dp_median_fmt} & \VAR{comparison.delta_dp_fmt} & \VAR{comparison.delta_dp_pct_fmt} & \VAR{optimal_regime.dp_median_fmt} & \VAR{comparison_optimal.delta_dp_fmt} & \VAR{comparison_optimal.delta_dp_pct_fmt} \\
+\hline
+$Q$ мед., тыс.м$^3$/сут & \VAR{observation.flow_median_fmt} & \VAR{adaptation.flow_median_fmt} & \VAR{comparison.delta_flow_median_fmt} & \VAR{comparison.delta_flow_median_pct_fmt} & \VAR{optimal_regime.flow_median_fmt} & \VAR{comparison_optimal.delta_flow_median_fmt} & \VAR{comparison_optimal.delta_flow_median_pct_fmt} \\
+\hline
+$Q$ ср., тыс.м$^3$/сут & \VAR{observation.flow_avg_fmt} & \VAR{adaptation.flow_avg_fmt} & \VAR{comparison.delta_flow_avg_fmt} & \VAR{comparison.delta_flow_avg_pct_fmt} & \VAR{optimal_regime.flow_avg_fmt} & \VAR{comparison_optimal.delta_flow_avg_fmt} & \VAR{comparison_optimal.delta_flow_avg_pct_fmt} \\
+\hline
+$Q$ min, тыс.м$^3$/сут & \VAR{observation.q_min_fmt} & \VAR{adaptation.q_min_fmt} & --- & --- & \VAR{optimal_regime.q_min_fmt} & --- & --- \\
+\hline
+$Q$ max, тыс.м$^3$/сут & \VAR{observation.q_max_fmt} & \VAR{adaptation.q_max_fmt} & --- & --- & \VAR{optimal_regime.q_max_fmt} & --- & --- \\
+\hline
+КИВ, \% & \VAR{observation.utilization_pct_fmt} & \VAR{adaptation.utilization_pct_fmt} & \VAR{comparison.delta_utilization_pct_fmt} & --- & \VAR{optimal_regime.utilization_pct_fmt} & \VAR{comparison_optimal.delta_utilization_pct_fmt} & --- \\
+\hline
+Продувок & \VAR{observation.purge_count} & \VAR{adaptation.purge_count} & \VAR{comparison.delta_purge_count_fmt} & --- & \VAR{optimal_regime.purge_count} & --- & --- \\
+\hline
+Длительность & \VAR{observation.duration_label} & \VAR{adaptation.duration_label} & --- & --- & \VAR{optimal_regime.duration_label} & --- & --- \\
+\hline
+\end{tabularx}
+\BLOCK{ else }
+\begin{tabularx}{\textwidth}{|X|R{2cm}|R{2cm}|R{2cm}|R{2cm}|}
+\hline
+\textbf{Показатель} & \textbf{Наблюдение} & \textbf{Адаптация} & \textbf{$\Delta$} & \textbf{$\Delta$, \%} \\
+\hline
+$P_{\text{тр}}$, кгс/см$^2$ & \VAR{observation.p_tube_median_fmt} & \VAR{adaptation.p_tube_median_fmt} & \VAR{comparison.delta_p_tube_fmt} & \VAR{comparison.delta_p_tube_pct_fmt} \\
+\hline
+$P_{\text{лин}}$, кгс/см$^2$ & \VAR{observation.p_line_median_fmt} & \VAR{adaptation.p_line_median_fmt} & \VAR{comparison.delta_p_line_fmt} & \VAR{comparison.delta_p_line_pct_fmt} \\
+\hline
+$\Delta P$, кгс/см$^2$ & \VAR{observation.dp_median_fmt} & \VAR{adaptation.dp_median_fmt} & \VAR{comparison.delta_dp_fmt} & \VAR{comparison.delta_dp_pct_fmt} \\
+\hline
+$Q$ мед., тыс.м$^3$/сут & \VAR{observation.flow_median_fmt} & \VAR{adaptation.flow_median_fmt} & \VAR{comparison.delta_flow_median_fmt} & \VAR{comparison.delta_flow_median_pct_fmt} \\
+\hline
+$Q$ ср., тыс.м$^3$/сут & \VAR{observation.flow_avg_fmt} & \VAR{adaptation.flow_avg_fmt} & \VAR{comparison.delta_flow_avg_fmt} & \VAR{comparison.delta_flow_avg_pct_fmt} \\
+\hline
+КИВ, \% & \VAR{observation.utilization_pct_fmt} & \VAR{adaptation.utilization_pct_fmt} & \VAR{comparison.delta_utilization_pct_fmt} & --- \\
+\hline
+Продувок & \VAR{observation.purge_count} & \VAR{adaptation.purge_count} & \VAR{comparison.delta_purge_count_fmt} & --- \\
+\hline
+Длительность & \VAR{observation.duration_label} & \VAR{adaptation.duration_label} & --- & --- \\
+\hline
+\end{tabularx}
+\BLOCK{ endif }
+}
+
+\vspace{0.5em}
+
+% ── 6.1.1 — Сравнение адаптации с зафиксированными baseline-ами ──
+\BLOCK{ if adapt_vs_baseline and (adapt_vs_baseline.baselines.customer or adapt_vs_baseline.baselines.observation) }
+\subsection*{6.1.1. Сравнение этапа адаптации с baseline-ами}
+
+{\footnotesize
+Сравнение медианных показателей этапа адаптации с двумя зафиксированными
+опорными точками: <<baseline заказчика>> (по сводке УзКорГаз, well\_daily)
+и <<baseline наблюдения>> (НАШИ данные за этап наблюдения, pressure\_raw +
+flow\_rate). Если соответствующий baseline не зафиксирован — прочерк.
+}
+
+\vspace{0.2em}
+
+{\scriptsize
+\begin{tabularx}{\textwidth}{|P{3.4cm}|R{1.6cm}|R{1.6cm}|R{1.5cm}|R{1.6cm}|R{1.5cm}|R{1.6cm}|}
+\hline
+\textbf{Показатель} & \textbf{Адапт.}
+& \textbf{Base заказч.} & \textbf{$\Delta$ vs заказч.}
+& \textbf{Base набл.}   & \textbf{$\Delta$ vs набл.}
+& \textbf{Прим.} \\
+\hline
+%% set bc = adapt_vs_baseline.baselines.customer
+%% set bo = adapt_vs_baseline.baselines.observation
+%% set dc = adapt_vs_baseline.customer
+%% set do = adapt_vs_baseline.observation
+
+$Q$ мед., тыс.м$^3$/сут & \VAR{adaptation.flow_median_fmt}
+& \BLOCK{ if bc and bc.q_total_median is not none }\VAR{'%.2f'|format(bc.q_total_median)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if dc.delta_q_med is not none }\VAR{'%+.2f'|format(dc.delta_q_med)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if bo and bo.q_total_median is not none }\VAR{'%.2f'|format(bo.q_total_median)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if do.delta_q_med is not none }\VAR{'%+.2f'|format(do.delta_q_med)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if dc.delta_q_med_pct is not none }\VAR{'%+.0f'|format(dc.delta_q_med_pct)}\%\BLOCK{ endif } \\
+\hline
+$\Delta P$ мед., кгс/см$^2$ & \VAR{adaptation.dp_median_fmt}
+& \BLOCK{ if bc and bc.dp_median is not none }\VAR{'%.2f'|format(bc.dp_median)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if dc.delta_dp_med is not none }\VAR{'%+.2f'|format(dc.delta_dp_med)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if bo and bo.dp_median is not none }\VAR{'%.2f'|format(bo.dp_median)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if do.delta_dp_med is not none }\VAR{'%+.2f'|format(do.delta_dp_med)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if dc.delta_dp_med_pct is not none }\VAR{'%+.0f'|format(dc.delta_dp_med_pct)}\%\BLOCK{ endif } \\
+\hline
+$P_{\text{тр}}$ мед., кгс/см$^2$ & \VAR{adaptation.p_tube_median_fmt}
+& \BLOCK{ if bc and bc.p_wellhead_median is not none }\VAR{'%.2f'|format(bc.p_wellhead_median)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if dc.delta_p_tube_med is not none }\VAR{'%+.2f'|format(dc.delta_p_tube_med)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if bo and bo.p_wellhead_median is not none }\VAR{'%.2f'|format(bo.p_wellhead_median)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if do.delta_p_tube_med is not none }\VAR{'%+.2f'|format(do.delta_p_tube_med)}\BLOCK{ else }---\BLOCK{ endif }
+& --- \\
+\hline
+$P_{\text{лин}}$ мед., кгс/см$^2$ & \VAR{adaptation.p_line_median_fmt}
+& \BLOCK{ if bc and bc.p_flowline_median is not none }\VAR{'%.2f'|format(bc.p_flowline_median)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if dc.delta_p_line_med is not none }\VAR{'%+.2f'|format(dc.delta_p_line_med)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if bo and bo.p_flowline_median is not none }\VAR{'%.2f'|format(bo.p_flowline_median)}\BLOCK{ else }---\BLOCK{ endif }
+& \BLOCK{ if do.delta_p_line_med is not none }\VAR{'%+.2f'|format(do.delta_p_line_med)}\BLOCK{ else }---\BLOCK{ endif }
+& --- \\
+\hline
+\end{tabularx}
+}
+
+\vspace{0.3em}
+{\scriptsize
+\textit{
+\BLOCK{ if bc }Baseline заказч.: <<\VAR{bc.name}>>, \VAR{bc.period_from}--\VAR{bc.period_to}.\BLOCK{ endif }
+\BLOCK{ if bo }Baseline набл.: <<\VAR{bo.name}>>, \VAR{bo.period_from}--\VAR{bo.period_to}.\BLOCK{ endif }
+}
+}
+
+\vspace{0.5em}
+\BLOCK{ endif }
+
+\subsection*{6.2. Выводы}
+
+\BLOCK{ if conclusions }
+{\footnotesize
+\begin{enumerate}\setlength{\itemsep}{-1pt}
+%% for c in conclusions
+\item \VAR{c}
+%% endfor
+\end{enumerate}
+}
+\BLOCK{ else }
+{\footnotesize Недостаточно данных для формирования выводов.}
+\BLOCK{ endif }
+
+\vspace{1em}
+\BLOCK{ endif }
+%# /6. Сравнительный анализ
+
+% ═══════════════════════════════════════════════════════════════
+%  ПОДПИСИ
+% ═══════════════════════════════════════════════════════════════
+\vfill
+
+{\footnotesize
+\begin{tabularx}{\textwidth}{XX}
+\textbf{Исполнитель} & \textbf{Заказчик} \\[2em]
+\rule{5cm}{0.4pt} & \rule{5cm}{0.4pt} \\
+(подпись, расшифровка) & (подпись, расшифровка) \\[1em]
+\rule{5cm}{0.4pt} & \rule{5cm}{0.4pt} \\
+(дата) & (дата) \\
+\end{tabularx}
+}
+
+% Observation chapter — рендерится через observation_blocks в §3.4
+
+\end{document}

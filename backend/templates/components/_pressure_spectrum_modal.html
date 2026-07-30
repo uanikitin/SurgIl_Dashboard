@@ -1,0 +1,117 @@
+<!--
+  Модалка: Спектр распределения давления (стабильность скважины)
+
+  Использование:
+    { % include "components/_pressure_spectrum_modal.html" % }
+    <script src="/static/js/pressure_spectrum_widget.js"></script>
+    // Вызов:
+    openPressureSpectrum({ wellId: 123, wellNumber: '456', chapter: 'observation' });
+-->
+
+<div id="pressure-spectrum-modal" class="modal-overlay" style="display:none;">
+  <div class="modal-content" style="max-width:1000px; max-height:90vh; overflow-y:auto;">
+    <div class="modal-header">
+      <h3 style="margin:0;">📈 Спектр распределения давления — стабильность скважины</h3>
+      <button type="button" class="modal-close" onclick="closePressureSpectrumModal()">&times;</button>
+    </div>
+
+    <div class="modal-body" style="padding:1rem;">
+      <div style="display:flex; gap:1rem; align-items:flex-end; margin-bottom:1rem; flex-wrap:wrap;">
+        <label>Скважина:<br><input type="text" id="ps-well-number" readonly style="width:80px; background:#f5f5f5;"></label>
+        <label>С:<br><input type="date" id="ps-date-from" style="width:150px;"></label>
+        <label>По:<br><input type="date" id="ps-date-to" style="width:150px;"></label>
+        <label title="Ширина бина гистограммы устьевого давления, кгс/см²">Бин P_уст:<br>
+          <input type="number" id="ps-bin-p" value="0.2" step="0.05" min="0.05" max="2" style="width:80px;"></label>
+        <label title="Ширина бина гистограммы перепада ΔP, кгс/см²">Бин ΔP:<br>
+          <input type="number" id="ps-bin-dp" value="0.1" step="0.05" min="0.05" max="2" style="width:80px;"></label>
+        <button type="button" class="btn btn-primary" onclick="psCompute()">Рассчитать</button>
+        <span id="ps-status" style="font-size:0.85rem; color:#666;"></span>
+      </div>
+
+      <div style="font-size:0.78rem; color:#6b7280; margin-bottom:0.8rem;">
+        Строится распределение устьевого давления и перепада ΔP за период. Узкий спектр (малый nIQR) — стабильный режим, широкий — нестабильный. Сохранённый блок можно позже сравнить со спектром другого этапа.
+      </div>
+
+      <!-- Отображение графика (применяется сразу) -->
+      <div style="display:flex; gap:1rem; align-items:flex-end; margin-bottom:0.6rem; flex-wrap:wrap; font-size:0.85rem;">
+        <label>Тип графика:<br>
+          <select id="ps-chart-type" onchange="psRedraw()" style="padding:3px;">
+            <option value="stairs">Ступеньки</option>
+            <option value="bars">Столбцы</option>
+            <option value="lines">Линия</option>
+            <option value="stems">Стебли (палочки)</option>
+          </select></label>
+        <label style="display:flex; align-items:center; gap:0.3rem;">
+          <input type="checkbox" id="ps-color-auto" checked onchange="psRedraw()"> Цвет по стабильности</label>
+        <label>Свой цвет:<br>
+          <input type="color" id="ps-color" value="#2563eb" oninput="var a=document.getElementById('ps-color-auto'); if(a) a.checked=false; psRedraw();" style="width:48px; height:28px; padding:0;"></label>
+        <label style="display:flex; align-items:center; gap:0.3rem;" title="Наложить кривую нормального распределения для сравнения">
+          <input type="checkbox" id="ps-show-normal" onchange="psRedraw()"> Нормальное распределение</label>
+        <label style="display:flex; align-items:center; gap:0.3rem;" title="Показать детализацию режимов при бимодальном распределении (несколько пиков)">
+          <input type="checkbox" id="ps-show-bimodal" checked onchange="psRedraw()"> Анализ режимов</label>
+      </div>
+
+      <!-- Критерии стабильности (применяются при расчёте) -->
+      <details style="margin-bottom:0.8rem; font-size:0.84rem;">
+        <summary style="cursor:pointer; color:#2563eb;">⚙ Критерии стабильности (можно настроить)</summary>
+        <div style="display:flex; gap:0.8rem; flex-wrap:wrap; margin-top:0.5rem; align-items:flex-end;">
+          <label title="Если коэффициент вариации выше — оценка ухудшается">Порог CV, %:<br>
+            <input type="number" id="ps-cv" value="25" step="1" min="1" max="300" style="width:70px;"></label>
+          <label title="Если доля выбросов выше — оценка ухудшается">Порог выбросов, %:<br>
+            <input type="number" id="ps-outl" value="3" step="0.5" min="0" max="50" style="width:70px;"></label>
+          <label title="nIQR P_уст ниже порога — стабильно">P_уст стаб:<br>
+            <input type="number" id="ps-niqr-p-s" value="0.06" step="0.01" min="0.01" max="1" style="width:70px;"></label>
+          <label title="nIQR P_уст ниже — умеренно, выше — нестабильно">P_уст умер:<br>
+            <input type="number" id="ps-niqr-p-m" value="0.15" step="0.01" min="0.02" max="2" style="width:70px;"></label>
+          <label>ΔP стаб:<br>
+            <input type="number" id="ps-niqr-dp-s" value="0.10" step="0.01" min="0.01" max="2" style="width:70px;"></label>
+          <label>ΔP умер:<br>
+            <input type="number" id="ps-niqr-dp-m" value="0.25" step="0.01" min="0.02" max="3" style="width:70px;"></label>
+          <label style="display:flex; align-items:center; gap:0.3rem;" title="Исключить точки за пределами 3·IQR из гистограммы и метрик">
+            <input type="checkbox" id="ps-remove-outliers"> Убрать выбросы</label>
+        </div>
+        <div style="font-size:0.76rem; color:#9ca3af; margin-top:0.3rem;">Изменения критериев (вкл. «Убрать выбросы») применяются при нажатии «Рассчитать».</div>
+      </details>
+
+      <!-- Сравнение со спектром другого этапа (наложение) -->
+      <details style="margin-bottom:0.8rem; font-size:0.84rem;" id="ps-compare-details">
+        <summary style="cursor:pointer; color:#7c3aed;">🔀 Сравнить со спектром другого этапа (наложение)</summary>
+        <div style="font-size:0.76rem; color:#6b7280; margin:0.4rem 0;">
+          Отметьте сохранённые спектры — они наложатся на текущий (формы нормируются в «% времени», чтобы периоды разной длины сравнивались честно). Сначала нажмите «Рассчитать».
+        </div>
+        <div id="ps-compare-list" style="display:flex; flex-direction:column; gap:0.25rem; max-height:160px; overflow-y:auto;">
+          <span style="color:#9ca3af;">Загрузка списка…</span>
+        </div>
+      </details>
+
+      <!-- Превью блока (тот же рендер, что в отчёте — паритет) -->
+      <div id="ps-preview-container" style="min-height:40px;"></div>
+    </div>
+
+    <div class="modal-footer" style="display:flex; justify-content:flex-end; gap:0.5rem; padding:1rem; border-top:1px solid #ddd;">
+      <button type="button" class="btn btn-secondary" onclick="closePressureSpectrumModal()">Отмена</button>
+      <button type="button" class="btn btn-success" id="ps-add-btn" onclick="psAddToReport()" disabled>
+        Добавить в отчёт
+      </button>
+    </div>
+  </div>
+</div>
+
+<style>
+  #pressure-spectrum-modal.modal-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.5);
+    display: flex; align-items: center; justify-content: center; z-index: 9999;
+  }
+  #pressure-spectrum-modal .modal-content {
+    background: #fff; border-radius: 8px; box-shadow: 0 4px 20px rgba(0,0,0,0.3); width: 95%;
+  }
+  #pressure-spectrum-modal .modal-header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 1rem; border-bottom: 1px solid #ddd; background: #f8f9fa; border-radius: 8px 8px 0 0;
+  }
+  #pressure-spectrum-modal .modal-close {
+    background: none; border: none; font-size: 1.5rem; cursor: pointer; color: #666;
+  }
+  #pressure-spectrum-modal .modal-close:hover { color: #000; }
+  #pressure-spectrum-modal label { font-size: 0.8rem; color: #374151; }
+</style>

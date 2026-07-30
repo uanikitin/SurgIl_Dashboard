@@ -6,20 +6,24 @@
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
+from calendar import monthrange
+from io import BytesIO
 
 import sqlalchemy as sa
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
 from backend.db import get_db
 from backend.web.templates import templates, base_context
 from backend.documents.models import Document, DocumentItem, DocumentType
 from backend.documents.generator import DocumentGenerator
-from backend.documents.services.financial_act import build_financial_act, _DEFAULT_SIGS
+from backend.documents.services.financial_act import (
+    build_financial_act, get_well_catalog, create_invoice_from_act, _DEFAULT_SIGS,
+)
 from backend.models.reagent_catalog import ReagentCatalog
 from backend.models.wells import Well
 from backend.models.well_status import WellStatus
@@ -88,11 +92,15 @@ def financial_acts_page(request: Request, db: Session = Depends(get_db),
                         msg: str | None = None, msg_type: str | None = None):
     _require_admin(request)
     dt = db.query(DocumentType).filter(DocumentType.code == "financial_act").first()
+    types = (db.query(DocumentType)
+             .filter(DocumentType.code.in_(["financial_act", "financial_invoice"])).all())
+    type_ids = [t.id for t in types]
     docs = []
-    if dt:
+    if type_ids:
         docs = (db.query(Document)
-                .filter(Document.doc_type_id == dt.id, Document.deleted_at.is_(None))
-                .order_by(Document.period_year.desc(), Document.period_month.desc())
+                .filter(Document.doc_type_id.in_(type_ids), Document.deleted_at.is_(None))
+                .order_by(Document.period_year.desc(), Document.period_month.desc(),
+                          Document.doc_type_id.asc())
                 .all())
     prices = db.execute(sa.text("""
         SELECT cp.id, cp.work_type, cp.well_id, w.number AS well_number,
@@ -171,6 +179,130 @@ def financial_act_create(request: Request, year: int = Form(...), month: int = F
     return _redirect(f"Акт {doc.doc_number} создан ({n} строк)")
 
 
+@router.get("/documents/financial-acts/{doc_id}/catalog")
+def financial_act_catalog(doc_id: int, request: Request, db: Session = Depends(get_db)):
+    """Каталог «Скважины и этапы» акта (на лету) — для панели ревизии. Работает для
+    ЛЮБОГО акта, не зависит от того, что сохранено в meta."""
+    from fastapi.responses import JSONResponse
+    _require_admin(request)
+    doc = db.query(Document).filter(Document.id == doc_id).first()
+    if not doc:
+        raise HTTPException(404, "Акт не найден")
+    m = doc.meta or {}
+    decisions = m.get("well_decisions", {})
+    catalog, warnings = get_well_catalog(db, doc.period_year, doc.period_month, decisions)
+    # строки акта для сводки
+    items = [{
+        "work_type": it.work_type,
+        "well": it.well_number,
+        "period": it.period_label,
+        "unit": it.unit,
+        "qty": it.quantity,
+        "price": float(it.price_per_unit) if it.price_per_unit else 0,
+        "amount": float(it.amount) if it.amount else 0,
+        "vat": float(it.vat_amount) if it.vat_amount else 0,
+        "total": float(it.amount_with_vat) if it.amount_with_vat else 0,
+    } for it in doc.items]
+    return JSONResponse({
+        "catalog": catalog, "warnings": warnings, "decisions": decisions,
+        "stop_wells": m.get("stop_wells", []),
+        "continue_clause": m.get("continue_clause", "3.9"),
+        "stop_clause": m.get("stop_clause", "3.17"),
+        "items": items,
+        "totals": {
+            "amount": m.get("total_amount"),
+            "vat": m.get("total_vat"),
+            "with_vat": m.get("total_with_vat"),
+        },
+        "period": {"month": doc.period_month, "year": doc.period_year},
+    })
+
+
+@router.post("/documents/financial-acts/{act_id}/invoice")
+def financial_act_make_invoice(act_id: int, request: Request, db: Session = Depends(get_db)):
+    """Создать/пересобрать Счёт-фактуру из акта (сумма идентична акту)."""
+    _require_admin(request)
+    try:
+        inv = create_invoice_from_act(db, act_id, created_by_name=request.session.get("username"))
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        import traceback
+        traceback.print_exc()
+        return _redirect(f"Ошибка создания СФ: {type(e).__name__}: {e}", "error")
+    return _redirect(f"Счёт-фактура {inv.doc_number} создана из акта")
+
+
+@router.post("/documents/financial-acts/{doc_id}/status")
+def financial_doc_status(doc_id: int, request: Request, action: str = Form(...),
+                         db: Session = Depends(get_db)):
+    """Отметить документ (акт или СФ): отправлен / принят заказчиком / сброс."""
+    _require_admin(request)
+    doc = db.query(Document).filter(Document.id == doc_id).first()
+    if not doc:
+        raise HTTPException(404, "Документ не найден")
+    from datetime import datetime
+    now = datetime.now().strftime("%d.%m.%Y %H:%M")
+    m = dict(doc.meta or {})
+    if action == "sent":
+        m["sent_at"] = now
+    elif action == "accepted":
+        m["accepted_at"] = now
+        m.setdefault("sent_at", now)
+    elif action == "reset":
+        m.pop("sent_at", None); m.pop("accepted_at", None)
+    doc.meta = m
+    db.commit()
+    return _redirect("Статус обновлён")
+
+
+@router.post("/documents/financial-acts/{doc_id}/rebuild")
+async def financial_act_rebuild(doc_id: int, request: Request, db: Session = Depends(get_db)):
+    """Пересборка акта с ручными решениями по скважинам («Скважины и этапы»).
+    Подписанты/пункты/исключения берутся из текущего акта — меняются только решения."""
+    _require_admin(request)
+    doc = db.query(Document).filter(Document.id == doc_id).first()
+    if not doc:
+        raise HTTPException(404, "Акт не найден")
+    meta = doc.meta or {}
+    form = await request.form()
+    # каталог на лету → знаем адаптационные и оптимизационные скважины (для любого акта)
+    catalog, _ = get_well_catalog(db, doc.period_year, doc.period_month, meta.get("well_decisions", {}))
+    adapt_wells = [c["well"] for c in catalog if c.get("stage") == "adaptation"]
+    opt_wells = [c["well"] for c in catalog if c.get("stage") == "optimization"]
+
+    # решения по адаптации (mode, adaptation_fee, reagents, time)
+    # mode = пункт договора (4.2/4.3.1/4.3.2), галочки определяют расчёт
+    decisions = {}
+    for w in adapt_wells:
+        decisions[w] = {
+            "mode": form.get(f"mode_{w}", "4.2"),
+            "adaptation_fee": form.get(f"adaptation_fee_{w}") is not None,
+            "reagents": form.get(f"reagents_{w}") is not None,
+            "time": form.get(f"time_{w}") is not None,
+        }
+    # оптимизация: продолжить (по умолч.) / прекратить (stop_<well> отмечен)
+    stop_opt = [w for w in opt_wells if form.get(f"stop_{w}") is not None]
+    cont_clause = (form.get("continue_clause") or "3.9").strip() or "3.9"
+    stop_clause = (form.get("stop_clause") or "3.17").strip() or "3.17"
+    try:
+        doc2 = build_financial_act(
+            db, doc.period_year, doc.period_month,
+            created_by_name=request.session.get("username"),
+            header_sigs=meta.get("header_sigs"), sign_sigs=meta.get("sign_sigs"),
+            excluded_wells=stop_opt,
+            continue_clause=cont_clause, stop_clause=stop_clause,
+            well_decisions=decisions,
+        )
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        import traceback
+        traceback.print_exc()
+        return _redirect(f"Ошибка пересборки: {type(e).__name__}: {e}", "error")
+    return _redirect(f"Акт {doc2.doc_number} пересобран по решениям")
+
+
 @router.post("/documents/financial-acts/signatory/add")
 def signatory_add(request: Request, side: str = Form(...), position_ru: str = Form(...),
                   name_ru: str = Form(...), position_en: str = Form(""),
@@ -216,7 +348,12 @@ def financial_act_pdf(doc_id: int, request: Request, db: Session = Depends(get_d
     if not doc:
         raise HTTPException(404, "Акт не найден")
     try:
-        rel = DocumentGenerator().generate_pdf_from_docx(doc)
+        # Счёт-фактура → PDF через xelatex/longtable (решает разрыв таблицы и
+        # вертикальные линии). Акт → прежний путь docx→LibreOffice.
+        if doc.doc_type and doc.doc_type.code == "financial_invoice":
+            rel = DocumentGenerator().generate_invoice_pdf(doc)
+        else:
+            rel = DocumentGenerator().generate_pdf_from_docx(doc)
         db.commit()
     except Exception as e:
         import traceback
@@ -235,13 +372,36 @@ def financial_act_pdf(doc_id: int, request: Request, db: Session = Depends(get_d
                         headers={"Content-Disposition": f"inline; filename*=UTF-8''{quote(fn)}"})
 
 
+def _delete_documents(db: Session, ids: list[int]) -> int:
+    """Удаляет документы + их дочерние СФ (parent_id) + строки.
+    Каскад по parent_id вручную — FK fk_documents_parent_id без ON DELETE CASCADE."""
+    ids = [int(i) for i in ids]
+    if not ids:
+        return 0
+    child_ids = [c[0] for c in db.query(Document.id)
+                 .filter(Document.parent_id.in_(ids)).all()]
+    drop = list(dict.fromkeys(ids + child_ids))
+    db.query(DocumentItem).filter(DocumentItem.document_id.in_(drop)).delete(synchronize_session=False)
+    return db.query(Document).filter(Document.id.in_(drop)).delete(synchronize_session=False)
+
+
 @router.post("/documents/financial-acts/{doc_id}/delete")
 def financial_act_delete(doc_id: int, request: Request, db: Session = Depends(get_db)):
     _require_admin(request)
-    db.query(DocumentItem).filter(DocumentItem.document_id == doc_id).delete()
-    db.query(Document).filter(Document.id == doc_id).delete()
+    _delete_documents(db, [doc_id])
     db.commit()
-    return _redirect("Акт удалён")
+    return _redirect("Документ удалён")
+
+
+@router.post("/documents/financial-acts/bulk-delete")
+def financial_acts_bulk_delete(request: Request, ids: list[int] = Form([]),
+                               db: Session = Depends(get_db)):
+    _require_admin(request)
+    if not ids:
+        return _redirect("Не выбрано ни одного документа", "error")
+    n = _delete_documents(db, ids)
+    db.commit()
+    return _redirect(f"Удалено документов: {n}")
 
 
 # ─────────────────── Прайс контракта ───────────────────
@@ -287,3 +447,229 @@ def reagent_update(reagent_id: int, request: Request, act_group: str = Form(...)
     r.unit_cost = float(unit_cost) if unit_cost.strip() else None
     db.commit()
     return _redirect(f"Реагент «{r.name}» обновлён")
+
+
+# ─────────────────── Выгрузка периодов скважин ───────────────────
+
+@router.get("/documents/financial-acts/export-periods")
+def export_periods(request: Request, db: Session = Depends(get_db)):
+    """Выгрузка отчёта по периодам скважин (Наблюдение/Адаптация/Оптимизация) в Excel."""
+    _require_admin(request)
+    import pandas as pd
+
+    USD_RATE = 12900  # Курс доллара
+
+    # Загружаем цены
+    prices_result = db.execute(sa.text('''
+        SELECT work_type, price_per_unit FROM contract_price
+    '''))
+    prices = {r.work_type: float(r.price_per_unit) for r in prices_result}
+
+    # Адаптация - фиксированная сумма, Оптимизация - за день
+    ADAPTATION_PRICE = prices.get('adaptation', 185_000_000)
+    OPTIMIZATION_DAILY = prices.get('optimization', 45_200_000) / 30
+    FOAM_DOSING_PRICE = prices.get('foam_dosing', 468_630)
+    INHIBITOR_DOSING_PRICE = prices.get('inhibitor_dosing', 507_375)
+
+    # Загружаем классификацию реагентов
+    reagent_groups_result = db.execute(sa.text('''
+        SELECT name, act_group FROM reagent_catalog WHERE act_group IS NOT NULL
+    '''))
+    REAGENT_GROUPS = {r.name: r.act_group for r in reagent_groups_result}
+
+    # Загружаем периоды
+    result = db.execute(sa.text('''
+        SELECT w.name as well, ws.status, ws.dt_start, ws.dt_end
+        FROM well_status ws
+        JOIN wells w ON ws.well_id = w.id
+        WHERE ws.status IN ('Наблюдение', 'Адаптация', 'Оптимизация')
+        ORDER BY ws.dt_start
+    '''))
+    periods = result.fetchall()
+
+    if not periods:
+        raise HTTPException(status_code=404, detail="Нет данных о периодах")
+
+    now = datetime.now(timezone.utc)
+    STATUS_ORDER = {'Наблюдение': 1, 'Адаптация': 2, 'Оптимизация': 3}
+
+    # Диапазон месяцев
+    min_date = min(p.dt_start for p in periods)
+    max_date = max(p.dt_end or now for p in periods)
+
+    months = []
+    current = datetime(min_date.year, min_date.month, 1, tzinfo=timezone.utc)
+    end = datetime(max_date.year, max_date.month, 1, tzinfo=timezone.utc)
+    while current <= end:
+        months.append(current)
+        if current.month == 12:
+            current = datetime(current.year + 1, 1, 1, tzinfo=timezone.utc)
+        else:
+            current = datetime(current.year, current.month + 1, 1, tzinfo=timezone.utc)
+
+    output_rows = []
+    for month_start in months:
+        _, last_day = monthrange(month_start.year, month_start.month)
+        month_end = datetime(month_start.year, month_start.month, last_day, 23, 59, 59, tzinfo=timezone.utc)
+        month_name = month_start.strftime('%Y %B')
+
+        active_periods = []
+        for p in periods:
+            p_start = p.dt_start
+            p_end = p.dt_end or now
+            if p_start <= month_end and p_end >= month_start:
+                effective_start = max(p_start, month_start)
+                effective_end = min(p_end, month_end)
+                days_in_month = (effective_end - effective_start).days + 1
+                if days_in_month < 1:
+                    days_in_month = 1
+                # Адаптация - фиксированная, Оптимизация - за день
+                if p.status == 'Адаптация':
+                    cost = ADAPTATION_PRICE
+                elif p.status == 'Оптимизация':
+                    cost = days_in_month * OPTIMIZATION_DAILY
+                else:
+                    cost = 0
+                active_periods.append({
+                    'well': p.well or 'Без имени',
+                    'status': p.status,
+                    'status_order': STATUS_ORDER.get(p.status, 99),
+                    'period_start': p_start.strftime('%d.%m.%Y'),
+                    'period_end': p_end.strftime('%d.%m.%Y') if p.dt_end else 'по н.в.',
+                    'days_in_month': days_in_month,
+                    'cost': cost,
+                    'cost_usd': cost / USD_RATE
+                })
+
+        if active_periods:
+            output_rows.append({
+                'Месяц': month_name, 'Скважина': '', 'Период': '',
+                'Начало периода': '', 'Конец периода': '', 'Дней в месяце': '',
+                'Стоимость (сум)': '', 'Стоимость ($)': ''
+            })
+            for ap in sorted(active_periods, key=lambda x: (x['status_order'], x['well'])):
+                output_rows.append({
+                    'Месяц': '', 'Скважина': ap['well'], 'Период': ap['status'],
+                    'Начало периода': ap['period_start'], 'Конец периода': ap['period_end'],
+                    'Дней в месяце': ap['days_in_month'],
+                    'Стоимость (сум)': ap['cost'], 'Стоимость ($)': round(ap['cost_usd'], 2)
+                })
+
+    output_df = pd.DataFrame(output_rows)
+
+    # Определяем периоды адаптации для исключения шашек
+    adaptation_periods = {}  # {well: [(start, end), ...]}
+    for p in periods:
+        if p.status == 'Адаптация':
+            well = p.well or 'Без имени'
+            if well not in adaptation_periods:
+                adaptation_periods[well] = []
+            adaptation_periods[well].append((p.dt_start, p.dt_end or now))
+
+    def is_in_adaptation(well, event_time):
+        """Проверяет, попадает ли событие в период адаптации"""
+        if well not in adaptation_periods:
+            return False
+        for start, end in adaptation_periods[well]:
+            if start <= event_time <= end:
+                return True
+        return False
+
+    # Загружаем данные по шашкам с датой события
+    reagent_result = db.execute(sa.text('''
+        SELECT
+            TO_CHAR(event_time, 'YYYY-MM') as month,
+            well,
+            reagent,
+            event_time,
+            SUM(qty) as total_qty,
+            COUNT(*) as count
+        FROM events
+        WHERE event_type = 'reagent' AND reagent IS NOT NULL AND reagent != ''
+        GROUP BY month, well, reagent, event_time
+        ORDER BY month, well, reagent
+    '''))
+    reagent_data = reagent_result.fetchall()
+
+    # Группируем шашки по месяцам со стоимостью
+    reagent_rows = []
+    current_month = None
+    for r in reagent_data:
+        if r.month != current_month:
+            current_month = r.month
+            reagent_rows.append({
+                'Месяц': r.month, 'Скважина': '', 'Реагент': '', 'Количество': '',
+                'Вбросов': '', 'Группа': '', 'Стоимость (сум)': '', 'Стоимость ($)': '', 'Примечание': ''
+            })
+        # Определяем группу и цену
+        group = REAGENT_GROUPS.get(r.reagent, 'foam')
+        price_per_op = INHIBITOR_DOSING_PRICE if group == 'inhibitor' else FOAM_DOSING_PRICE
+        cost = r.count * price_per_op
+
+        # Проверяем, в адаптации ли
+        in_adapt = is_in_adaptation(r.well, r.event_time)
+        note = 'Адаптация (не возм.)' if in_adapt else ''
+        if in_adapt:
+            cost = 0
+
+        reagent_rows.append({
+            'Месяц': '', 'Скважина': r.well, 'Реагент': r.reagent,
+            'Количество': r.total_qty, 'Вбросов': r.count,
+            'Группа': 'Ингибитор' if group == 'inhibitor' else 'Пенный',
+            'Стоимость (сум)': cost, 'Стоимость ($)': round(cost / USD_RATE, 2),
+            'Примечание': note
+        })
+
+    reagent_df = pd.DataFrame(reagent_rows) if reagent_rows else pd.DataFrame()
+
+    # Сводка по шашкам за месяц (без разбивки по скважинам)
+    summary_result = db.execute(sa.text('''
+        SELECT
+            TO_CHAR(event_time, 'YYYY-MM') as month,
+            reagent,
+            SUM(qty) as total_qty,
+            COUNT(*) as count
+        FROM events
+        WHERE event_type = 'reagent' AND reagent IS NOT NULL AND reagent != ''
+        GROUP BY month, reagent
+        ORDER BY month, reagent
+    '''))
+    summary_data = summary_result.fetchall()
+
+    summary_rows = []
+    current_month = None
+    for r in summary_data:
+        if r.month != current_month:
+            current_month = r.month
+            summary_rows.append({
+                'Месяц': r.month, 'Реагент': '', 'Количество': '', 'Вбросов': '',
+                'Группа': '', 'Цена за вброс': '', 'Стоимость (сум)': '', 'Стоимость ($)': ''
+            })
+        group = REAGENT_GROUPS.get(r.reagent, 'foam')
+        price_per_op = INHIBITOR_DOSING_PRICE if group == 'inhibitor' else FOAM_DOSING_PRICE
+        cost = r.count * price_per_op
+        summary_rows.append({
+            'Месяц': '', 'Реагент': r.reagent, 'Количество': r.total_qty, 'Вбросов': r.count,
+            'Группа': 'Ингибитор' if group == 'inhibitor' else 'Пенный',
+            'Цена за вброс': price_per_op,
+            'Стоимость (сум)': cost, 'Стоимость ($)': round(cost / USD_RATE, 2)
+        })
+
+    summary_df = pd.DataFrame(summary_rows) if summary_rows else pd.DataFrame()
+
+    # Генерируем Excel в память
+    buffer = BytesIO()
+    with pd.ExcelWriter(buffer, engine='openpyxl') as writer:
+        output_df.to_excel(writer, index=False, sheet_name='Периоды по месяцам')
+        if not summary_df.empty:
+            summary_df.to_excel(writer, index=False, sheet_name='Шашки по месяцам')
+        if not reagent_df.empty:
+            reagent_df.to_excel(writer, index=False, sheet_name='Шашки по скважинам')
+    buffer.seek(0)
+
+    filename = f"periods_{datetime.now().strftime('%Y%m%d')}.xlsx"
+    return StreamingResponse(
+        buffer,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"}
+    )

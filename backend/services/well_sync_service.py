@@ -32,17 +32,24 @@ def get_unique_wells_from_events(db: Session) -> List[str]:
 
 def get_first_coordinates_for_well(db: Session, well_number: str) -> Tuple[float, float] | None:
     """
-    Получить первые (самые ранние) координаты для скважины из events.
+    Получить координаты для скважины из events.
+    Эталон — самое раннее событие установки оборудования (event_type='equip');
+    если таких нет — самое раннее событие любого типа с координатами.
     Возвращает (lat, lon) или None если координат нет.
     """
-    event = (
+    base = (
         db.query(Event.lat, Event.lon)
         .filter(Event.well == well_number)
         .filter(Event.lat.isnot(None))
         .filter(Event.lon.isnot(None))
+    )
+    event = (
+        base.filter(Event.event_type == "equip")
         .order_by(Event.event_time.asc())
         .first()
     )
+    if not event:
+        event = base.order_by(Event.event_time.asc()).first()
     if event and event.lat and event.lon:
         return (event.lat, event.lon)
     return None

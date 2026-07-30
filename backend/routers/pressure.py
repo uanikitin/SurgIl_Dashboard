@@ -9,12 +9,13 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, Query, HTTPException, Request, Depends
+from fastapi import APIRouter, Query, HTTPException, Request, Depends, Response
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
@@ -22,6 +23,7 @@ from sqlalchemy import text
 
 from backend.db import engine as pg_engine
 from backend.deps import get_current_user
+from backend.services.pressure_cache import pressure_chart_cache
 
 router = APIRouter(prefix="/api/pressure", tags=["pressure"])
 _templates = Jinja2Templates(directory="backend/templates")
@@ -127,6 +129,7 @@ def get_pressure_hourly(
 @router.get("/chart/{well_id}")
 def get_pressure_chart(
     well_id: int,
+    response: Response,
     days: int = Query(7, ge=1, le=365),
     interval: int = Query(15, description="Interval in minutes: 5, 10, 15, 30, 60"),
     start: Optional[str] = Query(None, description="Начало периода ISO (Кунград): 2025-01-01T08:00:00"),
@@ -203,6 +206,26 @@ def get_pressure_chart(
 
     # Единый источник: PostgreSQL pressure_raw (совпадает с flow-rate и pressure_latest)
     log.info("[chart/%d] source=PostgreSQL days=%d interval=%d start=%s end=%s mode=%s", well_id, days, interval, start, end, mode)
+
+    # ── Кэширование ──
+    # Ключ кэша: все параметры влияющие на результат
+    cache_params = dict(
+        well_id=well_id, days=days, interval=interval,
+        start=start, end=end,
+        filter_zeros=filter_zeros, filter_spikes=filter_spikes,
+        spike_threshold=spike_threshold, fill_mode=fill_mode,
+        max_gap=max_gap, gap_break=gap_break,
+        apply_masks=apply_masks, include_raw=include_raw,
+    )
+
+    cached = pressure_chart_cache.get(**cache_params)
+    if cached is not None:
+        log.info("[chart/%d] CACHE HIT", well_id)
+        if mode:
+            cached["mode"] = mode
+        return cached
+
+    log.info("[chart/%d] CACHE MISS, loading from DB", well_id)
     result = _chart_from_pg(
         well_id, days, interval,
         filter_zeros=filter_zeros,
@@ -216,6 +239,10 @@ def get_pressure_chart(
         apply_masks=apply_masks,
         include_raw=include_raw,
     )
+
+    # Сохраняем в кэш
+    pressure_chart_cache.set(result, **cache_params)
+
     if mode:
         result["mode"] = mode
     log.info(
@@ -224,6 +251,16 @@ def get_pressure_chart(
         result["points"][-1]["t"] if result.get("points") else "none",
         mode,
     )
+
+    # ── HTTP Cache Headers ──
+    # Cache-Control: браузер кэширует на 5 минут, затем revalidate
+    response.headers["Cache-Control"] = "private, max-age=300, stale-while-revalidate=60"
+    # ETag: хэш последней точки для revalidation
+    if result.get("points"):
+        last_point = result["points"][-1].get("t", "")
+        etag = hashlib.md5(f"{well_id}:{last_point}".encode()).hexdigest()[:16]
+        response.headers["ETag"] = f'"{etag}"'
+
     return result
 
 
@@ -1414,3 +1451,21 @@ def pressure_reassign_transfer(
         since=since_dt,
     )
     return {"status": "ok", **result}
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# Кэш
+# ═══════════════════════════════════════════════════════════════════════════════
+
+
+@router.get("/cache/stats")
+def get_cache_stats():
+    """Статистика кэша pressure chart."""
+    return pressure_chart_cache.stats()
+
+
+@router.post("/cache/clear")
+def clear_cache(current_user=Depends(get_current_user)):
+    """Очистить кэш pressure chart (требует авторизации)."""
+    pressure_chart_cache.clear()
+    return {"status": "ok", "message": "Cache cleared"}

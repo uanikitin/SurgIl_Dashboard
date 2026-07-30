@@ -1,0 +1,810 @@
+{% extends "base.html" %}
+{% block title %}Контроль документации · СУРГИЛ{% endblock %}
+{% block content %}
+<div class="page-dashboard" style="max-width:1500px;margin:0 auto;">
+  <header class="dashboard-header" style="display:flex;align-items:center;gap:12px;">
+    <a href="/" class="back-btn">←</a>
+    <h1>Контроль полноты документации</h1>
+  </header>
+
+  {% if msg %}
+  <div style="margin:12px 0;padding:10px 14px;border-radius:8px;
+       background:{{ '#fee2e2' if msg_type=='error' else '#dcfce7' }};
+       color:{{ '#991b1b' if msg_type=='error' else '#166534' }};">{{ msg }}</div>
+  {% endif %}
+
+  {% if not unlocked %}
+  {# ── Второй пароль: вход / первичная установка ── #}
+  <section style="max-width:420px;margin:60px auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px;background:#fff;">
+    {% if has_password %}
+    <h3 style="margin:0 0 6px;">🔒 Второй пароль</h3>
+    <p style="color:#6b7280;font-size:14px;margin:0 0 14px;">Раздел защищён персональным паролем администратора.</p>
+    <form method="post" action="/doc-control/unlock">
+      <input type="hidden" name="year" value="{{ year }}"><input type="hidden" name="month" value="{{ month }}">
+      <input type="password" name="password" placeholder="Пароль" required autofocus
+             style="width:100%;padding:10px;border:1px solid #d1d5db;border-radius:8px;margin-bottom:10px;">
+      <button type="submit" style="width:100%;padding:10px;background:#2563eb;color:#fff;border:none;border-radius:8px;cursor:pointer;">Открыть доступ</button>
+    </form>
+    {% else %}
+    <h3 style="margin:0 0 6px;">🔑 Задать второй пароль</h3>
+    <p style="color:#6b7280;font-size:14px;margin:0 0 14px;">Персональный пароль для раздела контроля документации (мин. 6 символов).</p>
+    <form method="post" action="/doc-control/set-password">
+      <input type="hidden" name="year" value="{{ year }}"><input type="hidden" name="month" value="{{ month }}">
+      <input type="password" name="new_password" placeholder="Новый пароль" required minlength="6"
+             style="width:100%;padding:10px;border:1px solid #d1d5db;border-radius:8px;margin-bottom:10px;">
+      <button type="submit" style="width:100%;padding:10px;background:#2563eb;color:#fff;border:none;border-radius:8px;cursor:pointer;">Задать и войти</button>
+    </form>
+    {% endif %}
+  </section>
+
+  {% else %}
+  {# ── Селектор месяца ── #}
+  <section style="display:flex;align-items:center;gap:14px;margin:16px 0;flex-wrap:wrap;">
+    <form method="get" action="/doc-control" style="display:flex;gap:8px;align-items:center;">
+      <select name="month" style="padding:7px;border-radius:8px;border:1px solid #d1d5db;">
+        {% for m in range(1,13) %}<option value="{{ m }}" {{ 'selected' if m==month else '' }}>{{ '%02d'|format(m) }}</option>{% endfor %}
+      </select>
+      <input type="number" name="year" value="{{ year }}" style="padding:7px;width:95px;border-radius:8px;border:1px solid #d1d5db;">
+      <button type="submit" style="padding:7px 16px;background:#2563eb;color:#fff;border:none;border-radius:8px;cursor:pointer;">Показать</button>
+    </form>
+    <div id="dc-summary" style="font-size:14px;color:#374151;"></div>
+    <button onclick="dcShowExportModal()" style="padding:7px 14px;background:#059669;color:#fff;border:none;border-radius:8px;cursor:pointer;">📁 Выгрузить акты</button>
+    <button onclick="dcShowAutoGenModal()" style="padding:7px 14px;background:#7c3aed;color:#fff;border:none;border-radius:8px;cursor:pointer;">⚙️ Автогенерация актов</button>
+    <details style="margin-left:auto;font-size:13px;">
+      <summary style="cursor:pointer;color:#6b7280;">Сменить второй пароль</summary>
+      <form method="post" action="/doc-control/set-password" style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;">
+        <input type="hidden" name="year" value="{{ year }}"><input type="hidden" name="month" value="{{ month }}">
+        <input type="password" name="current_password" placeholder="Текущий" required style="padding:6px;border:1px solid #d1d5db;border-radius:6px;">
+        <input type="password" name="new_password" placeholder="Новый (мин. 6)" required minlength="6" style="padding:6px;border:1px solid #d1d5db;border-radius:6px;">
+        <button type="submit" style="padding:6px 12px;border:none;background:#374151;color:#fff;border-radius:6px;cursor:pointer;">Сменить</button>
+      </form>
+    </details>
+  </section>
+
+  <div id="dc-warnings" style="display:none;margin:8px 0;padding:8px 12px;border-radius:8px;background:#fef3c7;color:#92400e;font-size:13px;"></div>
+
+  {# ── Табы ── #}
+  <div style="display:flex;gap:4px;margin:16px 0 12px;border-bottom:1px solid #e5e7eb;">
+    <button class="dc-tab dc-tab-active" data-tab="matrix" onclick="dcSwitchTab('matrix')">Матрица документов</button>
+    <button class="dc-tab" data-tab="financial" onclick="dcSwitchTab('financial')">Финансовый контроль</button>
+  </div>
+
+  <style>
+    .dc-tab{padding:10px 18px;border:none;background:none;font-size:14px;color:#6b7280;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;}
+    .dc-tab:hover{color:#374151;}
+    .dc-tab-active{color:#2563eb;border-bottom-color:#2563eb;font-weight:500;}
+    .dc-table{width:100%;border-collapse:collapse;background:#fff;border-radius:10px;overflow:hidden;}
+    .dc-table th,.dc-table td{border:1px solid #e5e7eb;padding:10px 12px;font-size:14px;vertical-align:top;}
+    .dc-table th{background:#f8fafc;text-align:left;}
+    .dc-cell{cursor:pointer;border-radius:8px;padding:6px 8px;margin-bottom:4px;}
+    .dc-cell:hover{filter:brightness(0.96);}
+    .dc-ok{background:#dcfce7;color:#166534;}
+    .dc-warn{background:#fef3c7;color:#92400e;}
+    .dc-missing{background:#fee2e2;color:#991b1b;}
+    .dc-empty{color:#9ca3af;}
+    .dc-amount{font-size:12.5px;color:#374151;margin-top:2px;}
+    .dc-modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.45);display:none;z-index:60;}
+    .dc-modal{position:fixed;top:6vh;left:50%;transform:translateX(-50%);width:min(720px,94vw);
+      max-height:86vh;overflow:auto;background:#fff;border-radius:12px;padding:20px 22px;z-index:61;display:none;}
+    .dc-check{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid #f1f5f9;}
+    .dc-check .st{flex:0 0 auto;}
+    .dc-fix{font-size:12.5px;color:#2563eb;text-decoration:none;border:1px solid #bfdbfe;border-radius:6px;padding:2px 8px;white-space:nowrap;}
+    .dc-metrics td{border:1px solid #e5e7eb;padding:4px 8px;font-size:13px;}
+  </style>
+
+  {# ── Таб: Матрица документов ── #}
+  <div id="dc-view-matrix">
+    <table class="dc-table" id="dc-matrix">
+      <thead><tr>
+        <th style="width:90px;">Скважина</th>
+        <th>Наблюдение</th>
+        <th>Адаптация</th>
+        <th>Оптимизация</th>
+      </tr></thead>
+      <tbody><tr><td colspan="4" style="text-align:center;color:#9ca3af;">Загрузка…</td></tr></tbody>
+    </table>
+  </div>
+
+  {# ── Таб: Финансовый контроль ── #}
+  <div id="dc-view-financial" style="display:none;">
+    <div id="dc-fin-summary" style="margin-bottom:12px;padding:10px 14px;background:#f8fafc;border-radius:8px;font-size:14px;"></div>
+    <table class="dc-table" id="dc-fin-table">
+      <thead>
+        <tr>
+          <th style="width:100px;">Скважина</th>
+          <th>Адаптация</th>
+          <th>Оптимизация</th>
+          <th style="width:220px;">Проблемы</th>
+        </tr>
+      </thead>
+      <tbody><tr><td colspan="4" style="text-align:center;color:#9ca3af;">Загрузка…</td></tr></tbody>
+    </table>
+  </div>
+
+  {# ── Модалка экспорта ── #}
+  <div id="dc-export-bg" class="dc-modal-bg" onclick="dcHideExportModal()"></div>
+  <div id="dc-export-modal" class="dc-modal">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+      <h3 style="margin:0;">📁 Выгрузка актов в папку</h3>
+      <button onclick="dcHideExportModal()" style="background:none;border:none;font-size:20px;cursor:pointer;color:#6b7280;">×</button>
+    </div>
+    <div id="dc-export-form">
+      <label style="font-size:14px;color:#374151;">Скважины:</label>
+      <div style="margin:8px 0 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <button onclick="dcSelectAllWells(true)" style="padding:5px 12px;font-size:12px;border:1px solid #3b82f6;background:#3b82f6;color:#fff;border-radius:6px;cursor:pointer;">Все</button>
+        <button onclick="dcSelectAllWells(false)" style="padding:5px 12px;font-size:12px;border:1px solid #6b7280;background:#6b7280;color:#fff;border-radius:6px;cursor:pointer;">Очистить</button>
+        <span id="dc-export-well-count" style="font-size:12px;color:#6b7280;"></span>
+      </div>
+      <div id="dc-export-wells" style="max-height:180px;overflow-y:auto;border:1px solid #e5e7eb;border-radius:8px;padding:8px;margin-bottom:12px;display:flex;flex-wrap:wrap;gap:6px;"></div>
+
+      <label style="font-size:14px;color:#374151;">Папка назначения:</label>
+      <div style="display:flex;gap:8px;margin:8px 0;">
+        <input type="text" id="dc-export-path" placeholder="/mnt/backup/acts" value=""
+               style="flex:1;padding:10px;border:1px solid #d1d5db;border-radius:8px;font-size:14px;">
+        <button onclick="dcBrowseFolder()" style="padding:10px 14px;background:#6366f1;color:#fff;border:none;border-radius:8px;cursor:pointer;white-space:nowrap;">📂 Обзор</button>
+      </div>
+      <div id="dc-folder-browser" style="display:none;border:1px solid #e5e7eb;border-radius:8px;margin-bottom:12px;max-height:200px;overflow-y:auto;"></div>
+      <p style="font-size:12px;color:#6b7280;margin:0 0 14px;">
+        Структура: <code>путь/номер_скважины/этап/*.pdf</code><br>
+        Существующие файлы будут перезаписаны.
+      </p>
+      <button onclick="dcRunExport()" style="padding:10px 20px;background:#059669;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:14px;">
+        Выгрузить
+      </button>
+    </div>
+    <div id="dc-export-progress" style="display:none;text-align:center;padding:30px 0;">
+      <div style="font-size:24px;">⏳</div>
+      <div style="margin-top:8px;color:#6b7280;">Выгрузка...</div>
+    </div>
+    <div id="dc-export-result" style="display:none;"></div>
+  </div>
+
+  {# ── Модалка автогенерации актов ── #}
+  <div id="dc-autogen-bg" class="dc-modal-bg" onclick="dcHideAutoGenModal()"></div>
+  <div id="dc-autogen-modal" class="dc-modal" style="max-width:700px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+      <h3 style="margin:0;">⚙️ Автогенерация актов</h3>
+      <button onclick="dcHideAutoGenModal()" style="background:none;border:none;font-size:20px;cursor:pointer;color:#6b7280;">×</button>
+    </div>
+    {# Табы монтаж/демонтаж #}
+    <div style="display:flex;gap:0;margin-bottom:16px;border-bottom:1px solid #e5e7eb;">
+      <button id="dc-autogen-tab-install" class="dc-tab dc-tab-active" data-tab="install" onclick="dcAutoGenSwitchTab('install')">📥 Монтаж</button>
+      <button id="dc-autogen-tab-remove" class="dc-tab" data-tab="remove" onclick="dcAutoGenSwitchTab('remove')">📤 Демонтаж</button>
+    </div>
+    <div id="dc-autogen-form">
+      <p id="dc-autogen-desc" style="font-size:13px;color:#6b7280;margin:0 0 12px;">
+        Установки оборудования <strong>без актов</strong>, сгруппированные по (скважина, дата).<br>
+        Выберите группы для автоматического создания актов монтажа.
+      </p>
+      <div style="margin:8px 0 12px;display:flex;gap:8px;align-items:center;">
+        <button onclick="dcSelectAllGroups(true)" style="padding:5px 12px;font-size:12px;border:1px solid #3b82f6;background:#3b82f6;color:#fff;border-radius:6px;cursor:pointer;">Все</button>
+        <button onclick="dcSelectAllGroups(false)" style="padding:5px 12px;font-size:12px;border:1px solid #6b7280;background:#6b7280;color:#fff;border-radius:6px;cursor:pointer;">Очистить</button>
+        <span id="dc-autogen-count" style="font-size:12px;color:#6b7280;"></span>
+      </div>
+      <div id="dc-autogen-groups" style="max-height:300px;overflow-y:auto;border:1px solid #e5e7eb;border-radius:8px;margin-bottom:12px;"></div>
+      <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:14px;">
+        <input type="checkbox" id="dc-autogen-gateway" checked>
+        Добавлять строку «Шлюз устьевой» (без номера), если шлюза нет в группе
+      </label>
+      <button onclick="dcRunAutoGen()" style="padding:10px 20px;background:#7c3aed;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:14px;">
+        Создать акты
+      </button>
+    </div>
+    <div id="dc-autogen-progress" style="display:none;text-align:center;padding:30px 0;">
+      <div style="font-size:24px;">⏳</div>
+      <div style="margin-top:8px;color:#6b7280;">Создание актов...</div>
+    </div>
+    <div id="dc-autogen-result" style="display:none;"></div>
+  </div>
+
+  <script>
+  const DC_YEAR = {{ year }}, DC_MONTH = {{ month }};
+  const DC_ICON = {ok:'✅', warn:'⚠️', missing:'❌', na:'➖'};
+  let dcData = null;
+  let dcFinData = null;
+  let dcCurrentTab = 'matrix';
+
+  function dcSwitchTab(tab) {
+    dcCurrentTab = tab;
+    document.querySelectorAll('.dc-tab').forEach(btn => {
+      btn.classList.toggle('dc-tab-active', btn.dataset.tab === tab);
+    });
+    document.getElementById('dc-view-matrix').style.display = tab === 'matrix' ? 'block' : 'none';
+    document.getElementById('dc-view-financial').style.display = tab === 'financial' ? 'block' : 'none';
+    if (tab === 'financial' && !dcFinData) dcLoadFinancial();
+  }
+
+  function dcFmtMoney(v) {
+    if (v == null) return null;
+    return v.toLocaleString('ru-RU', {maximumFractionDigits: 2}) + ' сум';
+  }
+
+  async function dcLoad() {
+    const tbody = document.querySelector('#dc-matrix tbody');
+    try {
+      const r = await fetch('/api/doc-control/full');
+      if (!r.ok) throw new Error(await r.text());
+      dcData = await r.json();
+    } catch (e) {
+      tbody.innerHTML = `<tr><td colspan="4" style="color:#991b1b;">Ошибка загрузки: ${e.message}</td></tr>`;
+      return;
+    }
+
+    document.getElementById('dc-summary').innerHTML = `Всего скважин: <b>${dcData.summary.total_wells}</b>`;
+    document.getElementById('dc-warnings').style.display = 'none';
+
+    if (!dcData.wells.length) {
+      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#9ca3af;">Нет скважин с этапами</td></tr>';
+      return;
+    }
+
+    // 4 колонки: Скважина | Наблюдение | Адаптация | Оптимизация
+    tbody.innerHTML = dcData.wells.map((w, wi) => {
+      // ─── НАБЛЮДЕНИЕ ───
+      let obsCell = '';
+      if (w.observation) {
+        obsCell += `<div style="font-size:11px;color:#6b7280;margin-bottom:4px;">${w.observation.period}</div>`;
+        w.observation.docs.forEach(d => {
+          obsCell += dcRenderDoc(d);
+        });
+      } else {
+        obsCell = '<span style="color:#9ca3af;">—</span>';
+      }
+
+      // ─── АДАПТАЦИЯ ───
+      let adaptCell = '';
+      if (w.adaptation) {
+        adaptCell += `<div style="font-size:11px;color:#6b7280;margin-bottom:4px;">${w.adaptation.period}</div>`;
+        w.adaptation.docs.forEach(d => {
+          adaptCell += dcRenderDoc(d);
+        });
+      } else {
+        adaptCell = '<span style="color:#9ca3af;">—</span>';
+      }
+
+      // ─── ОПТИМИЗАЦИЯ ───
+      let optCell = '';
+      if (w.optimization) {
+        optCell += `<div style="font-size:11px;color:#6b7280;margin-bottom:4px;">${w.optimization.period}</div>`;
+        w.optimization.docs.forEach(d => {
+          optCell += dcRenderDoc(d);
+        });
+      } else {
+        optCell = '<span style="color:#9ca3af;">—</span>';
+      }
+
+      // Завершение (демонтаж + передача) - добавляем в последнюю колонку
+      if (w.close_docs && w.close_docs.length) {
+        const lastCell = w.optimization ? 'opt' : (w.adaptation ? 'adapt' : 'obs');
+        const closeHtml = w.close_docs.map(d => dcRenderDoc(d)).join('');
+        if (lastCell === 'opt') optCell += `<div style="margin-top:6px;padding-top:6px;border-top:1px dashed #e5e7eb;">${closeHtml}</div>`;
+        else if (lastCell === 'adapt') adaptCell += `<div style="margin-top:6px;padding-top:6px;border-top:1px dashed #e5e7eb;">${closeHtml}</div>`;
+        else obsCell += `<div style="margin-top:6px;padding-top:6px;border-top:1px dashed #e5e7eb;">${closeHtml}</div>`;
+      }
+
+      // Реагенты - отдельная секция
+      let reagentHtml = '';
+      if (w.reagent_docs && w.reagent_docs.length) {
+        const missing = w.reagent_docs.filter(d => d.state === 'missing').length;
+        const total = w.reagent_docs.length;
+        if (missing > 0) {
+          reagentHtml = `<div style="margin-top:6px;padding-top:6px;border-top:1px dashed #e5e7eb;">
+            <span style="color:#dc2626;">❌</span> Акты дозирования: ${total - missing}/${total}
+          </div>`;
+        } else {
+          reagentHtml = `<div style="margin-top:6px;padding-top:6px;border-top:1px dashed #e5e7eb;">
+            <span style="color:#059669;">✓</span> Акты дозирования: ${total}/${total}
+          </div>`;
+        }
+        // Добавляем в последнюю заполненную колонку
+        if (w.optimization) optCell += reagentHtml;
+        else if (w.adaptation) adaptCell += reagentHtml;
+        else obsCell += reagentHtml;
+      }
+
+      return `<tr>
+        <th style="vertical-align:top;">№ ${w.well_number}</th>
+        <td style="vertical-align:top;">${obsCell}</td>
+        <td style="vertical-align:top;">${adaptCell}</td>
+        <td style="vertical-align:top;">${optCell}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  function dcDocUrl(d) {
+    // Формируем правильную ссылку в зависимости от типа документа
+    if (!d.doc_db_id) return null;
+    const code = d.doc_type_code || '';
+    if (code === 'equipment_install' || code === 'equipment_remove') {
+      return `/documents/equipment/${d.doc_db_id}`;
+    }
+    return `/documents/${d.doc_db_id}`;
+  }
+
+  function dcRenderDoc(d) {
+    let icon = '✓', color = '#059669', pdfNote = '', createLink = '';
+    if (d.state === 'missing') {
+      icon = '❌'; color = '#dc2626';
+      // Ссылка на создание документа
+      if (d.create_url) {
+        createLink = ` <a href="${d.create_url}" style="color:#2563eb;font-size:11px;text-decoration:underline;">→ создать</a>`;
+      }
+    }
+    else if (d.state === 'warn') { icon = '⚠️'; color = '#d97706'; }
+    else if (d.state === 'na') { icon = '⏳'; color = '#9ca3af'; }
+    else if (d.state === 'ok' && d.has_pdf === false) {
+      // Документ есть в БД, но PDF не сгенерирован
+      icon = '📋'; color = '#d97706';
+      const url = dcDocUrl(d);
+      pdfNote = url
+        ? ` <a href="${url}" target="_blank" style="color:#2563eb;font-size:10px;text-decoration:underline;">→ открыть</a>`
+        : ' <span style="color:#d97706;font-size:10px;font-style:italic;">(PDF нет)</span>';
+    }
+
+    let text = d.label;
+    // Номер документа — ссылка на страницу документа
+    const docUrl = dcDocUrl(d);
+    if (d.doc_number && docUrl) {
+      text += ` <a href="${docUrl}" target="_blank" style="color:#374151;text-decoration:none;">${d.doc_number}</a>`;
+    } else if (d.doc_number) {
+      text += ` <span style="color:#374151;">${d.doc_number}</span>`;
+    }
+    if (d.doc_date) text += ` <span style="color:#6b7280;font-size:11px;">${d.doc_date}</span>`;
+    if (d.detail) text += ` <span style="color:#6b7280;font-size:11px;">${d.detail}</span>`;
+    text += pdfNote + createLink;
+
+    return `<div style="padding:2px 0;font-size:13px;"><span style="color:${color};">${icon}</span> ${text}</div>`;
+  }
+
+  dcLoad();
+
+  // ─────────────────────── экспорт актов ───────────────────────
+
+  function dcShowExportModal() {
+    document.getElementById('dc-export-bg').style.display = 'block';
+    document.getElementById('dc-export-modal').style.display = 'block';
+    document.getElementById('dc-export-form').style.display = 'block';
+    document.getElementById('dc-export-progress').style.display = 'none';
+    document.getElementById('dc-export-result').style.display = 'none';
+
+    // Заполняем список скважин
+    const container = document.getElementById('dc-export-wells');
+    if (dcData && dcData.wells) {
+      container.innerHTML = dcData.wells.map(w => `
+        <label style="display:flex;align-items:center;gap:4px;padding:4px 8px;background:#f8fafc;border-radius:6px;cursor:pointer;font-size:13px;">
+          <input type="checkbox" value="${w.well_number}" checked style="cursor:pointer;">
+          ${w.well_number}
+        </label>
+      `).join('');
+    } else {
+      container.innerHTML = '<span style="color:#9ca3af;">Загрузите данные</span>';
+    }
+    dcUpdateWellCount();
+  }
+
+  function dcHideExportModal() {
+    document.getElementById('dc-export-bg').style.display = 'none';
+    document.getElementById('dc-export-modal').style.display = 'none';
+  }
+
+  function dcSelectAllWells(selectAll) {
+    document.querySelectorAll('#dc-export-wells input[type="checkbox"]').forEach(cb => {
+      cb.checked = selectAll;
+    });
+    dcUpdateWellCount();
+  }
+
+  function dcUpdateWellCount() {
+    const total = document.querySelectorAll('#dc-export-wells input[type="checkbox"]').length;
+    const selected = document.querySelectorAll('#dc-export-wells input[type="checkbox"]:checked').length;
+    document.getElementById('dc-export-well-count').textContent = `Выбрано: ${selected} из ${total}`;
+  }
+
+  // Обновляем счётчик при клике на чекбокс
+  document.addEventListener('change', e => {
+    if (e.target.closest('#dc-export-wells')) dcUpdateWellCount();
+  });
+
+  // ─── Браузер папок ───
+  let dcBrowserOpen = false;
+
+  async function dcBrowseFolder(startPath) {
+    const browser = document.getElementById('dc-folder-browser');
+    const path = startPath || document.getElementById('dc-export-path').value || '/';
+
+    try {
+      const r = await fetch(`/api/doc-control/browse?path=${encodeURIComponent(path)}`);
+      if (!r.ok) throw new Error(await r.text());
+      const data = await r.json();
+
+      let html = `<div style="padding:8px;background:#f8fafc;border-bottom:1px solid #e5e7eb;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <span style="font-size:12px;color:#6b7280;">📂</span>
+        <code style="font-size:12px;flex:1;overflow:hidden;text-overflow:ellipsis;">${data.current}</code>
+        <button onclick="dcSelectFolder('${data.current.replace(/'/g, "\\'")}')" style="padding:4px 10px;font-size:11px;background:#059669;color:#fff;border:none;border-radius:4px;cursor:pointer;">Выбрать</button>
+      </div>`;
+
+      html += `<div style="padding:6px;">`;
+
+      if (data.parent) {
+        html += `<div onclick="dcBrowseFolder('${data.parent.replace(/'/g, "\\'")}')" style="padding:6px 8px;cursor:pointer;border-radius:4px;font-size:13px;display:flex;align-items:center;gap:6px;" onmouseover="this.style.background='#f1f5f9'" onmouseout="this.style.background='transparent'">
+          <span>⬆️</span> <span style="color:#6b7280;">..</span>
+        </div>`;
+      }
+
+      data.dirs.forEach(d => {
+        html += `<div onclick="dcBrowseFolder('${d.path.replace(/'/g, "\\'")}')" style="padding:6px 8px;cursor:pointer;border-radius:4px;font-size:13px;display:flex;align-items:center;gap:6px;" onmouseover="this.style.background='#f1f5f9'" onmouseout="this.style.background='transparent'">
+          <span>📁</span> ${d.name}
+        </div>`;
+      });
+
+      if (data.dirs.length === 0 && !data.parent) {
+        html += `<div style="padding:10px;color:#9ca3af;font-size:13px;">Пустая папка</div>`;
+      }
+
+      html += `</div>`;
+
+      browser.innerHTML = html;
+      browser.style.display = 'block';
+      dcBrowserOpen = true;
+
+    } catch (e) {
+      browser.innerHTML = `<div style="padding:12px;color:#dc2626;font-size:13px;">Ошибка: ${e.message}</div>`;
+      browser.style.display = 'block';
+    }
+  }
+
+  function dcSelectFolder(path) {
+    document.getElementById('dc-export-path').value = path;
+    document.getElementById('dc-folder-browser').style.display = 'none';
+    dcBrowserOpen = false;
+  }
+
+  async function dcRunExport() {
+    const path = document.getElementById('dc-export-path').value.trim();
+    if (!path) {
+      alert('Укажите путь к папке');
+      return;
+    }
+
+    const selectedWells = Array.from(
+      document.querySelectorAll('#dc-export-wells input[type="checkbox"]:checked')
+    ).map(cb => cb.value);
+
+    if (selectedWells.length === 0) {
+      alert('Выберите хотя бы одну скважину');
+      return;
+    }
+
+    document.getElementById('dc-export-form').style.display = 'none';
+    document.getElementById('dc-export-progress').style.display = 'block';
+
+    try {
+      const r = await fetch('/api/doc-control/export', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({path: path, wells: selectedWells})
+      });
+      if (!r.ok) throw new Error(await r.text());
+      const data = await r.json();
+
+      document.getElementById('dc-export-progress').style.display = 'none';
+      document.getElementById('dc-export-result').style.display = 'block';
+
+      let html = `<div style="margin-bottom:12px;">
+        <b>Путь:</b> <code>${data.base_path}</code><br>
+        <b>Скважины:</b> ${data.wells_exported.join(', ') || '—'}
+      </div>`;
+
+      html += `<div style="display:flex;gap:12px;margin-bottom:14px;flex-wrap:wrap;">
+        <div style="padding:10px 14px;background:#e0f2fe;border-radius:8px;text-align:center;">
+          <div style="font-size:22px;font-weight:bold;color:#0369a1;">${data.summary.wells_count}</div>
+          <div style="font-size:11px;color:#0369a1;">Скважин</div>
+        </div>
+        <div style="padding:10px 14px;background:#dcfce7;border-radius:8px;text-align:center;">
+          <div style="font-size:22px;font-weight:bold;color:#166534;">${data.summary.exported_count}</div>
+          <div style="font-size:11px;color:#166534;">Выгружено</div>
+        </div>
+        <div style="padding:10px 14px;background:#fef3c7;border-radius:8px;text-align:center;">
+          <div style="font-size:22px;font-weight:bold;color:#92400e;">${data.summary.updated_count}</div>
+          <div style="font-size:11px;color:#92400e;">Обновлено</div>
+        </div>
+        <div style="padding:10px 14px;background:#fee2e2;border-radius:8px;text-align:center;">
+          <div style="font-size:22px;font-weight:bold;color:#991b1b;">${data.summary.missing_count}</div>
+          <div style="font-size:11px;color:#991b1b;">Нет PDF</div>
+        </div>
+      </div>`;
+
+      if (data.missing_pdf.length > 0) {
+        html += `<details style="margin-bottom:10px;"><summary style="cursor:pointer;color:#991b1b;font-size:13px;">
+          Документы без PDF (${data.missing_pdf.length})
+        </summary><ul style="font-size:12px;color:#6b7280;margin:6px 0 0 0;padding-left:20px;">`;
+        data.missing_pdf.slice(0, 20).forEach(m => {
+          html += `<li>Скв ${m.well}: ${m.type} (${m.doc_number || 'без номера'})</li>`;
+        });
+        if (data.missing_pdf.length > 20) html += `<li>... и ещё ${data.missing_pdf.length - 20}</li>`;
+        html += `</ul></details>`;
+      }
+
+      if (data.errors.length > 0) {
+        html += `<details style="margin-bottom:10px;"><summary style="cursor:pointer;color:#dc2626;font-size:13px;">
+          Ошибки (${data.errors.length})
+        </summary><ul style="font-size:12px;color:#6b7280;margin:6px 0 0 0;padding-left:20px;">`;
+        data.errors.forEach(e => {
+          html += `<li>${e.doc_number || e.doc_id}: ${e.error}</li>`;
+        });
+        html += `</ul></details>`;
+      }
+
+      html += `<button onclick="dcHideExportModal()" style="margin-top:10px;padding:8px 16px;background:#374151;color:#fff;border:none;border-radius:6px;cursor:pointer;">Закрыть</button>`;
+
+      document.getElementById('dc-export-result').innerHTML = html;
+
+    } catch (e) {
+      document.getElementById('dc-export-progress').style.display = 'none';
+      document.getElementById('dc-export-result').style.display = 'block';
+      document.getElementById('dc-export-result').innerHTML = `
+        <div style="color:#dc2626;margin-bottom:12px;">Ошибка: ${e.message}</div>
+        <button onclick="dcShowExportModal()" style="padding:8px 16px;background:#374151;color:#fff;border:none;border-radius:6px;cursor:pointer;">Назад</button>
+      `;
+    }
+  }
+
+  // ─────────────────────── автогенерация актов монтажа/демонтажа ───────────────────────
+
+  let dcAutoGenGroups = [];
+  let dcAutoGenTab = 'install';  // 'install' или 'remove'
+
+  function dcAutoGenSwitchTab(tab) {
+    dcAutoGenTab = tab;
+    document.getElementById('dc-autogen-tab-install').classList.toggle('dc-tab-active', tab === 'install');
+    document.getElementById('dc-autogen-tab-remove').classList.toggle('dc-tab-active', tab === 'remove');
+
+    // Обновляем описание
+    const desc = document.getElementById('dc-autogen-desc');
+    if (tab === 'install') {
+      desc.innerHTML = 'Установки оборудования <strong>без актов</strong>, сгруппированные по (скважина, дата).<br>Выберите группы для автоматического создания актов монтажа.';
+    } else {
+      desc.innerHTML = 'Демонтажи оборудования <strong>без актов</strong>, сгруппированные по (скважина, дата).<br>Выберите группы для автоматического создания актов демонтажа.';
+    }
+
+    // Перезагружаем данные для выбранного таба
+    dcLoadAutoGenGroups();
+  }
+
+  async function dcLoadAutoGenGroups() {
+    const container = document.getElementById('dc-autogen-groups');
+    container.innerHTML = '<div style="padding:20px;text-align:center;color:#6b7280;">Загрузка...</div>';
+
+    const endpoint = dcAutoGenTab === 'install'
+      ? '/api/doc-control/pending-installs'
+      : '/api/doc-control/pending-removals';
+
+    try {
+      const r = await fetch(endpoint);
+      if (!r.ok) throw new Error(await r.text());
+      const data = await r.json();
+      dcAutoGenGroups = data.groups || [];
+    } catch (e) {
+      container.innerHTML = `<div style="padding:20px;color:#dc2626;">Ошибка: ${e.message}</div>`;
+      return;
+    }
+
+    const emptyMsg = dcAutoGenTab === 'install'
+      ? '✓ Все установки имеют акты'
+      : '✓ Все демонтажи имеют акты';
+
+    if (dcAutoGenGroups.length === 0) {
+      container.innerHTML = `<div style="padding:20px;text-align:center;color:#059669;">${emptyMsg}</div>`;
+      return;
+    }
+
+    // Рендерим группы
+    const dateField = dcAutoGenTab === 'install' ? 'install_date' : 'removal_date';
+    container.innerHTML = dcAutoGenGroups.map(g => {
+      const equipList = g.equipment.map(eq =>
+        `<span style="display:inline-block;background:#f3f4f6;padding:2px 6px;border-radius:4px;font-size:11px;margin:2px;">${eq.type}${eq.serial ? ` (${eq.serial})` : ''}</span>`
+      ).join(' ');
+      const gwNote = g.has_gateway ? '' : '<span style="color:#d97706;font-size:11px;"> ⚠️ нет шлюза</span>';
+      const dateVal = g[dateField] || g.install_date || g.removal_date;
+
+      return `
+        <label style="display:flex;align-items:flex-start;gap:8px;padding:10px;border-bottom:1px solid #f3f4f6;cursor:pointer;">
+          <input type="checkbox" value="${g.key}" checked style="margin-top:3px;cursor:pointer;">
+          <div style="flex:1;">
+            <div style="font-weight:500;">Скв. ${g.well_number} — ${dateVal}${gwNote}</div>
+            <div style="margin-top:4px;">${equipList}</div>
+          </div>
+        </label>
+      `;
+    }).join('');
+
+    dcUpdateAutoGenCount();
+  }
+
+  async function dcShowAutoGenModal() {
+    document.getElementById('dc-autogen-bg').style.display = 'block';
+    document.getElementById('dc-autogen-modal').style.display = 'block';
+    document.getElementById('dc-autogen-form').style.display = 'block';
+    document.getElementById('dc-autogen-progress').style.display = 'none';
+    document.getElementById('dc-autogen-result').style.display = 'none';
+
+    // Сброс на таб "монтаж"
+    dcAutoGenTab = 'install';
+    document.getElementById('dc-autogen-tab-install').classList.add('dc-tab-active');
+    document.getElementById('dc-autogen-tab-remove').classList.remove('dc-tab-active');
+    document.getElementById('dc-autogen-desc').innerHTML = 'Установки оборудования <strong>без актов</strong>, сгруппированные по (скважина, дата).<br>Выберите группы для автоматического создания актов монтажа.';
+
+    await dcLoadAutoGenGroups();
+  }
+
+  function dcHideAutoGenModal() {
+    document.getElementById('dc-autogen-bg').style.display = 'none';
+    document.getElementById('dc-autogen-modal').style.display = 'none';
+  }
+
+  function dcSelectAllGroups(select) {
+    document.querySelectorAll('#dc-autogen-groups input[type="checkbox"]').forEach(cb => {
+      cb.checked = select;
+    });
+    dcUpdateAutoGenCount();
+  }
+
+  function dcUpdateAutoGenCount() {
+    const checkboxes = document.querySelectorAll('#dc-autogen-groups input[type="checkbox"]');
+    const checked = [...checkboxes].filter(cb => cb.checked).length;
+    document.getElementById('dc-autogen-count').textContent = `Выбрано: ${checked} из ${checkboxes.length}`;
+  }
+
+  // Слушаем изменения чекбоксов
+  document.getElementById('dc-autogen-groups').addEventListener('change', dcUpdateAutoGenCount);
+
+  async function dcRunAutoGen() {
+    const checkboxes = document.querySelectorAll('#dc-autogen-groups input[type="checkbox"]:checked');
+    const groupKeys = [...checkboxes].map(cb => cb.value);
+
+    if (groupKeys.length === 0) {
+      alert('Выберите хотя бы одну группу');
+      return;
+    }
+
+    const addGateway = document.getElementById('dc-autogen-gateway').checked;
+
+    document.getElementById('dc-autogen-form').style.display = 'none';
+    document.getElementById('dc-autogen-progress').style.display = 'block';
+
+    const endpoint = dcAutoGenTab === 'install'
+      ? '/api/doc-control/auto-create-acts'
+      : '/api/doc-control/auto-create-removal-acts';
+    const dateField = dcAutoGenTab === 'install' ? 'install_date' : 'removal_date';
+    const actLabel = dcAutoGenTab === 'install' ? 'монтажа' : 'демонтажа';
+
+    try {
+      const r = await fetch(endpoint, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({group_keys: groupKeys, add_gateway_row: addGateway}),
+      });
+      if (!r.ok) throw new Error(await r.text());
+      const result = await r.json();
+
+      document.getElementById('dc-autogen-progress').style.display = 'none';
+      document.getElementById('dc-autogen-result').style.display = 'block';
+
+      let html = '';
+      if (result.created && result.created.length > 0) {
+        html += `<div style="color:#059669;margin-bottom:12px;">✓ Создано актов ${actLabel}: ${result.created.length}</div>`;
+        html += '<div style="max-height:150px;overflow-y:auto;font-size:13px;margin-bottom:12px;">';
+        result.created.forEach(c => {
+          const dateVal = c[dateField] || c.install_date || c.removal_date;
+          html += `<div style="padding:4px 0;border-bottom:1px solid #f3f4f6;">
+            <a href="/documents/equipment/${c.doc_id}" target="_blank" style="color:#2563eb;">${c.doc_number}</a>
+            — Скв. ${c.well_number}, ${dateVal} (${c.equipment_count} ед.)
+          </div>`;
+        });
+        html += '</div>';
+      }
+      if (result.errors && result.errors.length > 0) {
+        html += `<div style="color:#dc2626;margin-bottom:8px;">Ошибки: ${result.errors.length}</div>`;
+        result.errors.forEach(e => {
+          html += `<div style="font-size:12px;color:#991b1b;">${e.key}: ${e.error}</div>`;
+        });
+      }
+      if (!result.created?.length && !result.errors?.length) {
+        html = '<div style="color:#6b7280;">Нечего создавать</div>';
+      }
+
+      html += `<div style="margin-top:16px;">
+        <button onclick="dcHideAutoGenModal(); dcLoad();" style="padding:8px 16px;background:#059669;color:#fff;border:none;border-radius:6px;cursor:pointer;">Готово</button>
+        <button onclick="dcLoadAutoGenGroups(); document.getElementById('dc-autogen-result').style.display='none'; document.getElementById('dc-autogen-form').style.display='block';" style="padding:8px 16px;background:#374151;color:#fff;border:none;border-radius:6px;cursor:pointer;margin-left:8px;">Ещё</button>
+      </div>`;
+
+      document.getElementById('dc-autogen-result').innerHTML = html;
+
+    } catch (e) {
+      document.getElementById('dc-autogen-progress').style.display = 'none';
+      document.getElementById('dc-autogen-result').style.display = 'block';
+      document.getElementById('dc-autogen-result').innerHTML = `
+        <div style="color:#dc2626;margin-bottom:12px;">Ошибка: ${e.message}</div>
+        <button onclick="dcLoadAutoGenGroups(); document.getElementById('dc-autogen-result').style.display='none'; document.getElementById('dc-autogen-form').style.display='block';" style="padding:8px 16px;background:#374151;color:#fff;border:none;border-radius:6px;cursor:pointer;">Назад</button>
+      `;
+    }
+  }
+
+  // ─────────────────────── финансовый контроль ───────────────────────
+
+  async function dcLoadFinancial() {
+    const tbody = document.querySelector('#dc-fin-table tbody');
+    const summaryBox = document.getElementById('dc-fin-summary');
+    try {
+      const r = await fetch(`/api/doc-control/financial?year=${DC_YEAR}&month=${DC_MONTH}`);
+      if (!r.ok) throw new Error(await r.text());
+      dcFinData = await r.json();
+    } catch (e) {
+      tbody.innerHTML = `<tr><td colspan="4" style="color:#991b1b;">Ошибка: ${e.message}</td></tr>`;
+      return;
+    }
+
+    // Сводка
+    const s = dcFinData.summary;
+    const actLabel = dcFinData.act ? `Акт: <b>${dcFinData.act.doc_number}</b>` : '<span style="color:#92400e;">Акт не создан</span>';
+    summaryBox.innerHTML = `
+      ${actLabel} ·
+      Скважин: <b>${s.total_wells}</b> ·
+      С проблемами: <b style="color:${s.with_issues ? '#dc2626' : '#16a34a'};">${s.with_issues}</b> ·
+      Адаптаций: ${s.adaptation_in_act}/${s.adaptation_expected} ·
+      Оптимизаций: ${s.optimization_in_act}/${s.optimization_expected}
+    `;
+
+    if (!dcFinData.wells.length) {
+      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#9ca3af;">Нет данных за выбранный месяц</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = dcFinData.wells.map(w => {
+      const adaptCell = dcRenderFinCell(w.adaptation, 'adapt');
+      const optCell = dcRenderFinCell(w.optimization, 'opt');
+      const issuesCell = w.issues.length
+        ? `<td style="color:#991b1b;font-size:13px;">${w.issues.map(i => '• ' + i).join('<br>')}</td>`
+        : '<td style="color:#16a34a;">✓ ОК</td>';
+      return `<tr><th>№ ${w.well_number}</th>${adaptCell}${optCell}${issuesCell}</tr>`;
+    }).join('');
+  }
+
+  function dcRenderFinCell(data, type) {
+    if (!data) return '<td class="dc-empty">—</td>';
+
+    let cls = '', icon = '', text = '';
+    if (data.status === 'ok') {
+      cls = 'dc-ok'; icon = '✅';
+    } else if (data.status === 'missing') {
+      cls = 'dc-missing'; icon = '❌';
+    } else if (data.status === 'mismatch') {
+      cls = 'dc-warn'; icon = '⚠️';
+    } else if (data.status === 'extra') {
+      cls = 'dc-warn'; icon = '❓';
+    }
+
+    if (type === 'adapt') {
+      if (data.expected) {
+        text = `${data.days} сут · ${data.period}`;
+        if (!data.valid) text += ' <i style="font-size:11px;color:#92400e;">(< мин.)</i>';
+      } else if (data.actual) {
+        text = data.note || 'Лишняя строка';
+      }
+    } else { // opt
+      if (data.expected) {
+        text = `${data.expected_days} дн.`;
+        if (data.actual && data.actual_days !== data.expected_days) {
+          text += ` → факт: ${data.actual_days}`;
+        }
+      } else if (data.actual) {
+        text = `${data.actual_days} дн. — ${data.note || 'не ожидалось'}`;
+      }
+    }
+
+    return `<td><div class="dc-cell ${cls}">${icon} ${text}</div></td>`;
+  }
+  </script>
+  {% endif %}
+</div>
+{% endblock %}

@@ -27,6 +27,7 @@ SEGMENT_ANALYSIS_RENDER_PARTS: tuple[str, ...] = (
     "descriptions",
     "detailed",
     "cp_descriptions",
+    "extended_metrics",  # Stability Score, Recovery Index, Mode Distribution, Top Segments
     "description",
     "suffix_note",
 )

@@ -5,6 +5,9 @@
   <header class="dashboard-header" style="display:flex;align-items:center;gap:12px;">
     <a href="/documents" class="back-btn">←</a>
     <h1>Финансовые акты</h1>
+    <a href="/documents/financial-acts/export-periods"
+       style="margin-left:auto;padding:8px 16px;background:#10b981;color:#fff;border-radius:8px;text-decoration:none;font-size:14px;">
+       📊 Выгрузить периоды</a>
   </header>
 
   {% if msg %}
@@ -74,18 +77,8 @@
         </div>
       </fieldset>
 
-      {# 4. Выводы #}
-      <fieldset class="fa-step"><legend>4. Выводы</legend>
-        <div class="fa-dual">
-          <div><div><b>Продолжить работы</b> · пункт <input name="continue_clause" value="3.9" style="width:60px;padding:4px;"></div>
-            <select id="fa-continue" multiple size="7"></select></div>
-          <div class="fa-mv"><button type="button" id="to-stop">→</button><button type="button" id="to-continue">←</button></div>
-          <div><div><b>Прекратить работы</b> · пункт <input name="stop_clause" value="3.17" style="width:60px;padding:4px;"></div>
-            <select id="fa-stop" name="stop_wells" multiple size="7"></select></div>
-        </div>
-        <p style="color:#6b7280;font-size:12px;margin:6px 0 0;">Скважины оптимизации. По умолчанию все «продолжить»; перенесите нужные в «прекратить».</p>
-      </fieldset>
-
+      <p style="color:#6b7280;font-size:12px;margin:0 0 10px;">
+        После формирования справа появится ревизия: скважины оптимизации (продолжить/прекратить) и адаптации (эффективно/неэффективно).</p>
       <button type="submit" style="padding:10px 20px;background:#2563eb;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:15px;">
         Сформировать акт</button>
     </form>
@@ -118,16 +111,6 @@
         (DEF[prefix]||[]).forEach(function(s){ box.appendChild(mkRow(prefix, s.position_ru, s.name_ru)); });
         if(!(DEF[prefix]||[]).length) box.appendChild(mkRow(prefix,'',''));
         side.querySelector('.fa-add').onclick=function(){ box.appendChild(mkRow(prefix,'','')); };
-      });
-      // dual-list скважин
-      var cont=document.getElementById('fa-continue'), stop=document.getElementById('fa-stop');
-      {{ opt_wells|tojson }}.forEach(function(w){ var o=document.createElement('option'); o.value=w; o.textContent='скв '+w; cont.appendChild(o); });
-      function move(from,to){ Array.from(from.selectedOptions).forEach(function(o){ to.appendChild(o); o.selected=false; }); }
-      document.getElementById('to-stop').onclick=function(){ move(cont,stop); };
-      document.getElementById('to-continue').onclick=function(){ move(stop,cont); };
-      // при submit — выделить все опции «прекратить», чтобы отправились
-      document.getElementById('fa-form').addEventListener('submit',function(){
-        Array.from(stop.options).forEach(function(o){ o.selected=true; });
       });
     })();
     </script>
@@ -166,31 +149,59 @@
     </form>
   </section>
 
-  {# ── Список актов ── #}
+  {# ── Реестр: акты и счета-фактуры ── #}
   <section style="margin:16px 0;">
-    <h3 style="margin:0 0 10px;">Созданные акты</h3>
+    <h3 style="margin:0 0 10px;">Акты и счета-фактуры</h3>
     {% if docs %}
-    <table style="width:100%;border-collapse:collapse;font-size:14px;">
+    <div style="margin-bottom:8px;">
+      <button type="button" onclick="faBulkDelete()"
+              style="padding:5px 12px;background:#dc2626;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:13px;">
+        🗑 Удалить выбранные</button>
+    </div>
+    <table style="width:100%;border-collapse:collapse;font-size:13px;">
       <thead><tr style="background:#f3f4f6;text-align:left;">
-        <th style="padding:8px;">Номер</th><th>Период</th><th>Статус</th><th>Сумма с НДС</th><th>Действия</th>
+        <th style="padding:8px;"><input type="checkbox" onclick="faToggleAll(this)" title="Выбрать все"></th>
+        <th style="padding:8px;">Тип</th><th>Номер</th><th>Период</th><th>Создан</th><th>Сумма с НДС</th><th>Статус</th><th>Действия</th>
       </tr></thead>
       <tbody>
       {% for d in docs %}
-        <tr class="fa-actrow" data-id="{{ d.id }}" data-num="{{ d.doc_number }}"
-            onclick="faPreview({{ d.id }}, '{{ d.doc_number }}')"
+        {% set is_inv = d.doc_type and d.doc_type.code == 'financial_invoice' %}
+        {% set m = d.meta or {} %}
+        <tr class="fa-actrow" data-id="{{ d.id }}" data-num="{{ d.doc_number }}" data-type="{{ 'invoice' if is_inv else 'act' }}"
+            onclick="faPreview({{ d.id }}, '{{ d.doc_number }}', '{{ 'invoice' if is_inv else 'act' }}')"
             style="border-top:1px solid #e5e7eb;">
-          <td style="padding:8px;">{{ d.doc_number }}</td>
+          <td style="padding:8px;" onclick="event.stopPropagation();">
+            <input type="checkbox" class="fa-bulk-cb" value="{{ d.id }}"></td>
+          <td style="padding:8px;">{{ '📄 СФ' if is_inv else '📋 Акт' }}</td>
+          <td>{{ d.doc_number }}{% if is_inv and m.get('act_ref') %}<br><span style="color:#9ca3af;font-size:11px;">из {{ m.act_ref }}</span>{% endif %}</td>
           <td>{{ '%02d'|format(d.period_month) }}.{{ d.period_year }}</td>
-          <td>{{ d.status }}</td>
-          <td>{{ d.meta.get('total_with_vat','') if d.meta else '' }}</td>
-          <td style="display:flex;gap:6px;" onclick="event.stopPropagation();">
-            <a href="/documents/financial-acts/{{ d.id }}/download.docx"
-               style="padding:4px 10px;background:#059669;color:#fff;border-radius:6px;text-decoration:none;">.docx</a>
-            <a href="/documents/financial-acts/{{ d.id }}/download.pdf" target="_blank"
-               style="padding:4px 10px;background:#dc2626;color:#fff;border-radius:6px;text-decoration:none;">PDF</a>
+          <td>{{ d.created_at.strftime('%d.%m.%Y') if d.created_at else '' }}</td>
+          <td>{{ m.get('total_with_vat','') }}</td>
+          <td>
+            {% if m.get('accepted_at') %}<span style="color:#166534;">✅ Принят<br><span style="font-size:11px;">{{ m.accepted_at }}</span></span>
+            {% elif m.get('sent_at') %}<span style="color:#1d4ed8;">📧 Отправлен<br><span style="font-size:11px;">{{ m.sent_at }}</span></span>
+            {% else %}<span style="color:#9ca3af;">Черновик</span>{% endif %}
+          </td>
+          <td style="display:flex;gap:5px;flex-wrap:wrap;" onclick="event.stopPropagation();">
+            <a href="/documents/financial-acts/{{ d.id }}/download.docx" style="padding:3px 8px;background:#059669;color:#fff;border-radius:6px;text-decoration:none;">.docx</a>
+            <a href="/documents/financial-acts/{{ d.id }}/download.pdf" target="_blank" style="padding:3px 8px;background:#dc2626;color:#fff;border-radius:6px;text-decoration:none;">PDF</a>
+            {% if not is_inv %}
+            <form method="post" action="/documents/financial-acts/{{ d.id }}/invoice" style="margin:0;">
+              <button title="Создать/обновить счёт-фактуру" style="padding:3px 8px;background:#7c3aed;color:#fff;border:none;border-radius:6px;cursor:pointer;">→ СФ</button></form>
+            {% endif %}
+            {% if not m.get('sent_at') %}
+            <form method="post" action="/documents/financial-acts/{{ d.id }}/status" style="margin:0;"><input type="hidden" name="action" value="sent">
+              <button style="padding:3px 8px;background:#1d4ed8;color:#fff;border:none;border-radius:6px;cursor:pointer;">Отправлен</button></form>
+            {% elif not m.get('accepted_at') %}
+            <form method="post" action="/documents/financial-acts/{{ d.id }}/status" style="margin:0;"><input type="hidden" name="action" value="accepted">
+              <button style="padding:3px 8px;background:#166534;color:#fff;border:none;border-radius:6px;cursor:pointer;">Принят</button></form>
+            {% else %}
+            <form method="post" action="/documents/financial-acts/{{ d.id }}/status" style="margin:0;"><input type="hidden" name="action" value="reset">
+              <button title="Сбросить статус" style="padding:3px 8px;background:#e5e7eb;color:#374151;border:none;border-radius:6px;cursor:pointer;">↺</button></form>
+            {% endif %}
             <form method="post" action="/documents/financial-acts/{{ d.id }}/delete"
-                  onsubmit="return confirm('Удалить акт {{ d.doc_number }}?');" style="margin:0;">
-              <button style="padding:4px 10px;background:#6b7280;color:#fff;border:none;border-radius:6px;cursor:pointer;">✕</button>
+                  onsubmit="return confirm('Удалить {{ d.doc_number }}?');" style="margin:0;">
+              <button style="padding:3px 8px;background:#6b7280;color:#fff;border:none;border-radius:6px;cursor:pointer;">✕</button>
             </form>
           </td>
         </tr>
@@ -198,7 +209,7 @@
       </tbody>
     </table>
     {% else %}
-    <p style="color:#6b7280;">Актов пока нет.</p>
+    <p style="color:#6b7280;">Пока ничего нет.</p>
     {% endif %}
   </section>
 
@@ -269,8 +280,49 @@
   </section>
   </div>{# /fa-left #}
 
-  {# ── Правая панель: предпросмотр PDF выбранного акта ── #}
+  {# ── Правая панель: решения по скважинам + предпросмотр PDF ── #}
   <div class="fa-right">
+    <div id="fa-warnings"></div>
+    <form id="fa-dec-form" method="post" style="display:none;margin-bottom:10px;border:1px solid #e5e7eb;border-radius:10px;padding:10px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <strong>Ревизия акта</strong>
+        <button type="submit" style="padding:6px 12px;background:#7c3aed;color:#fff;border:none;border-radius:8px;cursor:pointer;">Пересобрать</button>
+      </div>
+      <div id="fa-opt-block" style="font-size:13px;display:none;">
+        <div style="font-weight:600;margin:4px 0;">Оптимизация — продолжить / прекратить работы</div>
+        <div style="margin-bottom:4px;">Пункт «продолжить» <input name="continue_clause" value="3.9" style="width:56px;padding:3px;">
+          · Пункт «прекратить» <input name="stop_clause" value="3.17" style="width:56px;padding:3px;"></div>
+        <div id="fa-opt-rows"></div>
+      </div>
+      <div id="fa-adapt-block" style="font-size:13px;display:none;">
+        <div style="font-weight:600;margin:8px 0 4px;">Адаптация — эффективность</div>
+        <div id="fa-dec-rows"></div>
+        <p style="color:#6b7280;font-size:11px;margin:6px 0 0;">Пункт договора автозаполняет галочки: п.4.2/4.3.1 → ☑185М; п.4.3.2 → ☑реагенты. Галочки можно изменить вручную. Расчёт определяется только галочками.</p>
+      </div>
+    </form>
+    {# Сводка строк акта с итогами #}
+    <div id="fa-summary" style="display:none;margin-bottom:10px;border:1px solid #e5e7eb;border-radius:10px;padding:10px;font-size:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <div>
+          <strong>Сводка акта</strong>
+          <span id="fa-period-label" style="margin-left:10px;padding:4px 10px;background:#7c3aed;color:#fff;border-radius:6px;font-weight:600;"></span>
+        </div>
+        <span style="color:#6b7280;">Курс USD: <input id="fa-usd-rate" type="number" step="0.01" value="12850" style="width:70px;padding:2px;text-align:right;"> сум</span>
+      </div>
+      <table id="fa-summary-tbl" style="width:100%;border-collapse:collapse;font-size:12px;">
+        <thead><tr style="background:#1f2937;color:#fff;text-align:center;">
+          <th style="padding:6px 4px;text-align:left;">Работа</th>
+          <th style="padding:6px 4px;width:50px;">Скв</th>
+          <th style="padding:6px 4px;width:100px;">Период</th>
+          <th style="padding:6px 4px;width:40px;">Кол</th>
+          <th style="padding:6px 4px;text-align:right;">Сумма</th>
+          <th style="padding:6px 4px;text-align:right;">НДС 12%</th>
+          <th style="padding:6px 4px;text-align:right;">С НДС</th>
+        </tr></thead>
+        <tbody id="fa-summary-rows"></tbody>
+        <tfoot id="fa-summary-foot" style="font-weight:600;background:#f9fafb;"></tfoot>
+      </table>
+    </div>
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
       <strong>Предпросмотр</strong>
       <span id="fa-prev-label" style="color:#6b7280;font-size:13px;"></span>
@@ -286,17 +338,199 @@
     var frame = document.getElementById('fa-preview');
     var empty = document.getElementById('fa-prev-empty');
     var label = document.getElementById('fa-prev-label');
-    window.faPreview = function(id, num){
+    var warnBox = document.getElementById('fa-warnings');
+    var decForm = document.getElementById('fa-dec-form');
+    var decRows = document.getElementById('fa-dec-rows');
+    var optBlock = document.getElementById('fa-opt-block');
+    var optRows = document.getElementById('fa-opt-rows');
+    var adaptBlock = document.getElementById('fa-adapt-block');
+    var summaryBox = document.getElementById('fa-summary');
+    var summaryRows = document.getElementById('fa-summary-rows');
+    var summaryFoot = document.getElementById('fa-summary-foot');
+    var usdRateInput = document.getElementById('fa-usd-rate');
+    var periodLabelEl = document.getElementById('fa-period-label');
+    function esc(s){ return String(s).replace(/</g,'&lt;'); }
+    function opt(v,t,cur){ return '<option value="'+v+'"'+(v===cur?' selected':'')+'>'+t+'</option>'; }
+    function fmt(n){ return n ? n.toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2}) : '0,00'; }
+    var MONTHS_RU = ['','Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+    function periodLabel(p){ return p ? MONTHS_RU[p.month]+' '+p.year : ''; }
+    function workGroup(s){
+      if(!s) return 'Прочее';
+      if(s.indexOf('Адаптация')>=0) return 'Адаптация';
+      if(s.indexOf('Оптимизация')>=0) return 'Оптимизация';
+      if(s.indexOf('пенных')>=0) return 'Дозирование пенных';
+      if(s.indexOf('ингибир')>=0) return 'Дозирование ингибиторов';
+      return s.split('/')[0].trim();
+    }
+    function renderSummary(data){
+      var items = data.items || [];
+      var totals = data.totals || {};
+      if(!items.length){ summaryBox.style.display='none'; return; }
+      summaryBox.style.display='block';
+      periodLabelEl.textContent = periodLabel(data.period);
+      // группировка по типу работы
+      var groups = {};
+      items.forEach(function(it){
+        var g = workGroup(it.work_type);
+        if(!groups[g]) groups[g] = {items:[], sum:0, vat:0, total:0};
+        groups[g].items.push(it);
+        groups[g].sum += it.amount||0;
+        groups[g].vat += it.vat||0;
+        groups[g].total += it.total||0;
+      });
+      var html = '';
+      var groupColors = {'Адаптация':'#fef3c7','Оптимизация':'#dbeafe','Дозирование пенных':'#dcfce7','Дозирование ингибиторов':'#fce7f3'};
+      Object.keys(groups).forEach(function(g){
+        var gr = groups[g];
+        var bgH = groupColors[g] || '#f3f4f6';
+        // заголовок группы
+        html += '<tr style="background:'+bgH+';border-top:2px solid #9ca3af;">'
+          +'<td colspan="4" style="padding:6px 4px;font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:0.5px;">'+esc(g)+'</td>'
+          +'<td colspan="3" style="padding:6px 4px;text-align:right;font-size:11px;color:#6b7280;">'+gr.items.length+' поз.</td></tr>';
+        // строки группы
+        gr.items.forEach(function(it,i){
+          var bg = i%2 ? '#fafafa' : '#fff';
+          html += '<tr style="background:'+bg+'">'
+            +'<td style="padding:5px 4px;"></td>'
+            +'<td style="padding:5px 4px;text-align:center;font-weight:600;">'+esc(it.well||'')+'</td>'
+            +'<td style="padding:5px 4px;color:#6b7280;font-size:11px;">'+esc(it.period||'')+'</td>'
+            +'<td style="padding:5px 4px;text-align:center;">'+it.qty+'</td>'
+            +'<td style="padding:5px 4px;text-align:right;font-family:monospace;">'+fmt(it.amount)+'</td>'
+            +'<td style="padding:5px 4px;text-align:right;font-family:monospace;color:#6b7280;">'+fmt(it.vat)+'</td>'
+            +'<td style="padding:5px 4px;text-align:right;font-family:monospace;font-weight:500;">'+fmt(it.total)+'</td>'
+            +'</tr>';
+        });
+        // подитог группы (сум)
+        html += '<tr style="background:'+bgH+';border-bottom:1px solid #d1d5db;">'
+          +'<td colspan="4" style="padding:4px;text-align:right;font-size:11px;font-style:italic;">Итого '+g.toLowerCase()+':</td>'
+          +'<td style="padding:4px;text-align:right;font-family:monospace;font-weight:600;">'+fmt(gr.sum)+'</td>'
+          +'<td style="padding:4px;text-align:right;font-family:monospace;color:#6b7280;">'+fmt(gr.vat)+'</td>'
+          +'<td style="padding:4px;text-align:right;font-family:monospace;font-weight:600;">'+fmt(gr.total)+'</td>'
+          +'</tr>';
+        // подитог группы (USD)
+        var rate = parseFloat(usdRateInput.value)||12850;
+        html += '<tr style="background:#e0e7ff;border-bottom:2px solid #a5b4fc;">'
+          +'<td colspan="4" style="padding:3px 4px;text-align:right;font-size:10px;color:#4338ca;">в USD (курс '+fmt(rate)+'):</td>'
+          +'<td style="padding:3px 4px;text-align:right;font-family:monospace;font-size:11px;color:#4338ca;">'+fmt(gr.sum/rate)+'</td>'
+          +'<td style="padding:3px 4px;text-align:right;font-family:monospace;font-size:11px;color:#6366f1;">'+fmt(gr.vat/rate)+'</td>'
+          +'<td style="padding:3px 4px;text-align:right;font-family:monospace;font-size:11px;font-weight:600;color:#4338ca;">'+fmt(gr.total/rate)+'</td>'
+          +'</tr>';
+      });
+      summaryRows.innerHTML = html;
+      var amt = parseFloat(totals.amount)||0, vat = parseFloat(totals.vat)||0, tot = parseFloat(totals.with_vat)||0;
+      var rate = parseFloat(usdRateInput.value)||12850;
+      summaryFoot.innerHTML = '<tr style="border-top:3px solid #111827;background:#1f2937;color:#fff;">'
+        +'<td colspan="4" style="padding:8px 4px;font-weight:700;">ИТОГО (сум)</td>'
+        +'<td style="padding:8px 4px;text-align:right;font-family:monospace;font-weight:700;">'+fmt(amt)+'</td>'
+        +'<td style="padding:8px 4px;text-align:right;font-family:monospace;">'+fmt(vat)+'</td>'
+        +'<td style="padding:8px 4px;text-align:right;font-family:monospace;font-weight:700;">'+fmt(tot)+'</td>'
+        +'</tr><tr style="background:#2563eb;color:#fff;">'
+        +'<td colspan="4" style="padding:6px 4px;font-weight:600;">ИТОГО в USD (курс: 1$ = '+fmt(rate)+' сум)</td>'
+        +'<td style="padding:6px 4px;text-align:right;font-family:monospace;">'+fmt(amt/rate)+'</td>'
+        +'<td style="padding:6px 4px;text-align:right;font-family:monospace;">'+fmt(vat/rate)+'</td>'
+        +'<td style="padding:6px 4px;text-align:right;font-family:monospace;font-weight:600;">'+fmt(tot/rate)+'</td>'
+        +'</tr>';
+    }
+    usdRateInput && usdRateInput.addEventListener('input', function(){ if(window._lastCatalogData) renderSummary(window._lastCatalogData); });
+    function renderDecisions(data){
+      warnBox.innerHTML = (data.warnings && data.warnings.length)
+        ? '<div style="background:#fef3c7;color:#92400e;border-radius:8px;padding:8px;margin-bottom:8px;font-size:13px;">⚠ '+data.warnings.map(esc).join('<br>⚠ ')+'</div>' : '';
+      var cat = data.catalog || [];
+      var opts = cat.filter(function(c){ return c.stage==='optimization'; });
+      var adapt = cat.filter(function(c){ return c.stage==='adaptation'; });
+      var stopSet = {}; (data.stop_wells||[]).forEach(function(w){ stopSet[w]=1; });
+      decForm.querySelector('[name=continue_clause]').value = data.continue_clause || '3.9';
+      decForm.querySelector('[name=stop_clause]').value = data.stop_clause || '3.17';
+      // Оптимизация — продолжить / прекратить
+      if(opts.length){
+        optBlock.style.display='block';
+        optRows.innerHTML = opts.map(function(c){
+          return '<label style="display:block;padding:2px 0;border-top:1px solid #f1f5f9;">'
+            + '<input type="checkbox" name="stop_'+esc(c.well)+'"'+(stopSet[c.well]?' checked':'')+'> '
+            + '<b>скв '+esc(c.well)+'</b> '+esc(c.period)+' ('+c.days+' сут) — <b>прекратить</b> (иначе продолжить)</label>';
+        }).join('');
+      } else { optBlock.style.display='none'; optRows.innerHTML=''; }
+      // Адаптация — эффективность (пункты договора + гибкие галочки)
+      if(adapt.length){
+        adaptBlock.style.display='block';
+        decRows.innerHTML = adapt.map(function(c){
+          var dec = (data.decisions && data.decisions[c.well]) || {
+            mode: c.mode,
+            adaptation_fee: c.adaptation_fee !== undefined ? c.adaptation_fee : (c.mode === 'adaptation'),
+            reagents: c.reagents,
+            time: c.time
+          };
+          var wid = esc(c.well);
+          return '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 0;border-top:1px solid #f1f5f9;">'
+            + '<span style="min-width:180px;"><b>скв '+wid+'</b> '+esc(c.period)+' ('+c.days+' сут)'
+            + (c.warnings&&c.warnings.length?' <span style="color:#b91c1c">⚠</span>':'')+'</span>'
+            + '<select name="mode_'+wid+'" style="padding:4px;" onchange="faAdaptPreset(this,\''+wid+'\')">'
+              + opt('4.2','п.4.2 — Продолжить',dec.mode)
+              + opt('4.3.1','п.4.3.1 — Эффективна',dec.mode)
+              + opt('4.3.2','п.4.3.2 — Неэффективна',dec.mode)
+            + '</select>'
+            + '<label title="185 000 000 за скв.операцию"><input type="checkbox" name="adaptation_fee_'+wid+'"'+(dec.adaptation_fee?' checked':'')+'> 185М</label>'
+            + '<label title="Дни адаптации → Оптимизация"><input type="checkbox" name="time_'+wid+'"'+(dec.time?' checked':'')+'> время</label>'
+            + '<label title="Шашки → Дозирование"><input type="checkbox" name="reagents_'+wid+'"'+(dec.reagents?' checked':'')+'> реагенты</label>'
+            + '</div>';
+        }).join('');
+      } else { adaptBlock.style.display='none'; decRows.innerHTML=''; }
+      // Автозаполнение галочек при смене dropdown
+      window.faAdaptPreset = function(sel, wid){
+        var fee = document.querySelector('[name="adaptation_fee_'+wid+'"]');
+        var time = document.querySelector('[name="time_'+wid+'"]');
+        var reag = document.querySelector('[name="reagents_'+wid+'"]');
+        if(sel.value === '4.2' || sel.value === '4.3.1'){
+          if(fee) fee.checked = true;
+          if(time) time.checked = false;
+          if(reag) reag.checked = false;
+        } else if(sel.value === '4.3.2'){
+          if(fee) fee.checked = false;
+          if(time) time.checked = false;
+          if(reag) reag.checked = true;
+        }
+      };
+      decForm.style.display = (opts.length || adapt.length) ? 'block' : 'none';
+      // сводка с итогами
+      window._lastCatalogData = data;
+      renderSummary(data);
+    }
+    window.faPreview = function(id, num, type){
       document.querySelectorAll('.fa-actrow').forEach(function(r){ r.classList.remove('active'); });
       var row = document.querySelector('.fa-actrow[data-id="'+id+'"]');
       if(row) row.classList.add('active');
       empty.style.display = 'none';
       label.textContent = num || '';
+      warnBox.innerHTML=''; decRows.innerHTML=''; decForm.style.display='none';
+      summaryBox.style.display='none'; window._lastCatalogData=null;
+      // ревизия (продолжить/прекратить, адаптация) — только для актов, не для СФ
+      if(type !== 'invoice'){
+        decForm.action = '/documents/financial-acts/'+id+'/rebuild';
+        fetch('/documents/financial-acts/'+id+'/catalog')
+          .then(function(r){ return r.ok ? r.json() : null; })
+          .then(function(data){ if(data) renderDecisions(data); })
+          .catch(function(){});
+      }
       frame.src = '/documents/financial-acts/'+id+'/download.pdf';
     };
-    // авто-предпросмотр первого (свежего) акта
+    window.faToggleAll = function(src){
+      document.querySelectorAll('.fa-bulk-cb').forEach(function(cb){ cb.checked = src.checked; });
+    };
+    window.faBulkDelete = function(){
+      var ids = Array.prototype.slice.call(document.querySelectorAll('.fa-bulk-cb:checked'))
+        .map(function(cb){ return cb.value; });
+      if(!ids.length){ alert('Не выбрано ни одного документа'); return; }
+      if(!confirm('Удалить выбранные документы ('+ids.length+')?')) return;
+      var f = document.createElement('form');
+      f.method = 'post'; f.action = '/documents/financial-acts/bulk-delete';
+      ids.forEach(function(v){
+        var i = document.createElement('input');
+        i.type = 'hidden'; i.name = 'ids'; i.value = v; f.appendChild(i);
+      });
+      document.body.appendChild(f); f.submit();
+    };
     var first = document.querySelector('.fa-actrow');
-    if(first){ faPreview(first.dataset.id, first.dataset.num); }
+    if(first){ faPreview(first.dataset.id, first.dataset.num, first.dataset.type); }
     else { empty.style.display='block'; }
   })();
   </script>

@@ -62,10 +62,14 @@ class DocumentGenerator:
         Returns:
             str: Путь к сгенерированному PDF (относительно static/)
         """
-        # Получаем имя шаблона
+        # Получаем имя шаблона (fallback для work_plan)
         template_name = document.doc_type.latex_template_name
         if not template_name:
-            raise ValueError(f"Для типа '{document.doc_type.code}' не указан LaTeX шаблон")
+            code = getattr(document.doc_type, "code", "")
+            if code == "work_plan":
+                template_name = "work_plan.tex"
+            else:
+                raise ValueError(f"Для типа '{document.doc_type.code}' не указан LaTeX шаблон")
 
         # Готовим данные для шаблона
         context = self._prepare_context(document)
@@ -114,9 +118,13 @@ class DocumentGenerator:
         if document.doc_type.code == 'reagent_expense':
             context.update(self._prepare_reagent_expense_context(document))
 
-        # Финансовый акт
-        if document.doc_type.code == 'financial_act':
+        # Финансовый акт и счёт-фактура (одинаковый контекст, разные шаблоны)
+        if document.doc_type.code in ('financial_act', 'financial_invoice'):
             context.update(self._prepare_financial_act_context(document))
+
+        # План работ (work_plan) — Таблица 1.1 + подписанты
+        if document.doc_type.code == 'work_plan':
+            context.update(self._prepare_work_plan_context(document))
 
         return context
 
@@ -174,7 +182,8 @@ class DocumentGenerator:
 
         return {
             "rows": flat,
-            "act_no": m.get("act_no", 1),
+            "act_no": document.doc_number,  # ACT-YY-MM
+            "invoice_no": m.get("invoice_no", ""),
             "act_date": (document.period_end.strftime("%d.%m.%Y") if document.period_end else ""),
             "contract_ref": m.get("contract_ref", ""),
             "period_from": document.period_start.strftime("%d.%m.%Y") if document.period_start else "",
@@ -198,16 +207,26 @@ class DocumentGenerator:
         cont = m.get("continue_wells", m.get("wells", []))
         stop = m.get("stop_wells", [])
 
+        cc = m.get("continue_clause", "3.9")
+        sc = m.get("stop_clause", "3.17")
+
         def phrase(wells, verb, clause):
             if not wells:
                 return ""
             head = "На скважине №" if len(wells) == 1 else "На скважинах №№ "
             return f"{head}{', '.join(wells)} {verb} в соответствии с пунктом {clause} Договора."
 
+        def phrase_en(wells, verb, clause):
+            if not wells:
+                return ""
+            head = "At well #" if len(wells) == 1 else "At wells #"
+            return f"{head}{', '.join(wells)} {verb} in accordance with clause {clause} of the Contract."
+
         return {
-            "decision_continue": phrase(cont, "продолжить работы по оптимизации/обслуживанию",
-                                        m.get("continue_clause", "3.9")),
-            "decision_stop": phrase(stop, "прекратить работы", m.get("stop_clause", "3.17")),
+            "decision_continue": phrase(cont, "продолжить работы по оптимизации/обслуживанию", cc),
+            "decision_stop": phrase(stop, "прекратить работы", sc),
+            "decision_continue_en": phrase_en(cont, "continue optimization/maintenance work", cc),
+            "decision_stop_en": phrase_en(stop, "cease works", sc),
         }
 
     @staticmethod
@@ -231,20 +250,122 @@ class DocumentGenerator:
             "sign_customer": [s for s in sign if s.get("side") == "customer"],
         }
 
+    # ==========================================
+    # ПЛАН РАБОТ (docx-шаблон + картинки печать/подпись)
+    # ==========================================
+
+    # Ассеты по умолчанию (можно переопределить путём в meta: seal_path / signature_path)
+    DEFAULT_SEAL_PATH = "backend/static/img/unitool_seal.png"
+    DEFAULT_SIGNATURE_PATH = "backend/static/img/verba_signature.png"
+
+    def _prepare_work_plan_context(self, document: Document) -> dict:
+        """Текстовый контекст «Плана работ»: Таблица 1.1 + подписанты.
+        Печать/подпись накладываются ЗА текст отдельно (`_overlay_seal_signature`)."""
+        from backend.services.work_plan_service import TABLE11_KEYS, DEFAULT_SIGS
+
+        m = document.meta or {}
+        t = {k: "" for k in TABLE11_KEYS}
+        t.update(m.get("table11", {}) or {})
+
+        ctx = {"t": t, "well_no": t.get("well_no", "")}
+        for k, default in DEFAULT_SIGS.items():
+            ctx[k] = m.get(k) or default
+        return ctx
+
+    @staticmethod
+    def _overlay_seal_signature(path: str, document: Document) -> None:
+        """Наложить печать (4 см) и подпись ЗА текст блока УТВЕРЖДАЮ (правая ячейка
+        шапки). Плавающие якоря behindDoc, привязка к абзацу «ФИО» — двигаются
+        вместе с блоком. Пропорции сохраняются."""
+        from docx import Document as Docx
+        from docx.oxml import parse_xml
+        from docx.oxml.ns import nsdecls
+        from PIL import Image as PILImage
+
+        m = document.meta or {}
+        EMU_MM = 36000  # 1 мм
+        seal_p = (m.get("seal_path") or DocumentGenerator.DEFAULT_SEAL_PATH)
+        sig_p = (m.get("signature_path") or DocumentGenerator.DEFAULT_SIGNATURE_PATH)
+
+        d = Docx(path)
+        # правая ячейка шапки (таблица 0, строка 0, ячейка 1) → абзац «ФИО»
+        cell = d.tables[0].rows[0].cells[1]
+        # абзац с «_____ {ФИО}» — предпоследний непустой (перед строкой даты)
+        name_par = None
+        for p in cell.paragraphs:
+            if "___" in p.text and "  " in p.text:
+                name_par = p
+                break  # первая строка с подчёркиванием — ФИО, не дата
+        anchor_par = name_par or cell.paragraphs[-1]
+
+        def add(img_path, w_mm, h_mm, x_mm, y_mm, zid, name):
+            if not img_path or not os.path.exists(img_path):
+                return
+            rId, _ = d.part.get_or_add_image(img_path)
+            cx, cy = int(w_mm * EMU_MM), int(h_mm * EMU_MM)
+            x, y = int(x_mm * EMU_MM), int(y_mm * EMU_MM)
+            xml = (
+                f'<w:drawing {nsdecls("w", "wp", "a", "pic", "r")}>'
+                f'<wp:anchor behindDoc="1" distT="0" distB="0" distL="0" distR="0" '
+                f'simplePos="0" locked="0" layoutInCell="1" allowOverlap="1" relativeHeight="{zid}">'
+                f'<wp:simplePos x="0" y="0"/>'
+                f'<wp:positionH relativeFrom="column"><wp:posOffset>{x}</wp:posOffset></wp:positionH>'
+                f'<wp:positionV relativeFrom="paragraph"><wp:posOffset>{y}</wp:posOffset></wp:positionV>'
+                f'<wp:extent cx="{cx}" cy="{cy}"/>'
+                f'<wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/>'
+                f'<wp:docPr id="{zid}" name="{name}"/><wp:cNvGraphicFramePr/>'
+                f'<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+                f'<pic:pic><pic:nvPicPr><pic:cNvPr id="{zid}" name="{name}"/><pic:cNvPicPr/></pic:nvPicPr>'
+                f'<pic:blipFill><a:blip r:embed="{rId}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+                f'<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
+                f'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>'
+                f'</a:graphicData></a:graphic></wp:anchor></w:drawing>'
+            )
+            anchor_par.add_run()._r.append(parse_xml(xml))
+
+        # печать 40×40 мм; подпись — 28 мм по ширине, высота по пропорции
+        if m.get("include_signature", True):
+            try:
+                w, h = PILImage.open(sig_p).size
+            except Exception:
+                w, h = 244, 137
+            sig_w = 28.0
+            sig_h = sig_w * h / w
+            # подпись на подчёркивании: x=5мм, y=-5мм
+            add(sig_p, sig_w, sig_h, x_mm=5, y_mm=-5, zid=101, name="signature")
+        if m.get("include_seal", True):
+            # печать накрывает подпись, не залезает на заголовок: y=-25мм
+            add(seal_p, 40.0, 40.0, x_mm=10, y_mm=-25, zid=100, name="seal")
+
+        d.save(path)
+
     def generate_docx(self, document: Document) -> str:
-        """.docx финансового акта. Если есть docxtpl-шаблон (реальный файл клиента) —
-        заполняем его; иначе строим программно (fallback)."""
-        tpl_path = self.templates_dir / "docx" / "financial_act_template.docx"
+        """.docx по docxtpl-шаблону (реальный файл клиента). Иначе — программно (fallback)."""
+        # шаблон по имени из типа; страховка — по коду (чтобы неверное имя в БД
+        # не роняло в программный fallback)
+        code = getattr(document.doc_type, "code", "")
+        default_tpl = ("financial_invoice_template.docx" if code == "financial_invoice"
+                       else "financial_act_template.docx")
+        tpl_name = getattr(document.doc_type, "docx_template_name", None) or default_tpl
+        tpl_path = self.templates_dir / "docx" / tpl_name
+        if not tpl_path.exists():
+            tpl_path = self.templates_dir / "docx" / default_tpl
         if tpl_path.exists():
             from docxtpl import DocxTemplate
-            ctx = self._prepare_financial_act_context(document)
             tpl = DocxTemplate(str(tpl_path))
+            if code == "work_plan":
+                ctx = self._prepare_work_plan_context(document)
+            else:
+                ctx = self._prepare_financial_act_context(document)
             tpl.render(ctx)
             base_name = document.doc_number.replace("/", "-")
             (self.output_dir / "docx").mkdir(exist_ok=True)
             out = self.output_dir / "docx" / f"{base_name}.docx"
             tpl.save(str(out))
-            self._style_work_table(str(out))  # жирные разделители + merge названий групп
+            if code in ("financial_act", "financial_invoice"):
+                self._style_work_table(str(out))  # жирные разделители + merge названий групп
+            elif code == "work_plan":
+                self._overlay_seal_signature(str(out), document)  # печать+подпись ЗА текст
             return f"generated/docx/{out.name}"
         return self._generate_docx_programmatic(document)
 
@@ -282,6 +403,20 @@ class DocumentGenerator:
                 vm.set(qn("w:val"), "restart")
             tcPr.append(vm)
 
+        def close_bottom(tc):  # явная нижняя граница ячейки — закрывает merged-колонку,
+            tcPr = tc.find(W + "tcPr")   # чтобы её боковые линии не «протекали» вниз
+            if tcPr is None:
+                tcPr = OxmlElement("w:tcPr"); tc.insert(0, tcPr)
+            borders = tcPr.find(W + "tcBorders")
+            if borders is None:
+                borders = OxmlElement("w:tcBorders"); tcPr.append(borders)
+            for old in borders.findall(W + "bottom"):
+                borders.remove(old)
+            b = OxmlElement("w:bottom")
+            b.set(qn("w:val"), "single"); b.set(qn("w:sz"), "6")
+            b.set(qn("w:space"), "0"); b.set(qn("w:color"), "000000")
+            borders.append(b)
+
         d = Docx(path)
         t = d.tables[1]
         rows = t.rows
@@ -306,9 +441,13 @@ class DocumentGenerator:
                             tcPr.remove(old)
                         va = OxmlElement("w:vAlign"); va.set(qn("w:val"), "center")
                         tcPr.append(va)
-        if n >= 2:  # жирная линия перед строкой «Всего/Total»
+                    if idx == e:                       # закрыть нижнюю границу merged-ячейки
+                        close_bottom(tcs[1])           # (иначе её боковые линии текут вниз)
+
+        if n >= 2:  # жирная линия перед «Всего» + закрыть низ таблицы явной границей
             for tc in rows[n - 1]._tr.findall(W + "tc"):
                 thick_top(tc)
+                close_bottom(tc)
         d.save(path)
 
     def _generate_docx_programmatic(self, document: Document) -> str:
@@ -322,8 +461,8 @@ class DocumentGenerator:
 
         h = d.add_paragraph()
         h.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        r = h.add_run(f"Акт приёма-передачи выполненных работ № {ctx['act_no']} от {ctx['act_date']}\n"
-                      f"Act of acceptance of rendered services # {ctx['act_no']} dated {ctx['act_date']}")
+        r = h.add_run(f"Акт приёма-передачи выполненных работ {document.doc_number} от {ctx['act_date']}\n"
+                      f"Act of acceptance of rendered services {document.doc_number} dated {ctx['act_date']}")
         r.bold = True
 
         d.add_paragraph(
@@ -402,24 +541,119 @@ class DocumentGenerator:
     def generate_pdf_from_docx(self, document: Document) -> str:
         """PDF финансового акта = конвертация того же .docx через LibreOffice
         (гарантирует идентичность .docx и PDF — инвариант PARITY)."""
+        import shutil
+        import time
+        import fcntl
+        import logging
+        log = logging.getLogger(__name__)
+
         docx_rel = self.generate_docx(document)
+        # Все пути абсолютные для надёжности
         docx_path = (Path("backend/static") / docx_rel).resolve()
-        pdf_dir = self.output_dir / "pdf"
+        pdf_dir = (self.output_dir / "pdf").resolve()
         pdf_dir.mkdir(exist_ok=True)
-        # изолированный профиль: конвертация не падает, даже если LibreOffice уже открыт
-        # (или запущены параллельные headless-конвертации)
-        profile = (self.output_dir / "temp" / f"lo_{document.doc_number.replace('/', '-')}").resolve()
-        result = subprocess.run(
-            [self._find_soffice(), "-env:UserInstallation=file://" + str(profile),
-             "--headless", "--convert-to", "pdf",
-             "--outdir", str(pdf_dir.resolve()), str(docx_path)],
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120,
-        )
         pdf_path = pdf_dir / f"{docx_path.stem}.pdf"
-        if not pdf_path.exists():
-            err = result.stderr.decode("utf-8", "ignore")
-            raise RuntimeError(f"LibreOffice не создал PDF: {err}")
-        document.pdf_filename = f"generated/pdf/{pdf_path.name}"
+        temp_dir = (self.output_dir / "temp").resolve()
+        temp_dir.mkdir(exist_ok=True)
+
+        # Глобальный лок для сериализации доступа к LibreOffice
+        lock_file = temp_dir / "libreoffice.lock"
+
+        max_retries = 3
+        last_err = ""
+
+        with open(lock_file, "w") as lf:
+            fcntl.flock(lf, fcntl.LOCK_EX)  # Ждём эксклюзивный доступ
+            try:
+                for attempt in range(max_retries):
+                    # Убиваем ВСЕ headless процессы soffice перед каждой попыткой
+                    subprocess.run(["pkill", "-9", "-f", "soffice.*headless"],
+                                   capture_output=True, timeout=5)
+                    time.sleep(0.5)
+
+                    # Удаляем старый PDF если есть
+                    if pdf_path.exists():
+                        pdf_path.unlink()
+
+                    # Уникальный профиль
+                    profile = temp_dir / f"lo_{attempt}"
+                    if profile.exists():
+                        shutil.rmtree(profile, ignore_errors=True)
+                    profile.mkdir(parents=True, exist_ok=True)
+
+                    # LibreOffice на macOS не корректно обрабатывает кириллицу в путях.
+                    # Копируем docx во временный файл с ASCII именем, конвертируем,
+                    # затем переименовываем PDF в целевое имя.
+                    temp_docx = temp_dir / f"_convert_{attempt}.docx"
+                    temp_pdf = pdf_dir / f"_convert_{attempt}.pdf"
+                    shutil.copy2(docx_path, temp_docx)
+                    if temp_pdf.exists():
+                        temp_pdf.unlink()
+
+                    cmd = [
+                        self._find_soffice(),
+                        f"-env:UserInstallation=file://{profile}",
+                        "--headless", "--convert-to", "pdf",
+                        "--outdir", str(pdf_dir),
+                        str(temp_docx),
+                    ]
+                    log.info("LibreOffice cmd: %s", " ".join(cmd))
+                    result = subprocess.run(
+                        cmd,
+                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60,
+                    )
+                    log.info("LibreOffice return=%d stdout=%s stderr=%s",
+                             result.returncode,
+                             result.stdout.decode("utf-8", "ignore")[:300],
+                             result.stderr.decode("utf-8", "ignore")[:300])
+
+                    # Даём время на запись файла
+                    time.sleep(0.5)
+
+                    # Переименовываем temp PDF → целевое имя
+                    if temp_pdf.exists():
+                        shutil.move(str(temp_pdf), str(pdf_path))
+                        log.info("Moved %s → %s", temp_pdf, pdf_path)
+                    else:
+                        # Debug: список файлов в pdf_dir
+                        pdf_files = list(pdf_dir.glob("*.pdf"))
+                        log.warning(
+                            "temp_pdf not found: %s, pdf_dir files: %s",
+                            temp_pdf, [f.name for f in pdf_files[:10]],
+                        )
+
+                    # Чистим временный docx
+                    temp_docx.unlink(missing_ok=True)
+
+                    if pdf_path.exists():
+                        document.pdf_filename = f"generated/pdf/{pdf_path.name}"
+                        shutil.rmtree(profile, ignore_errors=True)
+                        return document.pdf_filename
+
+                    last_err = result.stderr.decode("utf-8", "ignore")
+                    if attempt < max_retries - 1:
+                        time.sleep(1)
+
+                raise RuntimeError(f"LibreOffice не создал PDF после {max_retries} попыток: {last_err}")
+            finally:
+                fcntl.flock(lf, fcntl.LOCK_UN)
+
+    def generate_invoice_pdf(self, document: Document) -> str:
+        """PDF счёта-фактуры через xelatex/longtable.
+
+        longtable штатно повторяет на продолжении только строку номеров колонок
+        (\\endhead) и не «протекает» вертикальными линиями — то, что недостижимо
+        в docx→LibreOffice. Контекст — общий с актом (_prepare_financial_act_context).
+        Выгрузка .docx (generate_docx) остаётся отдельно, как редактируемый вариант.
+        """
+        from backend.services.daily_report_service import _get_latex_env, _compile_latex
+        ctx = self._prepare_financial_act_context(document)
+        # Формат номера СФ: из doc_number (INV-YY-MM)
+        ctx["invoice_label"] = document.doc_number
+        env = _get_latex_env()
+        tex = env.get_template("financial_invoice.tex").render(**ctx)
+        pdf = _compile_latex(tex, document.doc_number.replace("/", "-"))
+        document.pdf_filename = f"generated/pdf/{pdf.name}"
         return document.pdf_filename
 
     def _prepare_reagent_expense_context(self, document: Document) -> dict:

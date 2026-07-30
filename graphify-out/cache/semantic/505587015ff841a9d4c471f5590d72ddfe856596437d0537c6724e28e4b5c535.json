@@ -1,0 +1,1 @@
+{"nodes": [{"id": "adaptation_report_service", "label": "adaptation_report_service.py", "file_type": "code", "source_file": "backend/services/adaptation_report_service.py"}, {"id": "collect_report_data_func", "label": "collect_report_data", "file_type": "code", "source_file": "backend/services/adaptation_report_service.py"}], "edges": [], "hyperedges": []}

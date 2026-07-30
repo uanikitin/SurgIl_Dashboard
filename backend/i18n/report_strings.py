@@ -110,6 +110,10 @@ _COMPARE = {
     r"\textbf{\shortstack{Этап\\Наблюдение}}": r"\textbf{\shortstack{Observation\\stage}}",
     r"\textbf{\shortstack{Этап\\Адаптация}}": r"\textbf{\shortstack{Adaptation\\stage}}",
     r"\textbf{Оптим.}": r"\textbf{Optimum}",
+    r"\textbf{Набл.}": r"\textbf{Obs.}",
+    r"\textbf{Адапт.}": r"\textbf{Adapt.}",
+    r"\textbf{\shortstack{$\Delta$ Адапт.\\/ Набл.}}": r"\textbf{\shortstack{$\Delta$ Adapt.\\/ Obs.}}",
+    r"\textbf{\shortstack{$\Delta$ Адапт.\\/ УзКорГаз}}": r"\textbf{\shortstack{$\Delta$ Adapt.\\/ UzKorGaz}}",
     r"\textbf{\shortstack{$\Delta$ Период\\/ Набл.}}": r"\textbf{\shortstack{$\Delta$ Period\\/ Obs.}}",
     r"\textbf{\shortstack{$\Delta$ Период\\/ Адапт.}}": r"\textbf{\shortstack{$\Delta$ Period\\/ Adapt.}}",
     r"\textbf{\shortstack{$\Delta$ Период\\/ УзКорГаз}}": r"\textbf{\shortstack{$\Delta$ Period\\/ UzKorGaz}}",
@@ -190,8 +194,41 @@ _SENTENCES = {
         "{purges} blowdowns",
 }
 
+# ─────────── таблица «Оценка эффективности» и выводы (LaTeX-метки) ───────────
+_EFF_TABLE = {
+    r"Дебит $Q$ (медиана), тыс.м$^3$/сут": r"Flow rate $Q$ (median), 10$^3$ m$^3$/day",
+    r"Дебит $Q$ (среднее), тыс.м$^3$/сут": r"Flow rate $Q$ (mean), 10$^3$ m$^3$/day",
+    r"Перепад $\Delta P$, кгс/см$^2$": r"Differential $\Delta P$, kgf/cm$^2$",
+    r"Нерабочее время, ч": "Downtime, h",
+    r"КИВ (рабочее время), \%": r"RBD (operating time), \%",
+    r"R$^\star$ (Оптимум)": r"R$^\star$ (Optimum)",
+    "Вывод по сегментам:": "Segment conclusion:",
+    "Оптимум": "Optimum",
+    "улучшение": "improvement",
+    "ухудшение": "deterioration",
+    "без изменений": "no change",
+    "нет изменений": "no change",
+    "критический": "critical",
+    "комбинированный": "combined",
+    "устьевое": "wellhead",
+    "Начальный": "Initial",
+    "R (Адаптация)": "R (Adaptation)",
+    # 2-строчные шапки транспонированной таблицы периодов (\shortstack)
+    r"\shortstack{$Q$ медиана\\тыс.м$^3$/сут}": r"\shortstack{$Q$ median\\10$^3$ m$^3$/day}",
+    r"\shortstack{$Q$ среднее\\тыс.м$^3$/сут}": r"\shortstack{$Q$ mean\\10$^3$ m$^3$/day}",
+    r"\shortstack{$\Delta P$\\кгс/см$^2$}": r"\shortstack{$\Delta P$\\kgf/cm$^2$}",
+    r"\shortstack{Нерабочее\\время, ч}": r"\shortstack{Downtime\\h}",
+    r"\shortstack{КИВ, \%}": r"\shortstack{RBD, \%}",
+    # сводная таблица сравнения этапов
+    "Q максимум": "Q maximum",
+    "Q накопл.": "Q cumulative",
+    "тыс.м³/сут": "10³ m³/day",
+    "кгс/см²": "kgf/cm²",
+}
+
 CATALOG: dict[str, str] = {}
-for _part in (_UNITS, _EVENTS, _STATS, _COMPARE, _REAGENT, _SEGMENTS, _SENTENCES):
+for _part in (_UNITS, _EVENTS, _STATS, _COMPARE, _REAGENT, _SEGMENTS,
+              _EFF_TABLE, _SENTENCES):
     CATALOG.update(_part)
 
 
@@ -208,4 +245,79 @@ def month_en(label: str) -> str:
     for ru, en in MONTHS_EN.items():
         if ru in out:
             return out.replace(ru, en)
+    return out
+
+# ─────────── заголовки блоков (приходят из БД/снапшота по-русски) ───────────
+# Заголовок = русская фраза + даты: «Сегментный анализ 2026-02-17 — 2026-02-27».
+# Переводим ЧАСТИ (фразу-префикс, месяц, суффикс), даты не трогаем.
+_TITLE_PARTS = {
+    "Спектр распределения давления": "Pressure distribution spectrum",
+    "Оценка эффективности": "Effectiveness assessment",
+    "Сегментный анализ": "Segment analysis",
+    "Сравнение участков": "Segment comparison",
+    "Сравнение периодов": "Period comparison",
+    "Анализ периода": "Period analysis",
+    "Оптимальное окно": "Optimal window",
+    "Реагенты": "Reagents",
+    "Наблюдение": "Observation",
+    "Адаптация": "Adaptation",
+    "Базовый период": "Baseline period",
+    "Отчёт": "Report",
+    "сравнение": "comparison",
+    "Данные заказчика": "Customer data",
+}
+
+
+def title_en(title: str, lang: str = "ru") -> str:
+    """Заголовок блока RU→EN. lang='ru' → возвращает оригинал без изменений."""
+    if lang != "en" or not title:
+        return title
+    out = title
+    for ru, en in sorted(_TITLE_PARTS.items(), key=lambda kv: -len(kv[0])):
+        if ru in out:
+            out = out.replace(ru, en)
+    for ru, en in MONTHS_EN.items():
+        if ru in out:
+            out = out.replace(ru, en)
+    return out
+
+
+# ─────────── машинные примечания из журнала (events.description) ───────────
+# Приложение само записывает в БД строку фиксированной формы
+# «[Давления ДО: Труб.=X атм; Лин.=Y атм | ПОСЛЕ: Труб.=Z атм; Лин.=W атм]».
+# Это не свободный текст оператора — переводим по образцу, числа не трогаем.
+_NOTE_PARTS = (
+    ("Давления ДО:", "Pressures BEFORE:"),
+    ("ПОСЛЕ:", "AFTER:"),
+    ("Труб.=", "Tub.="),
+    ("Лин.=", "Line.="),
+    (" атм", " atm"),
+)
+
+
+def note_en(note: str, lang: str = "ru") -> str:
+    """Машинное примечание журнала RU→EN. lang='ru' → оригинал без изменений."""
+    if lang != "en" or not note:
+        return note
+    out = note
+    for ru, en in _NOTE_PARTS:
+        out = out.replace(ru, en)
+    return out
+
+
+# ─────────── длительности «3 сут.» / «1 сут. 12 ч» / «5 ч» ───────────
+import re as _re
+
+_DUR_RE = ((_re.compile(r"(\d)\s*сут\."), r"\1 days"),
+           (_re.compile(r"(\d)\s*ч\b"), r"\1 h"),
+           (_re.compile(r"(\d)\s*мин\b"), r"\1 min"))
+
+
+def dur_en(s: str, lang: str = "ru") -> str:
+    """Длительность RU→EN. lang='ru' → оригинал без изменений."""
+    if lang != "en" or not s:
+        return s
+    out = s
+    for rx, rep in _DUR_RE:
+        out = rx.sub(rep, out)
     return out

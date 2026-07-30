@@ -58,6 +58,7 @@
     'Период ': 'Period ',
     'Эффект относительно базы (': 'Effect vs baseline (',
     '; пунктир — ': '; dotted — ',
+    'Базовый': 'Baseline',
     ' к Адапт.': ' vs Adapt.',
     // подписи масок давления
     'Гидрат': 'Hydrate', 'Нет связи': 'No signal', 'Сбой датчика': 'Sensor fault',
@@ -72,6 +73,17 @@
   function _t(ru) {
     if (_chapterCfg.reportLang !== 'en') return ru;
     return Object.prototype.hasOwnProperty.call(CHART_I18N, ru) ? CHART_I18N[ru] : ru;
+  }
+  var _MONTHS_EN = { 'Январь':'January','Февраль':'February','Март':'March','Апрель':'April',
+    'Май':'May','Июнь':'June','Июль':'July','Август':'August','Сентябрь':'September',
+    'Октябрь':'October','Ноябрь':'November','Декабрь':'December' };
+  // Подписи серий («Март 2026», «R (Июнь 2026)») приходят из БД по-русски:
+  // словарём целиком не переводятся — заменяем название месяца внутри строки.
+  function _tLbl(s) {
+    if (_chapterCfg.reportLang !== 'en' || !s) return s;
+    var out = _t(s);
+    for (var ru in _MONTHS_EN) if (out.indexOf(ru) >= 0) out = out.split(ru).join(_MONTHS_EN[ru]);
+    return out;
   }
   var _maskCache = {};   // Кеш масок: key = "wellId|dateFrom|dateTo"
 
@@ -6103,7 +6115,7 @@
     if (style === 'hbar') horiz = true;
     else if (style === 'vbar') horiz = false;
     else horiz = (disp.eff_orientation || 'v') === 'h';
-    const cats = ser.map(s => s.label);
+    const cats = ser.map(s => _tLbl(s.label));
     const colors = ser.map(s => s.color);
     const cfg = { displaylogo: false, responsive: true, modeBarButtonsToRemove: ['lasso2d', 'select2d'] };
     // diff: сохранённый eff_diff_base — КАНОНИЧЕСКИЙ номер из селектора «Разница»
@@ -6148,7 +6160,9 @@
         const lbls = vals.map(x => x == null ? '' : x.toFixed(dec) + ' ' + unit);
         const bd = horiz ? { orientation: 'h', y: cats, x: vals } : { x: cats, y: vals };
         traces = [Object.assign({ type: 'bar', marker: { color: colors, line: { width: 0 } }, width: 0.6,
-          text: lbls, textposition: 'inside', insidetextanchor: horiz ? 'start' : 'middle', textfont: { size: 12, color: '#fff' }, cliponaxis: false,
+          // 'auto': у коротких столбцов (простой R/R★ ≈ 0) подпись не влезает
+          // внутрь — Plotly выносит её наружу. Иначе цифра нечитаема.
+          text: lbls, textposition: 'auto', insidetextanchor: horiz ? 'start' : 'middle', textfont: { size: 12, color: '#fff' }, cliponaxis: false,
           hovertemplate: '%{' + (horiz ? 'y' : 'x') + '}<br>%{' + (horiz ? 'x' : 'y') + ':.' + dec + 'f} ' + unit + '<extra></extra>' }, bd)];
         const shapes = [], anns = [];
         if (baseV != null) {
@@ -6157,9 +6171,17 @@
             shapes.push({ type: 'line', xref: 'x', yref: 'paper', x0: baseV, x1: baseV, y0: 0, y1: 1, line: { color: '#475569', width: 1.6, dash: 'dash' } });
             if (adV != null) shapes.push({ type: 'line', xref: 'x', yref: 'paper', x0: adV, x1: adV, y0: 0, y1: 1, line: { color: '#8b5cf6', width: 1.6, dash: 'dot' } });
           } else {
+            // Подпись линии базового значения — иначе пунктир читается
+            // как «просто линия» (замечание заказчика).
+            anns.push({ x: baseV, y: 1, xref: 'x', yref: 'paper', text: _t('Базовый'),
+                        showarrow: false, yanchor: 'bottom', xanchor: 'left', xshift: 3,
+                        font: { size: 10, color: '#475569' } });
             shapes.push({ type: 'rect', xref: 'paper', yref: 'y', x0: 0, x1: 1, y0: baseV, y1: maxV * 1.2, fillcolor: 'rgba(34,197,94,0.07)', line: { width: 0 }, layer: 'below' });
             shapes.push({ type: 'line', xref: 'paper', yref: 'y', x0: 0, x1: 1, y0: baseV, y1: baseV, line: { color: '#475569', width: 1.6, dash: 'dash' } });
             if (adV != null) shapes.push({ type: 'line', xref: 'paper', yref: 'y', x0: 0, x1: 1, y0: adV, y1: adV, line: { color: '#8b5cf6', width: 1.6, dash: 'dot' } });
+            anns.push({ x: 0, y: baseV, xref: 'paper', yref: 'y', text: _t('Базовый'),
+                        showarrow: false, xanchor: 'left', yanchor: 'bottom', yshift: 3,
+                        font: { size: 10, color: '#475569' } });
           }
           vals.forEach((v, k) => {
             if (k === effBaseIdx || v == null) return;
@@ -6176,15 +6198,18 @@
           const rI = ser.findIndex(s => s.kind === 'r');
           if (adV != null && rI >= 0 && vals[rI] != null) {
             const dAd = vals[rI] - adV;
-            const txtAd = (dAd >= 0 ? '+' : '') + dAd.toFixed(dec) + ' к Адапт.';
+            const txtAd = (dAd >= 0 ? '+' : '') + dAd.toFixed(dec) + _t(' к Адапт.');
             anns.push(horiz
-              ? { x: adV, y: cats[rI], text: txtAd, showarrow: false, xanchor: 'right', xshift: -6, font: { size: 10, color: '#8b5cf6' }, bgcolor: 'rgba(255,255,255,0.85)' }
+              ? { x: adV, y: cats[rI], text: txtAd, showarrow: false, xanchor: 'right', xshift: -6, yshift: -15, font: { size: 11, color: '#8b5cf6' }, bgcolor: 'rgba(255,255,255,0.85)' }
               : { x: cats[rI], y: adV, text: txtAd, showarrow: false, yanchor: 'top', yshift: -6, font: { size: 10, color: '#8b5cf6' }, bgcolor: 'rgba(255,255,255,0.85)' });
           }
         }
         layout = Object.assign({ font: { size: 13 }, showlegend: false, bargap: 0.45, plot_bgcolor: '#fff', paper_bgcolor: '#fff', shapes: shapes, annotations: anns,
-          title: { text: 'Эффект относительно базы (' + cats[effBaseIdx] + ')'
-                        + (adV != null ? '; пунктир — ' + cats[adI] : ''),
+          // Без uniformtext Plotly сжимает подпись внутри бара до нечитаемого
+          // размера, когда бар тонкий. mode:'show' — не сжимать, показывать как есть.
+          uniformtext: { mode: 'show', minsize: 11 },
+          title: { text: _t('Эффект относительно базы (') + cats[effBaseIdx] + ')'
+                        + (adV != null ? _t('; пунктир — ') + cats[adI] : ''),
                    font: { size: 12, color: '#475569' } } }, axes(unit));
         layout.margin = horiz ? { l: 8, r: 160, t: 30, b: 30 } : { l: 56, r: 16, t: 42, b: 56 };
         try { Plotly.newPlot(el, traces, layout, cfg); } catch (e) { console.warn('eff diff ' + suffix, e); }

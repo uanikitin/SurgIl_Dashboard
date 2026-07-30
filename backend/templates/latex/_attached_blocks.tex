@@ -30,6 +30,39 @@
   'tile_rbd':       'RBD (КИВ)',
   'u_flow':         'тыс.м³/сут',
   'u_dp':           'кгс/см$^2$',
+  'ev_period':      'События за период',
+  'purge_full':     'Полные циклы продувки',
+  'ev_other':       'Прочие события',
+  'seg_params':     'Параметры сегментов',
+  'ext_metrics':    'Расширенные показатели периода',
+  'avg_seg':        'Ср. сегмент:',
+  'u_days':         'дн.',
+  'n_segments':     'Сегментов:',
+  'n_points':       'Точек:',
+  'opt_interval_full': 'Оптимальный интервал:',
+  'mode_struct':    'Структура режима:',
+  'm_rise':         'Рост', 'm_stable': 'Стаб.', 'm_decline': 'Спад',
+  'u_d':            'дн',
+  'top_segs':       'сегментов:', 'seg_short': 'Сег.',
+  'top_pfx':        'ТОП-',
+  'h_meanv':        'Среднее:', 'h_medianv': 'Медиана:',
+  'h_well':         'Скважина:', 'h_periodv': 'Период:',
+  'r_rbd_pct':      'КИВ, \\%',
+  'window':         'Окно:',
+  'u_flow_tex':     'тыс.м$^3$/сут',
+  'q_med':          '$Q$ мед.:', 'corr_int': 'Corr(интервал$\\leftrightarrow$Score):',
+  'h_minv':         'Мин:', 'h_maxv': 'Макс:',
+  'r_window':       'окно R★',
+  'h_period':       'Период', 'h_days': 'Дн.', 'h_slope': 'Накл.',
+  'h_down':         'Прост.', 'h_work_pct': 'Раб., \\%',
+  'h_p_line':       'P шл', 'h_p_tube': 'P уст',
+  'h_q_tot':        'Q общ', 'h_q_work': 'Q раб',
+  'h_slope_h':      'Накл./час', 'h_slope_d': 'Накл./день', 'h_dir': 'Напр.',
+  'r_p_tube_med':   '$P_\\text{тр}$ (медиана), кгс/см$^2$',
+  'r_p_line_med':   '$P_\\text{лин}$ (медиана), кгс/см$^2$',
+  'r_dp_med':       '$\\Delta P$ (медиана), кгс/см$^2$',
+  'r_q_med':        '$Q$ медианный, тыс.м$^3$/сут',
+  'r_q_avg':        '$Q$ средний, тыс.м$^3$/сут',
   'u_cycles':       'циклов',
   'u_rbd':          'использование времени',
   'fig':            'Рис.',
@@ -156,6 +189,39 @@
   'tile_rbd':       'RBD (time utilisation)',
   'u_flow':         '10³ m³/day',
   'u_dp':           'kgf/cm$^2$',
+  'ev_period':      'Events during the period',
+  'purge_full':     'Complete blowdown cycles',
+  'ev_other':       'Other events',
+  'seg_params':     'Segment parameters',
+  'ext_metrics':    'Extended period indicators',
+  'avg_seg':        'Avg. segment:',
+  'u_days':         'd',
+  'n_segments':     'Segments:',
+  'n_points':       'Points:',
+  'opt_interval_full': 'Optimal interval:',
+  'mode_struct':    'Regime structure:',
+  'm_rise':         'Rise', 'm_stable': 'Stable', 'm_decline': 'Decline',
+  'u_d':            'd',
+  'top_segs':       'segments:', 'seg_short': 'Seg.',
+  'top_pfx':        'TOP-',
+  'h_meanv':        'Mean:', 'h_medianv': 'Median:',
+  'h_well':         'Well:', 'h_periodv': 'Period:',
+  'r_rbd_pct':      'RBD, \\%',
+  'window':         'Window:',
+  'u_flow_tex':     '10$^3$ m$^3$/day',
+  'q_med':          '$Q$ med.:', 'corr_int': 'Corr(interval$\\leftrightarrow$Score):',
+  'h_minv':         'Min:', 'h_maxv': 'Max:',
+  'r_window':       'R★ window',
+  'h_period':       'Period', 'h_days': 'Days', 'h_slope': 'Slope',
+  'h_down':         'Down', 'h_work_pct': 'Work, \\%',
+  'h_p_line':       'P line', 'h_p_tube': 'P wh',
+  'h_q_tot':        'Q tot', 'h_q_work': 'Q work',
+  'h_slope_h':      'Slope/h', 'h_slope_d': 'Slope/day', 'h_dir': 'Dir.',
+  'r_p_tube_med':   '$P_\\text{tub}$ (median), kgf/cm$^2$',
+  'r_p_line_med':   '$P_\\text{line}$ (median), kgf/cm$^2$',
+  'r_dp_med':       '$\\Delta P$ (median), kgf/cm$^2$',
+  'r_q_med':        '$Q$ median, 10$^3$ m$^3$/day',
+  'r_q_avg':        '$Q$ mean, 10$^3$ m$^3$/day',
   'u_cycles':       'cycles',
   'u_rbd':          'time utilisation',
   'fig':            'Fig.',
@@ -334,29 +400,29 @@
 
 %# Таблица 2.1. Параметры измерительных датчиков
 \BLOCK{ if ab.show_sensor_table and not _brief }
-{\footnotesize\textbf{Табл.~2.1. Параметры измерительных датчиков (SMOD)}}
+{\footnotesize\textbf{\VAR{_T.tab}~2.1. \BLOCK{ if _lang == 'en' }Measurement sensor parameters (SMOD)\BLOCK{ else }Параметры измерительных датчиков (SMOD)\BLOCK{ endif }}}
 \vspace{0.1em}
 
 {\footnotesize
 \begin{tabularx}{\textwidth}{|X|R{6cm}|}
 \hline
-\textbf{Параметр датчика} & \textbf{Значение} \\
+\BLOCK{ if _lang == 'en' }\textbf{Sensor parameter} & \textbf{Value}\BLOCK{ else }\textbf{Параметр датчика} & \textbf{Значение}\BLOCK{ endif } \\
 \hline
-Напряжение питания & 3.6~В DC, литий-ионный батарейный источник \\
+\BLOCK{ if _lang == 'en' }Supply voltage & 3.6~V DC, lithium-ion battery source\BLOCK{ else }Напряжение питания & 3.6~В DC, литий-ионный батарейный источник\BLOCK{ endif } \\
 \hline
-Диапазон давления & $-0.1$--6 МПа \\
+\BLOCK{ if _lang == 'en' }Pressure range & $-0.1$--6 MPa\BLOCK{ else }Диапазон давления & $-0.1$--6 МПа\BLOCK{ endif } \\
 \hline
-Ток возбуждения & 0.2 мА \\
+\BLOCK{ if _lang == 'en' }Excitation current & 0.2 mA\BLOCK{ else }Ток возбуждения & 0.2 мА\BLOCK{ endif } \\
 \hline
-Интерфейс связи & беспроводной сигнал (wireless) \\
+\BLOCK{ if _lang == 'en' }Communication interface & wireless signal\BLOCK{ else }Интерфейс связи & беспроводной сигнал (wireless)\BLOCK{ endif } \\
 \hline
-Рабочая температура & $-20$--60 $^\circ$C \\
+\BLOCK{ if _lang == 'en' }Operating temperature & $-20$--60 $^\circ$C\BLOCK{ else }Рабочая температура & $-20$--60 $^\circ$C\BLOCK{ endif } \\
 \hline
-Рабочая влажность & 0--80 \% RH \\
+\BLOCK{ if _lang == 'en' }Operating humidity & 0--80 \% RH\BLOCK{ else }Рабочая влажность & 0--80 \% RH\BLOCK{ endif } \\
 \hline
-Точность измерения & 0.5 \% FS \\
+\BLOCK{ if _lang == 'en' }Measurement accuracy & 0.5 \% FS\BLOCK{ else }Точность измерения & 0.5 \% FS\BLOCK{ endif } \\
 \hline
-Интервал между измерениями & 60 сек \\
+\BLOCK{ if _lang == 'en' }Measurement interval & 60 s\BLOCK{ else }Интервал между измерениями & 60 сек\BLOCK{ endif } \\
 \hline
 \end{tabularx}
 }
@@ -489,7 +555,7 @@ $\to$ NaN, интерполяция); сглаживание фильтром С
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{\VAR{plotly_charts[k_pres]}}
-\caption*{{\footnotesize Рис.~\VAR{_figpfx}\VAR{loop.index}.1. Динамика устьевого и линейного давления за период адаптации.
+\caption*{{\footnotesize \VAR{_T.fig}~\VAR{_figpfx}\VAR{loop.index}.1. Динамика устьевого и линейного давления за период адаптации.
 Вертикальные линии — продувки, точки — вбросы реагента.}}
 \end{figure}
 \BLOCK{ elif ab.chart_pressures }
@@ -497,7 +563,7 @@ $\to$ NaN, интерполяция); сглаживание фильтром С
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{\VAR{ab.chart_pressures}}
-\caption*{{\footnotesize Рис.~\VAR{_figpfx}\VAR{loop.index}.1. Динамика устьевого и линейного давления за период адаптации.
+\caption*{{\footnotesize \VAR{_T.fig}~\VAR{_figpfx}\VAR{loop.index}.1. Динамика устьевого и линейного давления за период адаптации.
 Вертикальные линии — продувки, точки — вбросы реагента.}}
 \end{figure}
 \BLOCK{ endif }
@@ -508,7 +574,7 @@ $\to$ NaN, интерполяция); сглаживание фильтром С
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{\VAR{plotly_charts[k_dp]}}
-\caption*{{\footnotesize Рис.~\VAR{_figpfx}\VAR{loop.index}.2. Перепад давления ($\Delta P = P$ устье $- P$ линия).
+\caption*{{\footnotesize \VAR{_T.fig}~\VAR{_figpfx}\VAR{loop.index}.2. Перепад давления ($\Delta P = P$ устье $- P$ линия).
 Рост $\Delta P$ указывает на увеличение дебита; снижение — на возможное накопление жидкости.}}
 \end{figure}
 \BLOCK{ elif ab.chart_dp }
@@ -516,7 +582,7 @@ $\to$ NaN, интерполяция); сглаживание фильтром С
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{\VAR{ab.chart_dp}}
-\caption*{{\footnotesize Рис.~\VAR{_figpfx}\VAR{loop.index}.2. Перепад давления ($\Delta P = P$ устье $- P$ линия).
+\caption*{{\footnotesize \VAR{_T.fig}~\VAR{_figpfx}\VAR{loop.index}.2. Перепад давления ($\Delta P = P$ устье $- P$ линия).
 Рост $\Delta P$ указывает на увеличение дебита; снижение — на возможное накопление жидкости.}}
 \end{figure}
 \BLOCK{ endif }
@@ -527,14 +593,14 @@ $\to$ NaN, интерполяция); сглаживание фильтром С
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{\VAR{plotly_charts[k_flow]}}
-\caption*{{\footnotesize Рис.~\VAR{_figpfx}\VAR{loop.index}.3. Расчётный дебит газа по показаниям датчиков давления.}}
+\caption*{{\footnotesize \VAR{_T.fig}~\VAR{_figpfx}\VAR{loop.index}.3. Расчётный дебит газа по показаниям датчиков давления.}}
 \end{figure}
 \BLOCK{ elif ab.chart_flow }
 \vspace{0.2em}
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{\VAR{ab.chart_flow}}
-\caption*{{\footnotesize Рис.~\VAR{_figpfx}\VAR{loop.index}.3. Расчётный дебит газа по показаниям датчиков давления.}}
+\caption*{{\footnotesize \VAR{_T.fig}~\VAR{_figpfx}\VAR{loop.index}.3. Расчётный дебит газа по показаниям датчиков давления.}}
 \end{figure}
 \BLOCK{ endif }
 \BLOCK{ endif }
@@ -547,7 +613,7 @@ $\to$ NaN, интерполяция); сглаживание фильтром С
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{\VAR{plotly_charts[k_down]}}
-\caption*{{\footnotesize Рис.~\VAR{_figpfx}\VAR{loop.index}.4. Рабочее и нерабочее время по суткам.
+\caption*{{\footnotesize \VAR{_T.fig}~\VAR{_figpfx}\VAR{loop.index}.4. Рабочее и нерабочее время по суткам.
 Зелёным (полупрозрачно) — часы работы, красным — простой; высота столбца — число часов с данными за сутки.}}
 \end{figure}
 \BLOCK{ endif }
@@ -659,7 +725,7 @@ $\to$ NaN, интерполяция); сглаживание фильтром С
 {\footnotesize \VAR{_T.appendix_ref} (\VAR{ab.events_count}) \VAR{_T.appendix_in} \textbf{\VAR{_T.appendix1}}.\par}
 \BLOCK{ else }
 \BLOCK{ set _t.n = _t.n + 1 }
-{\scriptsize \textbf{Табл.~\VAR{_secpfx}\VAR{loop.index}.\VAR{_t.n}.} События за период (\VAR{ab.events_count}).}\\
+{\scriptsize \textbf{\VAR{_T.tab}~\VAR{_secpfx}\VAR{loop.index}.\VAR{_t.n}.} \VAR{_T.ev_period} (\VAR{ab.events_count}).}\\
 {\scriptsize \VAR{_T.ev_hint}}
 \vspace{0.2em}
 
@@ -732,7 +798,7 @@ $\to$ NaN, интерполяция); сглаживание фильтром С
 %# Название таблицы (\\), пояснение, ПУСТАЯ СТРОКА (конец абзаца), затем таблица —
 %# как у стат-таблицы. Без пустой строки tabularx вставал inline и вылезал за поля.
 \BLOCK{ set _t.n = _t.n + 1 }
-{\footnotesize\textbf{Табл.~\VAR{_secpfx}\VAR{loop.index}.\VAR{_t.n}. Полные циклы продувки} (\VAR{ab.purge_complete_count}).}\\
+{\footnotesize\textbf{\VAR{_T.tab}~\VAR{_secpfx}\VAR{loop.index}.\VAR{_t.n}. \VAR{_T.purge_full}} (\VAR{ab.purge_complete_count}).}\\
 {\scriptsize \VAR{_T.purge_tab_hint}}
 \vspace{0.12em}
 
@@ -753,7 +819,7 @@ $\to$ NaN, интерполяция); сглаживание фильтром С
 \BLOCK{ endif }
 \BLOCK{ if ab.has_purge_other }
 \BLOCK{ set _t.n = _t.n + 1 }
-{\footnotesize\textbf{Табл.~\VAR{_secpfx}\VAR{loop.index}.\VAR{_t.n}. Прочие события} (\VAR{ab.purge_other_count}).}\\
+{\footnotesize\textbf{\VAR{_T.tab}~\VAR{_secpfx}\VAR{loop.index}.\VAR{_t.n}. \VAR{_T.ev_other}} (\VAR{ab.purge_other_count}).}\\
 {\scriptsize \VAR{_T.other_tab_hint}}
 \vspace{0.12em}
 
@@ -845,7 +911,7 @@ $\to$ NaN, интерполяция); сглаживание фильтром С
 \hline
 \rowcolor[HTML]{f3f4f6}
 %# Заголовки — 2-строчные (\shortstack), чтобы длинные метки не рвались переносом.
-\textbf{Показатель}\BLOCK{ for h in ab.cmp_headers } & \VAR{h}\BLOCK{ endfor } \\
+\textbf{\VAR{_T.h_metric}}\BLOCK{ for h in ab.cmp_headers } & \VAR{h}\BLOCK{ endfor } \\
 \hline
 %% for row in ab.cmp_rich
 \BLOCK{ if row.section }
@@ -986,8 +1052,8 @@ $P$ лин: \VAR{ab.p_line_trend_dir} (\VAR{ab.p_line_trend_slope_fmt}~кгс/с
 \textbf{\VAR{_T.opt_interval}} \VAR{ab.opt_date_from}~--~\VAR{ab.opt_date_to}
 \BLOCK{if ab.opt_duration_label}(\VAR{ab.opt_duration_label})\BLOCK{endif}.
 \BLOCK{if ab.opt_score_fmt != '---'}Score: \textbf{\VAR{ab.opt_score_fmt}}.\BLOCK{endif}
-$Q$ мед.: \VAR{ab.opt_flow_median_fmt}~тыс.м$^3$/сут,
-$\Delta P$: \VAR{ab.opt_dp_median_fmt}~кгс/см$^2$.
+\VAR{_T.q_med} \VAR{ab.opt_flow_median_fmt}~\VAR{_T.u_flow_tex},
+$\Delta P$: \VAR{ab.opt_dp_median_fmt}~\VAR{_T.u_dp}.
 
 \vspace{0.15em}
 {\scriptsize \VAR{_T.opt_method}}
@@ -997,25 +1063,25 @@ $\Delta P$: \VAR{ab.opt_dp_median_fmt}~кгс/см$^2$.
 %# ─── Расширенные метрики периода (extended_metrics) ───
 \BLOCK{ if ab.extended_metrics and ab.extended_metrics.has_data }
 \vspace{0.3em}
-{\footnotesize\textbf{Расширенные показатели периода}}\\
+{\footnotesize\textbf{\VAR{_T.ext_metrics}}}\\
 \vspace{0.15em}
 {\footnotesize
 \textbf{Stability Score:} \textcolor{\VAR{ab.extended_metrics.stability_color}}{\textbf{\VAR{ab.extended_metrics.stability_score}/100}}
 (\VAR{ab.extended_metrics.stability_interpretation_tex}) \quad
 \textbf{Recovery Index:} \VAR{ab.extended_metrics.recovery_index_fmt}
 (\VAR{ab.extended_metrics.ri_interpretation_tex}) \quad
-\textbf{Ср. сегмент:} \VAR{ab.extended_metrics.avg_segment_days_fmt}~дн.
+\textbf{\VAR{_T.avg_seg}} \VAR{ab.extended_metrics.avg_segment_days_fmt}~\VAR{_T.u_days}
 
 \vspace{0.15em}
-\textbf{Структура режима:} Рост~\VAR{ab.extended_metrics.mode_rise_days}~дн,
-Стаб.~\VAR{ab.extended_metrics.mode_stable_days}~дн,
-Спад~\VAR{ab.extended_metrics.mode_decline_days}~дн.
+\textbf{\VAR{_T.mode_struct}} \VAR{_T.m_rise}~\VAR{ab.extended_metrics.mode_rise_days}~\VAR{_T.u_d},
+\VAR{_T.m_stable}~\VAR{ab.extended_metrics.mode_stable_days}~\VAR{_T.u_d},
+\VAR{_T.m_decline}~\VAR{ab.extended_metrics.mode_decline_days}~\VAR{_T.u_d}.
 
 \BLOCK{ if ab.extended_metrics.top_list|length > 0 }
 \vspace{0.15em}
-\textbf{ТОП-\VAR{ab.extended_metrics.top_list|length} сегментов:}
+\textbf{\VAR{_T.top_pfx}\VAR{ab.extended_metrics.top_list|length} \VAR{_T.top_segs}}
 \BLOCK{ for ts in ab.extended_metrics.top_list }
-Сег.~\VAR{ts.n} (\VAR{ts.start}~--~\VAR{ts.end}, \VAR{ts.days}~дн) Score=\VAR{ts.score}\BLOCK{ if not loop.last }; \BLOCK{ endif }
+\VAR{_T.seg_short}~\VAR{ts.n} (\VAR{ts.start}~--~\VAR{ts.end}, \VAR{ts.days}~\VAR{_T.u_d}) Score=\VAR{ts.score}\BLOCK{ if not loop.last }; \BLOCK{ endif }
 \BLOCK{ endfor }
 \BLOCK{ endif }
 }
@@ -1058,7 +1124,7 @@ $\Delta P$: \VAR{ab.opt_dp_median_fmt}~кгс/см$^2$.
 {\footnotesize
 \textbf{Метрика:} \VAR{ab.metric_label} \quad
 \textbf{Метод тренда:} \VAR{ab.method_label} \quad
-\textbf{Сегментов:} \VAR{ab.segments|length}
+\textbf{\VAR{_T.n_segments}} \VAR{ab.segments|length}
 \BLOCK{ if ab.comment }
 
 {\itshape \VAR{ab.comment}\par}
@@ -1075,7 +1141,7 @@ $\Delta P$: \VAR{ab.opt_dp_median_fmt}~кгс/см$^2$.
 \hline
 \textbf{Сегмент} & \textbf{Длит.} & \textbf{N} &
 \textbf{Ср.} & \textbf{Мед.} & \textbf{Мин} & \textbf{Макс} &
-\textbf{Накл./час} & \textbf{Накл./день} & \textbf{Напр.} & \textbf{$R^2$} \\
+\textbf{\VAR{_T.h_slope_h}} & \textbf{\VAR{_T.h_slope_d}} & \textbf{\VAR{_T.h_dir}} & \textbf{$R^2$} \\
 \hline
 %% for s in ab.segments
 \VAR{s.letter}.~\VAR{s.source} & \VAR{s.duration} & \VAR{s.n}
@@ -1095,7 +1161,7 @@ $\Delta P$: \VAR{ab.opt_dp_median_fmt}~кгс/см$^2$.
 \begin{center}
 \includegraphics[width=\textwidth,height=0.22\textheight,keepaspectratio]{\VAR{plotly_charts[k_timeline]}}
 \end{center}
-{\scriptsize \textbf{Рис.~\VAR{_secpfx}\VAR{loop.index}.1.} Выбранные участки: полная кривая (\VAR{ab.metric_label}) с выделением сегментов.}
+{\scriptsize \textbf{\VAR{_T.fig}~\VAR{_secpfx}\VAR{loop.index}.1.} Выбранные участки: полная кривая (\VAR{ab.metric_label}) с выделением сегментов.}
 \BLOCK{ endif }
 
 %# ─── Сравнительный график (cmpchart) — приоритет Plotly, затем matplotlib ───
@@ -1109,9 +1175,9 @@ $\Delta P$: \VAR{ab.opt_dp_median_fmt}~кгс/см$^2$.
 \end{center}
 %# Нумерация рисунка: если timeline есть → .2, иначе .1
 \BLOCK{ if plotly_charts.get(k_timeline) }
-{\scriptsize \textbf{Рис.~\VAR{_secpfx}\VAR{loop.index}.2.} Сравнение участков (\VAR{ab.metric_label}). Кривые совмещены по началу; пунктир --- тренд (\VAR{ab.method_label}).}
+{\scriptsize \textbf{\VAR{_T.fig}~\VAR{_secpfx}\VAR{loop.index}.2.} Сравнение участков (\VAR{ab.metric_label}). Кривые совмещены по началу; пунктир --- тренд (\VAR{ab.method_label}).}
 \BLOCK{ else }
-{\scriptsize \textbf{Рис.~\VAR{_secpfx}\VAR{loop.index}.1.} Сравнение участков (\VAR{ab.metric_label}). Кривые совмещены по началу; пунктир --- тренд (\VAR{ab.method_label}).}
+{\scriptsize \textbf{\VAR{_T.fig}~\VAR{_secpfx}\VAR{loop.index}.1.} Сравнение участков (\VAR{ab.metric_label}). Кривые совмещены по началу; пунктир --- тренд (\VAR{ab.method_label}).}
 \BLOCK{ endif }
 \BLOCK{ elif ab.chart_path }
 %# Fallback: matplotlib-версия (для совместимости со старыми сборками)
@@ -1120,9 +1186,9 @@ $\Delta P$: \VAR{ab.opt_dp_median_fmt}~кгс/см$^2$.
 \includegraphics[width=\textwidth,height=0.30\textheight,keepaspectratio]{\VAR{ab.chart_path}}
 \end{center}
 \BLOCK{ if plotly_charts.get(k_timeline) }
-{\scriptsize \textbf{Рис.~\VAR{_secpfx}\VAR{loop.index}.2.} Сравнение участков (\VAR{ab.metric_label}). Кривые совмещены по началу; пунктир --- тренд (\VAR{ab.method_label}).}
+{\scriptsize \textbf{\VAR{_T.fig}~\VAR{_secpfx}\VAR{loop.index}.2.} Сравнение участков (\VAR{ab.metric_label}). Кривые совмещены по началу; пунктир --- тренд (\VAR{ab.method_label}).}
 \BLOCK{ else }
-{\scriptsize \textbf{Рис.~\VAR{_secpfx}\VAR{loop.index}.1.} Сравнение участков (\VAR{ab.metric_label}). Кривые совмещены по началу; пунктир --- тренд (\VAR{ab.method_label}).}
+{\scriptsize \textbf{\VAR{_T.fig}~\VAR{_secpfx}\VAR{loop.index}.1.} Сравнение участков (\VAR{ab.metric_label}). Кривые совмещены по началу; пунктир --- тренд (\VAR{ab.method_label}).}
 \BLOCK{ endif }
 \BLOCK{ endif }
 \BLOCK{ else }
@@ -1149,7 +1215,7 @@ $\Delta P$: \VAR{ab.opt_dp_median_fmt}~кгс/см$^2$.
 {\scriptsize
 \begin{tabularx}{\textwidth}{|X|R{2.2cm}|*{\VAR{ab.cmp_targets|length}}{R{2.7cm}|}}
 \hline
-\textbf{Показатель} & \shortstack[r]{\textbf{\VAR{ab.cmp_current_label}}\\[-1pt]{\tiny \VAR{ab.cmp_current_sub}}}
+\textbf{\VAR{_T.h_metric}} & \shortstack[r]{\textbf{\VAR{ab.cmp_current_label}}\\[-1pt]{\tiny \VAR{ab.cmp_current_sub}}}
 %% for c in ab.cmp_targets
  & \shortstack[r]{\textbf{\VAR{c.label}}\\[-1pt]{\tiny \VAR{c.sublabel}}}
 %% endfor
@@ -1177,7 +1243,7 @@ $\Delta P$: \VAR{ab.opt_dp_median_fmt}~кгс/см$^2$.
 {\scriptsize
 \begin{tabularx}{\textwidth}{|X|R{2.2cm}|*{\VAR{ab.cmp_targets|length}}{R{2.7cm}|}}
 \hline
-\textbf{Показатель} & \shortstack[r]{\textbf{\VAR{ab.cmp_current_label}}\\[-1pt]{\tiny \VAR{ab.cmp_current_sub}}}
+\textbf{\VAR{_T.h_metric}} & \shortstack[r]{\textbf{\VAR{ab.cmp_current_label}}\\[-1pt]{\tiny \VAR{ab.cmp_current_sub}}}
 %% for c in ab.cmp_targets
  & \shortstack[r]{\textbf{\VAR{c.label}}\\[-1pt]{\tiny \VAR{c.sublabel}}}
 %% endfor
@@ -1203,19 +1269,19 @@ $\Delta P$: \VAR{ab.opt_dp_median_fmt}~кгс/см$^2$.
 \BLOCK{ if plotly_charts.get(k_pcq) }
 \begin{figure}[H]\centering
 \includegraphics[width=0.8\textwidth]{\VAR{plotly_charts[k_pcq]}}
-\caption*{{\footnotesize \textbf{Рис.~\VAR{_secpfx}\VAR{loop.index}.1.} Дебит $Q$ (тыс.м$^3$/сут) по источникам --- больше лучше.}}
+\caption*{{\footnotesize \textbf{\VAR{_T.fig}~\VAR{_secpfx}\VAR{loop.index}.1.} Дебит $Q$ (тыс.м$^3$/сут) по источникам --- больше лучше.}}
 \end{figure}
 \BLOCK{ endif }
 \BLOCK{ if plotly_charts.get(k_pcdp) }
 \begin{figure}[H]\centering
 \includegraphics[width=0.8\textwidth]{\VAR{plotly_charts[k_pcdp]}}
-\caption*{{\footnotesize \textbf{Рис.~\VAR{_secpfx}\VAR{loop.index}.2.} Перепад $\Delta P$ (кгс/см$^2$) по источникам --- рост = вынос воды.}}
+\caption*{{\footnotesize \textbf{\VAR{_T.fig}~\VAR{_secpfx}\VAR{loop.index}.2.} Перепад $\Delta P$ (кгс/см$^2$) по источникам --- рост = вынос воды.}}
 \end{figure}
 \BLOCK{ endif }
 \BLOCK{ if plotly_charts.get(k_pcdown) }
 \begin{figure}[H]\centering
 \includegraphics[width=0.8\textwidth]{\VAR{plotly_charts[k_pcdown]}}
-\caption*{{\footnotesize \textbf{Рис.~\VAR{_secpfx}\VAR{loop.index}.3.} Нерабочее время / простой (ч) по источникам --- меньше лучше.}}
+\caption*{{\footnotesize \textbf{\VAR{_T.fig}~\VAR{_secpfx}\VAR{loop.index}.3.} Нерабочее время / простой (ч) по источникам --- меньше лучше.}}
 \end{figure}
 \BLOCK{ endif }
 \BLOCK{ endif }
@@ -1227,13 +1293,13 @@ $\Delta P$: \VAR{ab.opt_dp_median_fmt}~кгс/см$^2$.
 \BLOCK{ if plotly_charts.get(k_pc_purge_cnt) }
 \begin{figure}[H]\centering
 \includegraphics[width=0.8\textwidth]{\VAR{plotly_charts[k_pc_purge_cnt]}}
-\caption*{{\footnotesize \textbf{Рис.~\VAR{_secpfx}\VAR{loop.index}.4.} Количество продувок (детекция) по источникам --- меньше лучше.}}
+\caption*{{\footnotesize \textbf{\VAR{_T.fig}~\VAR{_secpfx}\VAR{loop.index}.4.} Количество продувок (детекция) по источникам --- меньше лучше.}}
 \end{figure}
 \BLOCK{ endif }
 \BLOCK{ if plotly_charts.get(k_pc_purge_q) }
 \begin{figure}[H]\centering
 \includegraphics[width=0.8\textwidth]{\VAR{plotly_charts[k_pc_purge_q]}}
-\caption*{{\footnotesize \textbf{Рис.~\VAR{_secpfx}\VAR{loop.index}.5.} Качество продувок: время стравливания + набора (ч) по источникам --- меньше лучше.}}
+\caption*{{\footnotesize \textbf{\VAR{_T.fig}~\VAR{_secpfx}\VAR{loop.index}.5.} Качество продувок: время стравливания + набора (ч) по источникам --- меньше лучше.}}
 \end{figure}
 \BLOCK{ endif }
 \BLOCK{ endif }
@@ -1254,13 +1320,13 @@ $\Delta P$: \VAR{ab.opt_dp_median_fmt}~кгс/см$^2$.
 
 %# ─── Оптимальное окно R★ ───
 \BLOCK{ if ab.kind == 'optimal_window' }
-\subsubsection*{\VAR{_secpfx}\VAR{loop.index}. \VAR{ab.title} {\small\textmd{(окно R★)}}}
+\subsubsection*{\VAR{_secpfx}\VAR{loop.index}. \VAR{ab.title} {\small\textmd{(\VAR{_T.r_window})}}}
 
 {\footnotesize\itshape \VAR{_T.opt_goal} \VAR{ab.regime_from}~--~\VAR{ab.regime_to}.\par}
 \vspace{0.2em}
 
 {\footnotesize
-\textbf{Окно:} \VAR{ab.regime_from}~--~\VAR{ab.regime_to}\BLOCK{ if ab.duration_label } (\VAR{ab.duration_label})\BLOCK{ endif }.
+\textbf{\VAR{_T.window}} \VAR{ab.regime_from}~--~\VAR{ab.regime_to}\BLOCK{ if ab.duration_label } (\VAR{ab.duration_label})\BLOCK{ endif }.
 \BLOCK{ if ab.comment }
 
 {\itshape \VAR{ab.comment}\par}
@@ -1272,17 +1338,17 @@ $\Delta P$: \VAR{ab.opt_dp_median_fmt}~кгс/см$^2$.
 {\footnotesize
 \begin{tabularx}{\textwidth}{|X|R{3.5cm}|}
 \hline
-$P_\text{тр}$ (медиана), кгс/см$^2$ & \VAR{ab.p_tube_median_fmt} \\
+\VAR{_T.r_p_tube_med} & \VAR{ab.p_tube_median_fmt} \\
 \hline
-$P_\text{лин}$ (медиана), кгс/см$^2$ & \VAR{ab.p_line_median_fmt} \\
+\VAR{_T.r_p_line_med} & \VAR{ab.p_line_median_fmt} \\
 \hline
-$\Delta P$ (медиана), кгс/см$^2$ & \VAR{ab.dp_median_fmt} \\
+\VAR{_T.r_dp_med} & \VAR{ab.dp_median_fmt} \\
 \hline
-$Q$ медианный, тыс.м$^3$/сут & \VAR{ab.flow_median_fmt} \\
+\VAR{_T.r_q_med} & \VAR{ab.flow_median_fmt} \\
 \hline
-$Q$ средний, тыс.м$^3$/сут & \VAR{ab.flow_avg_fmt} \\
+\VAR{_T.r_q_avg} & \VAR{ab.flow_avg_fmt} \\
 \hline
-КИВ, \% & \VAR{ab.utilization_pct_fmt} \\
+\VAR{_T.r_rbd_pct} & \VAR{ab.utilization_pct_fmt} \\
 \hline
 Score & \VAR{ab.score_fmt} \\
 \hline
@@ -1491,15 +1557,15 @@ Score & \VAR{ab.score_fmt} \\
 \VAR{ab.periodicity.n} \VAR{_T.per_n1} \VAR{ab.periodicity.n_inj} \VAR{_T.per_n2}
 \VAR{_T.per_cv} \textbf{\VAR{ab.periodicity.regime}}.\par
 \vspace{0.2em}
-\textbf{Среднее:} \VAR{ab.periodicity.mean_fmt} \quad
-\textbf{Медиана:} \VAR{ab.periodicity.median_fmt} \quad
-\textbf{Мин:} \VAR{ab.periodicity.min_fmt} \quad
-\textbf{Макс:} \VAR{ab.periodicity.max_fmt} \quad
+\textbf{\VAR{_T.h_meanv}} \VAR{ab.periodicity.mean_fmt} \quad
+\textbf{\VAR{_T.h_medianv}} \VAR{ab.periodicity.median_fmt} \quad
+\textbf{\VAR{_T.h_minv}} \VAR{ab.periodicity.min_fmt} \quad
+\textbf{\VAR{_T.h_maxv}} \VAR{ab.periodicity.max_fmt} \quad
 \textbf{σ:} \VAR{ab.periodicity.sd_fmt} \quad
 \textbf{CV:} \VAR{ab.periodicity.cv_fmt}\par
 \vspace{0.1em}
-\textbf{Corr(интервал$\leftrightarrow$Score):} \VAR{ab.periodicity.corr_str} \quad
-\textbf{Оптимальный интервал:} \VAR{ab.periodicity.opt_interval}\par}
+\textbf{\VAR{_T.corr_int}} \VAR{ab.periodicity.corr_str} \quad
+\textbf{\VAR{_T.opt_interval_full}} \VAR{ab.periodicity.opt_interval}\par}
 
 %# Анализ периодичности (парность с HTML «Анализ периодичности»)
 \BLOCK{ if ab.periodicity.analysis and ab.periodicity.analysis|length > 0 }
@@ -1562,7 +1628,7 @@ Score & \VAR{ab.score_fmt} \\
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{\VAR{plotly_charts[k_ivscore]}}
-\caption*{{\footnotesize \textbf{Рис.~\VAR{_secpfx}\VAR{loop.index}.3b. Score ИРВ по номеру интервала.}
+\caption*{{\footnotesize \textbf{\VAR{_T.fig}~\VAR{_secpfx}\VAR{loop.index}.3b. Score ИРВ по номеру интервала.}
 \textit{Как читать:} ось~$X$ — номер интервала (синхронно с диаграммой выше), ось~$Y$ — Score
 ИРВ, следующего за интервалом. Показывает связь длительности интервала с эффективностью.}}
 \end{figure}
@@ -1573,7 +1639,7 @@ Score & \VAR{ab.score_fmt} \\
 %# brief: детализация по вбросам — DROP (дублирует сводную таблицу выше).
 \BLOCK{ if ab.irv_details and ab.irv_details|length > 0 and not _brief }
 \vspace{0.4em}
-{\scriptsize \textbf{Табл.~\VAR{_secpfx}\VAR{loop.index}.3.} Детализация по интервалам реагентного воздействия (ИРВ) (\VAR{ab.irv_details|length} строк).}
+{\scriptsize \textbf{\VAR{_T.tab}~\VAR{_secpfx}\VAR{loop.index}.3.} Детализация по интервалам реагентного воздействия (ИРВ) (\VAR{ab.irv_details|length} строк).}
 \vspace{0.2em}
 
 {\scriptsize
@@ -1611,7 +1677,7 @@ Score & \VAR{ab.score_fmt} \\
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.30\textwidth]{\VAR{plotly_charts[k_pie]}}
-\caption*{{\footnotesize \textbf{Рис.~\VAR{_secpfx}\VAR{loop.index}.4. Структура применения реагентов.}
+\caption*{{\footnotesize \textbf{\VAR{_T.fig}~\VAR{_secpfx}\VAR{loop.index}.4. Структура применения реагентов.}
 \textit{Как читать:} кольцо — доля каждого реагента в суммарном расходе (Σ~qty, в центре — итог);
 цвет сектора = реагент, подпись — доля \% и число ИРВ. Чем больше сектор, тем больше израсходовано реагента.}}
 \end{figure}
@@ -1806,13 +1872,13 @@ Score & \VAR{ab.score_fmt} \\
 \begin{center}
 \includegraphics[width=\textwidth]{\VAR{plotly_charts[k_seg_lc]}}
 \end{center}
-{\scriptsize \textbf{Рис.~\VAR{_secpfx}\VAR{loop.index}.1.} \VAR{_T.fig_seg}}
+{\scriptsize \textbf{\VAR{_T.fig}~\VAR{_secpfx}\VAR{loop.index}.1.} \VAR{_T.fig_seg}}
 \vspace{0.3em}
 \BLOCK{ elif ab.seg_chart_path }
 \begin{center}
 \includegraphics[width=\textwidth,keepaspectratio]{\VAR{ab.seg_chart_path}}
 \end{center}
-{\scriptsize \textbf{Рис.~\VAR{_secpfx}\VAR{loop.index}.1.} \VAR{_T.fig_seg}}
+{\scriptsize \textbf{\VAR{_T.fig}~\VAR{_secpfx}\VAR{loop.index}.1.} \VAR{_T.fig_seg}}
 \vspace{0.3em}
 \BLOCK{ endif }
 %# @@T1@@/@@T2@@ подставляет только глава «Наблюдение» (adaptation_report.tex).
@@ -1820,10 +1886,10 @@ Score & \VAR{ab.score_fmt} \\
 \VAR{ab.latex_content|replace("@@N@@", _secpfx ~ loop.index)|replace("@@T1@@", _secpfx ~ loop.index ~ ".1")|replace("@@T2@@", _secpfx ~ loop.index ~ ".2")}
 \BLOCK{ elif ab.has_data }
 {\footnotesize
-\textbf{Скважина:} \VAR{ab.well_number} \quad
-\textbf{Период:} \VAR{ab.date_from}~--~\VAR{ab.date_to} \quad
-\textbf{Сегментов:} \VAR{ab.segments_rows|length} \quad
-\textbf{Точек:} \VAR{ab.n_points}
+\textbf{\VAR{_T.h_well}} \VAR{ab.well_number} \quad
+\textbf{\VAR{_T.h_periodv}} \VAR{ab.date_from}~--~\VAR{ab.date_to} \quad
+\textbf{\VAR{_T.n_segments}} \VAR{ab.segments_rows|length} \quad
+\textbf{\VAR{_T.n_points}} \VAR{ab.n_points}
 }
 
 %# ── Prefix note ──
@@ -1840,21 +1906,21 @@ Score & \VAR{ab.score_fmt} \\
 \begin{center}
 \includegraphics[width=\textwidth]{\VAR{plotly_charts[k_seg_block]}}
 \end{center}
-{\scriptsize \textbf{Рис.~\VAR{_secpfx}\VAR{loop.index}.1.} \VAR{_T.fig_seg} \VAR{_T.fig_seg_low}}
+{\scriptsize \textbf{\VAR{_T.fig}~\VAR{_secpfx}\VAR{loop.index}.1.} \VAR{_T.fig_seg} \VAR{_T.fig_seg_low}}
 \vspace{0.4em}
 \BLOCK{ elif ab.chart_q_path }
 \vspace{0.3em}
 \begin{center}
 \includegraphics[width=\textwidth]{\VAR{ab.chart_q_path}}
 \end{center}
-{\scriptsize \textbf{Рис.~\VAR{_secpfx}\VAR{loop.index}.1.} \VAR{_T.fig_seg} \VAR{_T.fig_seg_low}}
+{\scriptsize \textbf{\VAR{_T.fig}~\VAR{_secpfx}\VAR{loop.index}.1.} \VAR{_T.fig_seg} \VAR{_T.fig_seg_low}}
 \vspace{0.4em}
 \BLOCK{ endif }
 \BLOCK{ endif }
 
 %# ── Таблица сегментов (11 колонок) ──
 \BLOCK{ if ab.parts.segments_table and ab.segments_rows|length > 0 }
-{\scriptsize \textbf{Табл.~\VAR{_secpfx}\VAR{loop.index}.1.} Параметры сегментов.}
+{\scriptsize \textbf{\VAR{_T.tab}~\VAR{_secpfx}\VAR{loop.index}.1.} \VAR{_T.seg_params}.}
 \vspace{0.2em}
 
 {\scriptsize
@@ -1862,11 +1928,11 @@ Score & \VAR{ab.score_fmt} \\
 %# Данные LoRa — один Q (фактический), без колонки «Q раб»
 \begin{tabularx}{\textwidth}{|c|X|R{0.7cm}|R{0.9cm}|R{0.9cm}|R{0.9cm}|R{0.7cm}|R{0.7cm}|R{0.7cm}|R{0.7cm}|R{0.7cm}|c|}
 \hline
-\textbf{№} & \textbf{Период} & \textbf{Дн.} &
+\textbf{№} & \textbf{\VAR{_T.h_period}} & \textbf{\VAR{_T.h_days}} &
 \textbf{Q} &
-\textbf{Накл.} & \textbf{$\Delta$Q, \%} &
-\textbf{Прост.} & \textbf{Раб., \%} &
-\textbf{P шл} & \textbf{P уст} & \textbf{$\Delta$P} & \textbf{Тип} \\
+\textbf{\VAR{_T.h_slope}} & \textbf{$\Delta$Q, \%} &
+\textbf{\VAR{_T.h_down}} & \textbf{\VAR{_T.h_work_pct}} &
+\textbf{\VAR{_T.h_p_line}} & \textbf{\VAR{_T.h_p_tube}} & \textbf{$\Delta$P} & \textbf{\VAR{_T.h_type}} \\
 \hline
 %% for s in ab.segments_rows
 \VAR{s.num} & \VAR{s.period_tex} & \VAR{s.days}
@@ -1881,11 +1947,11 @@ Score & \VAR{ab.score_fmt} \\
 %# Данные заказчика — Q общ + Q раб
 \begin{tabularx}{\textwidth}{|c|X|R{0.7cm}|R{0.9cm}|R{0.9cm}|R{0.9cm}|R{0.9cm}|R{0.7cm}|R{0.7cm}|R{0.7cm}|R{0.7cm}|R{0.7cm}|c|}
 \hline
-\textbf{№} & \textbf{Период} & \textbf{Дн.} &
-\textbf{Q общ} & \textbf{Q раб} &
-\textbf{Накл.} & \textbf{$\Delta$Q, \%} &
-\textbf{Прост.} & \textbf{Раб., \%} &
-\textbf{P шл} & \textbf{P уст} & \textbf{$\Delta$P} & \textbf{Тип} \\
+\textbf{№} & \textbf{\VAR{_T.h_period}} & \textbf{\VAR{_T.h_days}} &
+\textbf{\VAR{_T.h_q_tot}} & \textbf{\VAR{_T.h_q_work}} &
+\textbf{\VAR{_T.h_slope}} & \textbf{$\Delta$Q, \%} &
+\textbf{\VAR{_T.h_down}} & \textbf{\VAR{_T.h_work_pct}} &
+\textbf{\VAR{_T.h_p_line}} & \textbf{\VAR{_T.h_p_tube}} & \textbf{$\Delta$P} & \textbf{\VAR{_T.h_type}} \\
 \hline
 %% for s in ab.segments_rows
 \VAR{s.num} & \VAR{s.period_tex} & \VAR{s.days}
@@ -2030,7 +2096,7 @@ $\nearrow$ рост, $\searrow$ спад.\par}
 \centering
 \BLOCK{ if plotly_charts.get(k_scc_q) }\includegraphics[width=0.49\textwidth]{\VAR{plotly_charts[k_scc_q]}}\hfill\BLOCK{ endif }
 \BLOCK{ if plotly_charts.get(k_scc_dp) }\includegraphics[width=0.49\textwidth]{\VAR{plotly_charts[k_scc_dp]}}\BLOCK{ endif }
-\caption*{{\footnotesize \textbf{Рис.~\VAR{_secpfx}\VAR{loop.index}.1. Сопоставление дебита $Q$ (слева) и перепада $\Delta P$ (справа): LoRa vs УзКорГаз (пунктир --- тренды).}
+\caption*{{\footnotesize \textbf{\VAR{_T.fig}~\VAR{_secpfx}\VAR{loop.index}.1. Сопоставление дебита $Q$ (слева) и перепада $\Delta P$ (справа): LoRa vs УзКорГаз (пунктир --- тренды).}
 \textit{Как читать:} ось~$X$ — дата; сплошные синие линии — данные датчика LoRa,
 пунктирные оранжевые — суточные сводки УзКорГаз. Расхождение линий =
 разница между мониторингом в реальном времени и отчётными данными УзКорГаз.}}
@@ -2041,7 +2107,7 @@ $\nearrow$ рост, $\searrow$ спад.\par}
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{\VAR{plotly_charts[k_scc_dev]}}
-\caption*{{\footnotesize Рис.~\VAR{_secpfx}\VAR{loop.index}.2. Относительное отклонение $\Delta$\% = (LoRa $-$ УзКорГаз)/LoRa по дням, нормировка на данные датчика. Зоны допуска (пороги настраиваются): зелёная --- в допуске, жёлтая --- повышенное, красная --- значительное расхождение; конкретные пороги указаны в тексте ниже.}}
+\caption*{{\footnotesize \VAR{_T.fig}~\VAR{_secpfx}\VAR{loop.index}.2. Относительное отклонение $\Delta$\% = (LoRa $-$ УзКорГаз)/LoRa по дням, нормировка на данные датчика. Зоны допуска (пороги настраиваются): зелёная --- в допуске, жёлтая --- повышенное, красная --- значительное расхождение; конкретные пороги указаны в тексте ниже.}}
 \end{figure}
 \BLOCK{ endif }
 %# @@T1@@/@@T2@@ подставляет только глава «Наблюдение» (adaptation_report.tex).
@@ -2070,7 +2136,7 @@ $\nearrow$ рост, $\searrow$ спад.\par}
 \begin{center}
 \includegraphics[width=\textwidth,height=0.22\textheight,keepaspectratio]{\VAR{plotly_charts[k_timeline_sc]}}
 \end{center}
-{\scriptsize \textbf{Рис.~\VAR{_secpfx}\VAR{loop.index}.1.} Выбранные участки: полная кривая с выделением сегментов.}
+{\scriptsize \textbf{\VAR{_T.fig}~\VAR{_secpfx}\VAR{loop.index}.1.} Выбранные участки: полная кривая с выделением сегментов.}
 \BLOCK{ endif }
 %# Сравнительный график (если есть в plotly_charts)
 \BLOCK{ if plotly_charts.get(k_cmpchart_sc) }
@@ -2079,9 +2145,9 @@ $\nearrow$ рост, $\searrow$ спад.\par}
 \includegraphics[width=\textwidth,height=0.30\textheight,keepaspectratio]{\VAR{plotly_charts[k_cmpchart_sc]}}
 \end{center}
 \BLOCK{ if plotly_charts.get(k_timeline_sc) }
-{\scriptsize \textbf{Рис.~\VAR{_secpfx}\VAR{loop.index}.2.} Сравнение участков: кривые совмещены по началу.}
+{\scriptsize \textbf{\VAR{_T.fig}~\VAR{_secpfx}\VAR{loop.index}.2.} Сравнение участков: кривые совмещены по началу.}
 \BLOCK{ else }
-{\scriptsize \textbf{Рис.~\VAR{_secpfx}\VAR{loop.index}.1.} Сравнение участков: кривые совмещены по началу.}
+{\scriptsize \textbf{\VAR{_T.fig}~\VAR{_secpfx}\VAR{loop.index}.1.} Сравнение участков: кривые совмещены по началу.}
 \BLOCK{ endif }
 \BLOCK{ endif }
 %# @@T1@@/@@T2@@ подставляет только глава «Наблюдение» (adaptation_report.tex).
@@ -2113,7 +2179,7 @@ $\nearrow$ рост, $\searrow$ спад.\par}
 \centering
 \BLOCK{ if plotly_charts.get(k_pt) }\includegraphics[width=0.49\textwidth]{\VAR{plotly_charts[k_pt]}}\BLOCK{ endif }
 \BLOCK{ if plotly_charts.get(k_pd) }\includegraphics[width=0.49\textwidth]{\VAR{plotly_charts[k_pd]}}\BLOCK{ endif }
-\caption*{{\footnotesize Рис.~\VAR{_secpfx}\VAR{loop.index}. Спектр распределения $P_\text{уст}$ и $\Delta P$ (пунктир --- медиана).}}
+\caption*{{\footnotesize \VAR{_T.fig}~\VAR{_secpfx}\VAR{loop.index}. Спектр распределения $P_\text{уст}$ и $\Delta P$ (пунктир --- медиана).}}
 \end{figure}
 \BLOCK{ endif }
 %# Наложение спектров (сравнение этапов) — отдельные графики ниже (norm. % времени).
@@ -2141,7 +2207,7 @@ $\nearrow$ рост, $\searrow$ спад.\par}
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.7\textwidth]{\VAR{plotly_charts[k_pc]}}
-\caption*{{\footnotesize Рис.~\VAR{_secpfx}\VAR{loop.index}. Зависимость параметров (точки + линия регрессии).}}
+\caption*{{\footnotesize \VAR{_T.fig}~\VAR{_secpfx}\VAR{loop.index}. Зависимость параметров (точки + линия регрессии).}}
 \end{figure}
 \BLOCK{ endif }
 \BLOCK{ if ab.latex_content }%# @@T1@@/@@T2@@ подставляет только глава «Наблюдение» (adaptation_report.tex).

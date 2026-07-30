@@ -1599,6 +1599,17 @@ def _finalize_pdf_response(
         [_maybe_format_works_block(b) for b in works_blocks_raw]
     )
 
+    # Заголовки блоков хранятся в БД/снапшоте по-русски. Для EN-версии переводим
+    # их здесь — единственная точка, где собраны все списки блоков.
+    # report_lang='ru' → title_en возвращает оригинал, русская версия не меняется.
+    if report_lang == "en":
+        from backend.i18n.report_strings import title_en
+        for _lst in (observation_blocks_fmt, adaptation_blocks_fmt,
+                     period_blocks_fmt, works_blocks_fmt):
+            for _b in _lst:
+                if isinstance(_b, dict) and _b.get("title"):
+                    _b["title"] = title_en(_b["title"], "en")
+
     # ─── Общий отчёт: группировка period-блоков по сохранённым отчётам ───
     # periods_list — несколько отчётов за период подряд (хронологически по
     # period_start). Каждый период рендерится тем же partial, что §4.7.

@@ -305,6 +305,19 @@ def _browser_render_pngs(blocks_payload, out, scale, timeout_ms, kinds, profile=
                     var pie  = (/-pie$/.test(id));              // донат реагентов — квадрат, крупнее
                     var dev  = (/^scc-.*-chart-dev$/.test(id)); // отклонение — уже по ширине, выше
                     var segChart = (/^segprev-.*-qchart$/.test(id)); // сегментный — двухпанельный (Q + простои)
+                    // Горизонтальные диаграммы «Оценка эффективности»: число баров
+                    // = число периодов и растёт. При фиксированной высоте бары
+                    // становятся нитками, а подписи внутри них — нечитаемыми.
+                    // Высоту считаем от числа баров, ширину не трогаем.
+                    var effDiff = (/-eff-(q|dp|down)$/.test(id));
+                    var nBars = 0;
+                    if (effDiff) {
+                      try {
+                        var d0 = (el.data && el.data[0]) || {};
+                        var cat = (d0.orientation === 'h') ? d0.y : d0.x;
+                        nBars = (cat && cat.length) ? cat.length : 0;
+                      } catch (e) { nBars = 0; }
+                    }
                     var w, h, ff, tf;
                     if (BRIEF) {
                       // ВАЖНО: ширина не должна превышать контейнер страницы
@@ -318,6 +331,10 @@ def _browser_render_pngs(blocks_payload, out, scale, timeout_ms, kinds, profile=
                       // пикселей по ширине, больше по высоте, крупнее шрифт.
                       if (specCmp)       { w = 640; h = 470; ff = 15; tf = 16; }
                       else if (segChart) { w = 1180; h = 396; ff = 14; tf = 16; }
+                      else if (effDiff && nBars > 0) {
+                        // 46 px на бар + место под заголовок и ось X.
+                        w = 1180; h = Math.max(300, 46 * nBars + 110); ff = 15; tf = 17;
+                      }
                       else               { w = 1180; h = 282; ff = 14; tf = 16; }
                     } else if (pie)       { w = 480;  h = 480; ff = 14; tf = 16; }
                     else if (dev)  { w = 1120; h = 300; ff = 14; tf = 16; }  // полная ширина, ниже исходного (440)
@@ -325,11 +342,30 @@ def _browser_render_pngs(blocks_payload, out, scale, timeout_ms, kinds, profile=
                     else if (mid)  { w = 820;  h = 540; ff = 14; tf = 16; }
                     else           { w = 1120; h = 440; ff = 15; tf = 18; }  // full-width
                     try {
-                      Plotly.relayout(el, {
+                      var rl = {
                         width: w, height: h, autosize: false,
                         'font.size': ff, 'title.font.size': tf,
                         'font.family': 'Arial, Helvetica, sans-serif'
-                      });
+                      };
+                      if (BRIEF && effDiff) {
+                        // Бар на всю дорожку категории + подпись внутри бара
+                        // не сжимается (иначе цифра в баре нечитаема).
+                        rl['bargap'] = 0.25;
+                        rl['uniformtext.mode'] = 'show';
+                        rl['uniformtext.minsize'] = 12;
+                        try { Plotly.restyle(el, { width: 0.82, 'textfont.size': 13 }); } catch (e) {}
+                      }
+                      if (BRIEF) {
+                        // Легенда сверху налезала на заголовок графика.
+                        // Уводим её под график и освобождаем место сверху.
+                        rl['legend.orientation'] = 'h';
+                        rl['legend.yanchor'] = 'top';
+                        rl['legend.y'] = -0.18;
+                        rl['legend.x'] = 0;
+                        rl['margin.t'] = 46;
+                        rl['margin.b'] = 64;
+                      }
+                      Plotly.relayout(el, rl);
                     } catch(e) {}
                     // bounding box элемента == ширине графика → нет пустой полосы
                     el.style.width = w + 'px';

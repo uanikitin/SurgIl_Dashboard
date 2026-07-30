@@ -18,9 +18,11 @@
 """
 from __future__ import annotations
 
+import shutil
 from calendar import monthrange
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
@@ -366,7 +368,430 @@ def _stage_amount(amounts: dict, well_key: str, stage: str):
     return total if found else None
 
 
-# ─────────────────────── публичная функция ───────────────────────
+# ─────────────────────── история оптимизации ───────────────────────
+
+def _get_financial_history(db: Session) -> tuple[dict, dict]:
+    """История по скважинам: оптимизация и адаптация из актов.
+
+    Returns:
+        (opt_history, adapt_history)
+        opt: {well: [{act_number, year, month, days, amount}, ...]}
+        adapt: {well: [{act_number, year, month, amount}, ...]}
+    """
+    acts = (
+        db.query(Document)
+        .join(DocumentType, DocumentType.id == Document.doc_type_id)
+        .filter(DocumentType.code == "financial_act", Document.deleted_at.is_(None))
+        .order_by(Document.period_year, Document.period_month)
+        .all()
+    )
+    if not acts:
+        return {}, {}
+
+    act_ids = [a.id for a in acts]
+    items = (
+        db.query(DocumentItem)
+        .filter(DocumentItem.document_id.in_(act_ids),
+                DocumentItem.work_group.in_(["optimization", "adaptation"]))
+        .all()
+    )
+
+    act_by_id = {a.id: a for a in acts}
+    opt_result: dict[str, list] = {}
+    adapt_result: dict[str, list] = {}
+
+    for it in items:
+        wkey = str(it.well_number or "").strip()
+        if not wkey:
+            continue
+        act = act_by_id[it.document_id]
+
+        if it.work_group == "optimization":
+            entries = opt_result.setdefault(wkey, [])
+            existing = next((e for e in entries if e["act_id"] == act.id), None)
+            if existing:
+                existing["days"] += int(it.quantity or 0)
+                existing["amount"] += _num(it.amount) or 0
+            else:
+                entries.append({
+                    "act_id": act.id,
+                    "act_number": act.doc_number,
+                    "year": act.period_year,
+                    "month": act.period_month,
+                    "days": int(it.quantity or 0),
+                    "amount": _num(it.amount) or 0,
+                })
+        elif it.work_group == "adaptation":
+            entries = adapt_result.setdefault(wkey, [])
+            existing = next((e for e in entries if e["act_id"] == act.id), None)
+            if existing:
+                existing["amount"] += _num(it.amount) or 0
+            else:
+                entries.append({
+                    "act_id": act.id,
+                    "act_number": act.doc_number,
+                    "year": act.period_year,
+                    "month": act.period_month,
+                    "amount": _num(it.amount) or 0,
+                })
+
+    return opt_result, adapt_result
+
+
+# ─────────────────────── полный чек-лист документов ───────────────────────
+
+def _get_all_wells_with_stages(db: Session) -> list[dict]:
+    """Все скважины с их этапами (полный жизненный цикл)."""
+    stages = (
+        db.query(WellStatus, Well)
+        .join(Well, Well.id == WellStatus.well_id)
+        .filter(WellStatus.status.in_(STAGES))
+        .order_by(Well.number.asc(), WellStatus.dt_start.asc())
+        .all()
+    )
+    wells: dict[int, dict] = {}
+    for st, well in stages:
+        w = wells.setdefault(well.id, {
+            "well_id": well.id,
+            "well_number": str(well.number).strip(),
+            "observation": None,
+            "adaptation": None,
+            "optimization": None,
+        })
+        stage_data = {
+            "id": st.id,
+            "start": st.dt_start.date(),
+            "end": st.dt_end.date() if st.dt_end else None,
+            "completed": st.dt_end is not None,
+        }
+        if st.status == "Наблюдение":
+            w["observation"] = stage_data
+        elif st.status == "Адаптация":
+            w["adaptation"] = stage_data
+        elif st.status == "Оптимизация":
+            w["optimization"] = stage_data
+    return list(wells.values())
+
+
+def _find_doc(db: Session, well_id: int, code: str, stage: str | None = None,
+              meta_stage: str | None = None) -> Document | None:
+    """Найти документ по типу и опционально этапу в meta."""
+    q = (
+        db.query(Document)
+        .join(DocumentType, DocumentType.id == Document.doc_type_id)
+        .filter(DocumentType.code == code, Document.well_id == well_id,
+                Document.deleted_at.is_(None))
+    )
+    if meta_stage:
+        q = q.filter(Document.meta["stage_status"].astext == meta_stage)
+    return q.order_by(Document.created_at.desc()).first()
+
+
+def _doc_item(doc_id: str, label: str, stage: str, state: str,
+              doc: Document | None = None, detail: str = "") -> dict:
+    """Формат строки документа в чек-листе."""
+    doc_date = None
+    has_pdf = False
+    if doc:
+        # Проверяем наличие PDF
+        if doc.pdf_filename:
+            project_root = Path(__file__).parent.parent.parent
+            pdf_path = project_root / "backend" / "static" / doc.pdf_filename
+            has_pdf = pdf_path.exists()
+        # Дата документа
+        if doc.meta:
+            act_date = (doc.meta or {}).get("act_date")
+            if act_date:
+                # act_date может быть строкой ISO или объектом date
+                if isinstance(act_date, str):
+                    doc_date = act_date[:10]  # "2025-01-15" -> "2025-01-15"
+                    try:
+                        doc_date = date.fromisoformat(doc_date).strftime("%d.%m.%Y")
+                    except ValueError:
+                        pass
+                else:
+                    doc_date = _fmt_d(act_date)
+    # Код типа документа для формирования правильной ссылки
+    doc_type_code = None
+    if doc and doc.doc_type:
+        doc_type_code = doc.doc_type.code
+
+    return {
+        "id": doc_id,
+        "label": label,
+        "stage": stage,
+        "state": state,
+        "doc_number": doc.doc_number if doc else None,
+        "doc_date": doc_date,
+        "has_pdf": has_pdf,
+        "doc_db_id": doc.id if doc else None,
+        "doc_type_code": doc_type_code,  # для формирования ссылки
+        "detail": detail,
+    }
+
+
+def _get_first_reagent_date(db: Session, well_number: str) -> date | None:
+    """Дата первого вброса реагента по скважине."""
+    from backend.models.events import Event
+    ev = (
+        db.query(Event)
+        .filter(Event.well == well_number, Event.event_type == "reagent_injection")
+        .order_by(Event.event_time.asc())
+        .first()
+    )
+    return ev.event_time.date() if ev and ev.event_time else None
+
+
+def _get_reagent_expense_acts(db: Session, well_id: int) -> list[dict]:
+    """Акты дозирования реагентов по скважине."""
+    acts = (
+        db.query(Document)
+        .join(DocumentType, DocumentType.id == Document.doc_type_id)
+        .filter(DocumentType.code == "reagent_expense",
+                Document.well_id == well_id,
+                Document.deleted_at.is_(None))
+        .order_by(Document.period_year, Document.period_month)
+        .all()
+    )
+    return [{"year": a.period_year, "month": a.period_month,
+             "doc_number": a.doc_number} for a in acts]
+
+
+def compute_full_checklist(db: Session) -> dict:
+    """Полный чек-лист обязательных документов по всем скважинам."""
+    wells_data = _get_all_wells_with_stages(db)
+    opt_history, adapt_history = _get_financial_history(db)
+    today = date.today()
+
+    result = []
+    for w in wells_data:
+        well_id = w["well_id"]
+        wkey = w["well_number"]
+
+        obs = w["observation"]
+        adapt = w["adaptation"]
+        opt = w["optimization"]
+
+        # Определяем сценарий
+        has_obs = obs is not None
+        has_adapt = adapt is not None
+        has_opt = opt is not None
+        obs_completed = obs["completed"] if obs else False
+        adapt_completed = adapt["completed"] if adapt else False
+        opt_completed = opt["completed"] if opt else False
+
+        # Последний этап
+        last_stage = "optimization" if has_opt else ("adaptation" if has_adapt else "observation")
+        last_completed = opt_completed if has_opt else (adapt_completed if has_adapt else obs_completed)
+
+        # ─── НАБЛЮДЕНИЕ ───
+        obs_docs = []
+        if has_obs:
+            # Акт приёма скважины
+            doc = _find_doc(db, well_id, "well_acceptance")
+            obs_docs.append(_doc_item(
+                "well_acceptance", "Акт приёма скважины", "observation",
+                OK if doc else MISS, doc
+            ))
+            # Акт монтажа оборудования
+            doc = _find_doc(db, well_id, "equipment_install")
+            obs_docs.append(_doc_item(
+                "equipment_install", "Акт монтажа оборудования", "observation",
+                OK if doc else MISS, doc
+            ))
+
+        # ─── АДАПТАЦИЯ ───
+        adapt_docs = []
+        if has_adapt:
+            # Акт приёма на этап Адаптация
+            doc = _find_doc(db, well_id, "well_stage_accept", meta_stage="Адаптация")
+            adapt_docs.append(_doc_item(
+                "stage_accept_adapt", "Акт приёма на этап Адаптация", "adaptation",
+                OK if doc else MISS, doc
+            ))
+            # План работ
+            wp = (
+                db.query(Document)
+                .join(DocumentType, DocumentType.id == Document.doc_type_id)
+                .filter(DocumentType.code == "work_plan", Document.deleted_at.is_(None))
+                .filter(Document.period_year == adapt["start"].year)
+                .filter(Document.meta["well_no"].astext == wkey)
+                .first()
+            )
+            adapt_docs.append(_doc_item(
+                "work_plan", "План работ", "adaptation",
+                OK if wp else MISS, wp
+            ))
+            # Отчёт адаптации
+            report = (
+                db.query(PeriodReport)
+                .filter(PeriodReport.well_id == well_id)
+                .filter(PeriodReport.period_start <= (adapt["end"] or today))
+                .filter(PeriodReport.period_end >= adapt["start"])
+                .order_by(PeriodReport.updated_at.desc())
+                .first()
+            )
+            if report:
+                state = OK if report.status == "approved" else WARN
+                detail = f"«{report.title}» — {report.status}"
+            else:
+                state = MISS if adapt_completed else NA
+                detail = "не сформирован" if adapt_completed else "в работе"
+            adapt_docs.append({
+                "id": "report_adapt", "label": "Отчёт Адаптации", "stage": "adaptation",
+                "state": state, "doc_number": None, "doc_date": None, "detail": detail
+            })
+
+            # Финансовый акт Адаптации (при завершении)
+            adapt_acts = adapt_history.get(wkey, [])
+            if adapt_acts:
+                for ah in adapt_acts:
+                    adapt_docs.append({
+                        "id": "fin_act_adapt", "label": "Строка в фин. акте", "stage": "adaptation",
+                        "state": OK, "doc_number": ah["act_number"],
+                        "doc_date": f"{ah['month']:02d}.{ah['year']}",
+                        "detail": f"{ah['amount']:,.0f} сум".replace(",", " ") if ah.get("amount") else ""
+                    })
+                    # СФ (предполагаем что есть, если есть акт)
+                    adapt_docs.append({
+                        "id": "sf_adapt", "label": "Счёт-фактура", "stage": "adaptation",
+                        "state": OK, "doc_number": None, "doc_date": None, "detail": ""
+                    })
+            elif adapt_completed:
+                adapt_docs.append({
+                    "id": "fin_act_adapt", "label": "Строка в фин. акте", "stage": "adaptation",
+                    "state": MISS, "doc_number": None, "doc_date": None, "detail": "не выставлен"
+                })
+                adapt_docs.append({
+                    "id": "sf_adapt", "label": "Счёт-фактура", "stage": "adaptation",
+                    "state": MISS, "doc_number": None, "doc_date": None, "detail": ""
+                })
+            else:
+                adapt_docs.append({
+                    "id": "fin_act_adapt", "label": "Строка в фин. акте", "stage": "adaptation",
+                    "state": NA, "doc_number": None, "doc_date": None, "detail": "в работе"
+                })
+
+        # ─── ОПТИМИЗАЦИЯ ───
+        opt_docs = []
+        if has_opt:
+            # Акт приёма на этап Оптимизация
+            doc = _find_doc(db, well_id, "well_stage_accept", meta_stage="Оптимизация")
+            opt_docs.append(_doc_item(
+                "stage_accept_opt", "Акт приёма на этап Оптимизация", "optimization",
+                OK if doc else MISS, doc
+            ))
+            # Ежемесячные акты оптимизации
+            opt_acts = opt_history.get(wkey, [])
+            if opt_acts:
+                for oh in opt_acts:
+                    opt_docs.append({
+                        "id": f"fin_act_opt_{oh['year']}_{oh['month']}",
+                        "label": f"Акт {oh['month']:02d}.{oh['year']}",
+                        "stage": "optimization",
+                        "state": OK,
+                        "doc_number": oh["act_number"],
+                        "doc_date": None,
+                        "detail": f"{oh['days']} дн." + (f" · {oh['amount']:,.0f} сум".replace(",", " ") if oh.get("amount") else "")
+                    })
+            else:
+                opt_docs.append({
+                    "id": "fin_act_opt", "label": "Ежемесячные акты", "stage": "optimization",
+                    "state": NA, "doc_number": None, "doc_date": None, "detail": "актов нет"
+                })
+
+        # ─── ЗАВЕРШЕНИЕ (демонтаж + передача) ───
+        close_docs = []
+        if last_completed:
+            # Акт демонтажа
+            doc = _find_doc(db, well_id, "equipment_removal")
+            close_docs.append(_doc_item(
+                "equipment_removal", "Акт демонтажа оборудования", "close",
+                OK if doc else MISS, doc
+            ))
+            # Акт передачи скважины
+            doc = _find_doc(db, well_id, "well_transfer")
+            close_docs.append(_doc_item(
+                "well_transfer", "Акт передачи скважины", "close",
+                OK if doc else MISS, doc
+            ))
+
+        # ─── РЕАГЕНТЫ (ежемесячные акты дозирования) ───
+        reagent_docs = []
+        first_inj = _get_first_reagent_date(db, wkey)
+        if first_inj:
+            reagent_acts = _get_reagent_expense_acts(db, well_id)
+            reagent_months = {(a["year"], a["month"]) for a in reagent_acts}
+            # Определяем период для актов: от первого вброса до конца последнего этапа или сегодня
+            end_date = today
+            if has_opt and opt["end"]:
+                end_date = opt["end"]
+            elif has_adapt and adapt["end"] and not has_opt:
+                end_date = adapt["end"]
+            elif has_obs and obs["end"] and not has_adapt:
+                end_date = obs["end"]
+
+            # Генерируем список месяцев
+            cur = date(first_inj.year, first_inj.month, 1)
+            while cur <= end_date:
+                if (cur.year, cur.month) in reagent_months:
+                    act = next((a for a in reagent_acts if a["year"] == cur.year and a["month"] == cur.month), None)
+                    reagent_docs.append({
+                        "id": f"reagent_{cur.year}_{cur.month}",
+                        "label": f"Акт дозирования {cur.month:02d}.{cur.year}",
+                        "stage": "reagent",
+                        "state": OK,
+                        "doc_number": act["doc_number"] if act else None,
+                        "doc_date": None,
+                        "detail": ""
+                    })
+                else:
+                    reagent_docs.append({
+                        "id": f"reagent_{cur.year}_{cur.month}",
+                        "label": f"Акт дозирования {cur.month:02d}.{cur.year}",
+                        "stage": "reagent",
+                        "state": MISS,
+                        "doc_number": None,
+                        "doc_date": None,
+                        "detail": ""
+                    })
+                # Следующий месяц
+                if cur.month == 12:
+                    cur = date(cur.year + 1, 1, 1)
+                else:
+                    cur = date(cur.year, cur.month + 1, 1)
+
+        result.append({
+            "well_id": well_id,
+            "well_number": wkey,
+            "observation": {
+                "period": f"{_fmt_d(obs['start'])} — {_fmt_d(obs['end'])}" if obs else None,
+                "completed": obs_completed,
+                "docs": obs_docs,
+            } if has_obs else None,
+            "adaptation": {
+                "period": f"{_fmt_d(adapt['start'])} — {_fmt_d(adapt['end'])}" if adapt else None,
+                "completed": adapt_completed,
+                "docs": adapt_docs,
+            } if has_adapt else None,
+            "optimization": {
+                "period": f"{_fmt_d(opt['start'])} — {_fmt_d(opt['end'])}" if opt else None,
+                "completed": opt_completed,
+                "docs": opt_docs,
+            } if has_opt else None,
+            "close_docs": close_docs,
+            "reagent_docs": reagent_docs,
+        })
+
+    return {
+        "wells": sorted(result, key=lambda w: (len(w["well_number"]), w["well_number"])),
+        "summary": {
+            "total_wells": len(result),
+        }
+    }
+
+
+# ─────────────────────── публичная функция (помесячная) ───────────────────────
 
 def compute_checklist(db: Session, year: int, month: int) -> dict:
     """Чистая функция: полный чек-лист месяца (только чтение БД)."""
@@ -444,6 +869,13 @@ def compute_checklist(db: Session, year: int, month: int) -> dict:
                 for r in (act_items if act is not None else expected_rows))
     total_vat = sum(Decimal(str(r["amount_with_vat"] or 0))
                     for r in (act_items if act is not None else expected_rows))
+
+    # История оптимизации и адаптации по скважинам (все акты)
+    opt_history, adapt_history = _get_financial_history(db)
+    for w in wells.values():
+        w["opt_history"] = opt_history.get(w["well_number"], [])
+        w["adapt_history"] = adapt_history.get(w["well_number"], [])
+
     return {
         "year": year,
         "month": month,
@@ -455,7 +887,101 @@ def compute_checklist(db: Session, year: int, month: int) -> dict:
     }
 
 
-# ─────────────────────── финансовый контроль ───────────────────────
+# ─────────────────────── история актов (сводная таблица) ───────────────────────
+
+def compute_financial_history(db: Session) -> dict:
+    """Сводная таблица: скважины × месяцы → дни оптимизации / адаптация."""
+    # Все финансовые акты
+    acts = (
+        db.query(Document)
+        .join(DocumentType, DocumentType.id == Document.doc_type_id)
+        .filter(DocumentType.code == "financial_act", Document.deleted_at.is_(None))
+        .order_by(Document.period_year, Document.period_month)
+        .all()
+    )
+    if not acts:
+        return {"months": [], "wells": [], "summary": {}}
+
+    # Загружаем все строки актов за один запрос
+    act_ids = [a.id for a in acts]
+    items = (
+        db.query(DocumentItem)
+        .filter(DocumentItem.document_id.in_(act_ids))
+        .all()
+    )
+
+    # Индекс: act_id → Document
+    act_by_id = {a.id: a for a in acts}
+
+    # Собираем данные: wells[well_number][month_key] = {opt_days, adaptation, act_number}
+    wells_data: dict[str, dict] = {}
+    months_set: set[str] = set()
+
+    for it in items:
+        act = act_by_id[it.document_id]
+        month_key = f"{act.period_year}-{act.period_month:02d}"
+        months_set.add(month_key)
+        wkey = str(it.well_number or "").strip()
+        if not wkey:
+            continue
+
+        w = wells_data.setdefault(wkey, {})
+        cell = w.setdefault(month_key, {
+            "act_id": act.id,
+            "act_number": act.doc_number,
+            "opt_days": 0,
+            "adaptation": False,
+            "amount": Decimal("0"),
+        })
+
+        if it.work_group == "optimization":
+            cell["opt_days"] += int(it.quantity or 0)
+            cell["amount"] += Decimal(str(it.amount or 0))
+        elif it.work_group == "adaptation":
+            cell["adaptation"] = True
+            cell["amount"] += Decimal(str(it.amount or 0))
+
+    # Сортируем месяцы хронологически
+    months = sorted(months_set)
+
+    # Формируем список скважин
+    wells_list = []
+    for wkey in sorted(wells_data.keys(), key=lambda x: (len(x), x)):
+        cells = {}
+        for m in months:
+            c = wells_data[wkey].get(m)
+            if c:
+                cells[m] = {
+                    "act_number": c["act_number"],
+                    "opt_days": c["opt_days"] if c["opt_days"] > 0 else None,
+                    "adaptation": c["adaptation"],
+                    "amount": _num(c["amount"]) if c["amount"] > 0 else None,
+                }
+        wells_list.append({"well_number": wkey, "cells": cells})
+
+    # Итоги по месяцам
+    month_totals = {}
+    for m in months:
+        total_days = sum(
+            wells_data[w].get(m, {}).get("opt_days", 0) for w in wells_data
+        )
+        adapt_count = sum(
+            1 for w in wells_data if wells_data[w].get(m, {}).get("adaptation")
+        )
+        month_totals[m] = {"opt_days": total_days, "adaptations": adapt_count}
+
+    return {
+        "months": months,
+        "wells": wells_list,
+        "month_totals": month_totals,
+        "summary": {
+            "total_wells": len(wells_list),
+            "total_months": len(months),
+        }
+    }
+
+
+# ─────────────────────── финансовый контроль (один месяц) ───────────────────────
 
 def compute_financial_control(db: Session, year: int, month: int) -> dict:
     """Контроль финансовых актов: ожидаемое vs фактическое.
@@ -583,3 +1109,692 @@ def compute_financial_control(db: Session, year: int, month: int) -> dict:
             "optimization_in_act": len(actual_opt),
         }
     }
+
+
+# ─────────────────────── экспорт актов в папку ───────────────────────
+
+# Маппинг code → подпапка
+_STAGE_FOLDER = {
+    "well_acceptance": "наблюдение",
+    "equipment_install": "наблюдение",
+    "equipment_removal": "наблюдение",
+    "well_transfer": "наблюдение",
+    "well_stage_accept": None,  # зависит от meta.stage
+    "work_plan": "адаптация",
+    "financial_act": "финансовые_акты",
+    "financial_invoice": "финансовые_акты",
+    "reagent_expense": "реагенты",
+}
+
+
+def export_documents_to_folder(db: Session, base_path: str,
+                               well_numbers: list[str] | None = None) -> dict:
+    """
+    Экспортирует PDF-документы в локальную папку с разбивкой по скважинам.
+
+    Args:
+        db: сессия БД
+        base_path: путь к папке назначения
+        well_numbers: список номеров скважин для экспорта (None = все)
+
+    Структура:
+      base_path/
+        <well_number>/
+          наблюдение/
+          адаптация/
+          оптимизация/
+          реагенты/
+          финансовые_акты/
+
+    Возвращает:
+      {"exported": [...], "updated": [...], "missing_pdf": [...], "errors": [...]}
+    """
+    from backend.models.wells import Well
+
+    base = Path(base_path)
+    # Создаём папку назначения (всегда, с parents=True)
+    base.mkdir(parents=True, exist_ok=True)
+
+    # Абсолютный путь к static (от корня проекта)
+    project_root = Path(__file__).parent.parent.parent
+    static_dir = project_root / "backend" / "static"
+
+    # Все документы с pdf_filename
+    docs = (
+        db.query(Document)
+        .join(DocumentType, DocumentType.id == Document.doc_type_id)
+        .filter(Document.deleted_at.is_(None))
+        .all()
+    )
+
+    # well_id → номер скважины (строка)
+    wells = {w.id: str(w.number) if w.number else w.name for w in db.query(Well).all()}
+
+    # Набор выбранных скважин (если указаны)
+    selected_wells = set(well_numbers) if well_numbers else None
+
+    exported = []
+    updated = []
+    missing_pdf = []
+    errors = []
+
+    for doc in docs:
+        # Определяем номер скважины
+        well_number = None
+        if doc.well_id and doc.well_id in wells:
+            well_number = wells[doc.well_id]
+        elif doc.meta and doc.meta.get("well_no"):
+            well_number = str(doc.meta["well_no"])
+
+        if not well_number:
+            continue  # Пропускаем документы без привязки к скважине
+
+        # Фильтр по выбранным скважинам
+        if selected_wells and well_number not in selected_wells:
+            continue
+
+        # Определяем папку этапа
+        doc_code = doc.doc_type.code if doc.doc_type else None
+        stage_folder = _STAGE_FOLDER.get(doc_code)
+
+        # Для акта приёма на этап — смотрим meta.stage
+        if doc_code == "well_stage_accept" and doc.meta:
+            meta_stage = doc.meta.get("stage", "")
+            if "адаптац" in meta_stage.lower():
+                stage_folder = "адаптация"
+            elif "оптимиз" in meta_stage.lower():
+                stage_folder = "оптимизация"
+            else:
+                stage_folder = "наблюдение"
+
+        if not stage_folder:
+            stage_folder = "прочее"
+
+        # Проверяем наличие PDF
+        if not doc.pdf_filename:
+            missing_pdf.append({
+                "doc_id": doc.id,
+                "doc_number": doc.doc_number,
+                "well": well_number,
+                "type": doc_code,
+            })
+            continue
+
+        src_path = static_dir / doc.pdf_filename
+        if not src_path.exists():
+            missing_pdf.append({
+                "doc_id": doc.id,
+                "doc_number": doc.doc_number,
+                "well": well_number,
+                "type": doc_code,
+                "pdf_filename": doc.pdf_filename,
+            })
+            continue
+
+        # Формируем имя файла
+        safe_number = (doc.doc_number or f"doc_{doc.id}").replace("/", "_").replace("\\", "_")
+        filename = f"{safe_number}.pdf"
+
+        # Создаём папку назначения
+        dest_dir = base / str(well_number) / stage_folder
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        dest_path = dest_dir / filename
+
+        try:
+            is_update = dest_path.exists()
+            shutil.copy2(src_path, dest_path)
+
+            entry = {
+                "doc_id": doc.id,
+                "doc_number": doc.doc_number,
+                "well": well_number,
+                "stage": stage_folder,
+                "path": str(dest_path),
+            }
+            if is_update:
+                updated.append(entry)
+            else:
+                exported.append(entry)
+        except Exception as e:
+            errors.append({
+                "doc_id": doc.id,
+                "doc_number": doc.doc_number,
+                "error": str(e),
+            })
+
+    # Уникальные скважины в результате
+    exported_wells = set(e["well"] for e in exported) | set(u["well"] for u in updated)
+
+    return {
+        "base_path": str(base),
+        "wells_requested": list(selected_wells) if selected_wells else None,
+        "wells_exported": sorted(exported_wells, key=lambda x: (len(x), x)),
+        "exported": exported,
+        "updated": updated,
+        "missing_pdf": missing_pdf,
+        "errors": errors,
+        "summary": {
+            "wells_count": len(exported_wells),
+            "exported_count": len(exported),
+            "updated_count": len(updated),
+            "missing_count": len(missing_pdf),
+            "error_count": len(errors),
+        }
+    }
+
+
+# ─────────────────────── автогенерация актов монтажа ───────────────────────
+
+def get_pending_install_groups(db: Session) -> list[dict]:
+    """
+    Получить группы установок БЕЗ актов, сгруппированные по (скважина, дата).
+
+    Возвращает список словарей:
+    [
+      {
+        "key": "51_2026-01-18",
+        "well_id": 123,
+        "well_number": "51",
+        "install_date": "2026-01-18",
+        "equipment": [
+          {"id": 1, "type": "Датчик давления", "serial": "U2401-0009", "location": "устье"},
+          ...
+        ],
+        "has_gateway": False,  # есть ли шлюз в группе
+      },
+      ...
+    ]
+    """
+    from collections import defaultdict
+    from backend.models.equipment import Equipment, EquipmentInstallation
+
+    # Установки без привязки к документу
+    installs = (
+        db.query(EquipmentInstallation, Equipment, Well)
+        .join(Equipment, Equipment.id == EquipmentInstallation.equipment_id)
+        .join(Well, Well.id == EquipmentInstallation.well_id)
+        .filter(EquipmentInstallation.document_id.is_(None))
+        .order_by(Well.number, EquipmentInstallation.installed_at)
+        .all()
+    )
+
+    # Группируем по (well_id, date)
+    groups: dict[str, dict] = defaultdict(lambda: {
+        "well_id": None,
+        "well_number": None,
+        "install_date": None,
+        "equipment": [],
+        "has_gateway": False,
+        "install_ids": [],  # ID записей EquipmentInstallation
+    })
+
+    for inst, eq, well in installs:
+        install_date = inst.installed_at.date().isoformat()
+        key = f"{well.number}_{install_date}"
+
+        g = groups[key]
+        g["well_id"] = well.id
+        g["well_number"] = str(well.number)
+        g["install_date"] = install_date
+        g["install_ids"].append(inst.id)
+
+        eq_type = eq.equipment_type or eq.name or "Оборудование"
+        is_gateway = "шлюз" in eq_type.lower() or "gateway" in eq_type.lower()
+        if is_gateway:
+            g["has_gateway"] = True
+
+        g["equipment"].append({
+            "id": eq.id,
+            "install_id": inst.id,
+            "type": eq_type,
+            "serial": eq.serial_number or "",
+            "location": inst.installation_location or "",
+        })
+
+    # Преобразуем в список
+    result = []
+    for key, g in sorted(groups.items()):
+        result.append({
+            "key": key,
+            "well_id": g["well_id"],
+            "well_number": g["well_number"],
+            "install_date": g["install_date"],
+            "equipment": g["equipment"],
+            "has_gateway": g["has_gateway"],
+            "install_ids": g["install_ids"],
+        })
+
+    return result
+
+
+def auto_create_install_acts(db: Session, group_keys: list[str],
+                             add_gateway_row: bool = True) -> dict:
+    """
+    Автоматически создать акты монтажа для выбранных групп.
+
+    Args:
+        db: сессия БД
+        group_keys: список ключей групп (например ["51_2026-01-18", "89_2025-10-02"])
+        add_gateway_row: если True и в группе нет шлюза — добавить пустую строку "Шлюз устьевой"
+
+    Returns:
+        {"created": [...], "skipped": [...], "errors": [...]}
+    """
+    from datetime import datetime
+    from backend.models.equipment import Equipment, EquipmentInstallation
+    from backend.documents.models import DocumentType
+
+    # Получаем все группы
+    all_groups = get_pending_install_groups(db)
+    groups_by_key = {g["key"]: g for g in all_groups}
+
+    # Получаем DocumentType для install
+    dt_install = db.query(DocumentType).filter(DocumentType.code == "equipment_install").first()
+    if not dt_install:
+        dt_install = DocumentType(
+            code="equipment_install",
+            name_ru="Акт монтажа оборудования",
+            category="operational",
+            is_periodic=False,
+        )
+        db.add(dt_install)
+        db.commit()
+        db.refresh(dt_install)
+
+    created = []
+    skipped = []
+    errors = []
+
+    for key in group_keys:
+        if key not in groups_by_key:
+            skipped.append({"key": key, "reason": "группа не найдена"})
+            continue
+
+        g = groups_by_key[key]
+        well_id = g["well_id"]
+        well_number = g["well_number"]
+        install_date = g["install_date"]
+
+        try:
+            # Генерируем номер документа
+            doc_number = _next_install_doc_number(db, well_number)
+
+            # Формируем equipment_items
+            equipment_items = []
+            for eq_info in g["equipment"]:
+                equipment_items.append({
+                    "equipment_id": eq_info["id"],
+                    "name": eq_info["type"],
+                    "equipment_type": eq_info["type"],
+                    "serial_number": eq_info["serial"],
+                    "installation_location": eq_info["location"],
+                    "quantity": 1,
+                })
+
+            # Если нет шлюза — добавляем пустую строку
+            if add_gateway_row and not g["has_gateway"]:
+                equipment_items.append({
+                    "equipment_id": None,
+                    "name": "Шлюз устьевой",
+                    "equipment_type": "Шлюз устьевой",
+                    "serial_number": "",  # пустой — пользователь впишет ручкой
+                    "installation_location": "",
+                    "quantity": 1,
+                })
+
+            # Создаём Document
+            install_dt = datetime.fromisoformat(install_date)
+            meta = {
+                "act_date": install_date,
+                "event_dt": f"{install_date}T10:00:00",
+                "contract_number": "2/24-09 от 24.09.2024",
+                "territory_state": "",
+                "tube_pressure": None,
+                "line_pressure": None,
+                "note": "",
+                "equipment_items": equipment_items,
+                "kind": "install",
+                "auto_generated": True,
+            }
+
+            doc = Document(
+                doc_type_id=dt_install.id,
+                well_id=well_id,
+                doc_number=doc_number,
+                status="draft",
+                meta=meta,
+            )
+            db.add(doc)
+            db.flush()  # получаем doc.id
+
+            # Привязываем EquipmentInstallation к документу
+            for inst_id in g["install_ids"]:
+                inst = db.query(EquipmentInstallation).filter(
+                    EquipmentInstallation.id == inst_id
+                ).first()
+                if inst:
+                    inst.document_id = doc.id
+
+            db.commit()
+
+            created.append({
+                "key": key,
+                "doc_id": doc.id,
+                "doc_number": doc_number,
+                "well_number": well_number,
+                "install_date": install_date,
+                "equipment_count": len(g["equipment"]),
+            })
+
+        except Exception as e:
+            db.rollback()
+            errors.append({
+                "key": key,
+                "error": str(e),
+            })
+
+    return {
+        "created": created,
+        "skipped": skipped,
+        "errors": errors,
+        "summary": {
+            "created_count": len(created),
+            "skipped_count": len(skipped),
+            "error_count": len(errors),
+        }
+    }
+
+
+def _next_install_doc_number(db: Session, well_number: str) -> str:
+    """Генерация номера акта монтажа: АУО-51-202607-001"""
+    from datetime import datetime
+
+    prefix = "АУО"
+    now = datetime.now()
+    year_month = now.strftime("%Y%m")
+    pattern = f"{prefix}-{well_number}-{year_month}-%"
+
+    last_doc = (
+        db.query(Document)
+        .filter(Document.doc_number.like(pattern))
+        .order_by(Document.doc_number.desc())
+        .first()
+    )
+
+    if last_doc and last_doc.doc_number:
+        parts = last_doc.doc_number.split("-")
+        if len(parts) == 4:
+            try:
+                seq = int(parts[3]) + 1
+            except ValueError:
+                seq = 1
+        else:
+            seq = 1
+    else:
+        seq = 1
+
+    return f"{prefix}-{well_number}-{year_month}-{seq:03d}"
+
+
+# ─────────────────────── автогенерация актов демонтажа ───────────────────────
+
+def get_pending_removal_groups(db: Session) -> list[dict]:
+    """
+    Получить группы демонтажей БЕЗ актов, сгруппированные по (скважина, дата).
+
+    Логика: находим установки с removed_at, но для которых нет акта демонтажа
+    (equipment_remove) по этой скважине на эту дату.
+
+    Возвращает список:
+    [
+      {
+        "key": "51_2026-02-15",
+        "well_id": 123,
+        "well_number": "51",
+        "removal_date": "2026-02-15",
+        "equipment": [...],
+        "has_gateway": False,
+      },
+      ...
+    ]
+    """
+    from collections import defaultdict
+    from backend.models.equipment import Equipment, EquipmentInstallation
+
+    # Установки с датой демонтажа
+    removals = (
+        db.query(EquipmentInstallation, Equipment, Well)
+        .join(Equipment, Equipment.id == EquipmentInstallation.equipment_id)
+        .join(Well, Well.id == EquipmentInstallation.well_id)
+        .filter(EquipmentInstallation.removed_at.isnot(None))
+        .order_by(Well.number, EquipmentInstallation.removed_at)
+        .all()
+    )
+
+    if not removals:
+        return []
+
+    # Находим существующие акты демонтажа
+    dt_remove = db.query(DocumentType).filter(DocumentType.code == "equipment_remove").first()
+    existing_acts: set[tuple] = set()  # (well_id, removal_date_str)
+    if dt_remove:
+        acts = (
+            db.query(Document)
+            .filter(Document.doc_type_id == dt_remove.id, Document.deleted_at.is_(None))
+            .all()
+        )
+        for a in acts:
+            if a.well_id and a.meta and a.meta.get("act_date"):
+                act_date = str(a.meta["act_date"])[:10]
+                existing_acts.add((a.well_id, act_date))
+
+    # Группируем демонтажи по (well_id, date)
+    groups: dict[str, dict] = defaultdict(lambda: {
+        "well_id": None,
+        "well_number": None,
+        "removal_date": None,
+        "equipment": [],
+        "has_gateway": False,
+        "install_ids": [],
+    })
+
+    for inst, eq, well in removals:
+        removal_date = inst.removed_at.date().isoformat()
+
+        # Проверяем — есть ли уже акт на эту дату
+        if (well.id, removal_date) in existing_acts:
+            continue  # Акт уже существует
+
+        key = f"{well.number}_{removal_date}"
+        g = groups[key]
+        g["well_id"] = well.id
+        g["well_number"] = str(well.number)
+        g["removal_date"] = removal_date
+        g["install_ids"].append(inst.id)
+
+        eq_type = eq.equipment_type or eq.name or "Оборудование"
+        is_gateway = "шлюз" in eq_type.lower() or "gateway" in eq_type.lower()
+        if is_gateway:
+            g["has_gateway"] = True
+
+        g["equipment"].append({
+            "id": eq.id,
+            "install_id": inst.id,
+            "type": eq_type,
+            "serial": eq.serial_number or "",
+            "location": inst.installation_location or "",
+            "removal_reason": inst.removal_reason or "",
+            "condition": inst.condition_on_removal or "",
+        })
+
+    # Преобразуем в список
+    result = []
+    for key, g in sorted(groups.items()):
+        result.append({
+            "key": key,
+            "well_id": g["well_id"],
+            "well_number": g["well_number"],
+            "removal_date": g["removal_date"],
+            "equipment": g["equipment"],
+            "has_gateway": g["has_gateway"],
+            "install_ids": g["install_ids"],
+        })
+
+    return result
+
+
+def auto_create_removal_acts(db: Session, group_keys: list[str],
+                             add_gateway_row: bool = True) -> dict:
+    """
+    Автоматически создать акты демонтажа для выбранных групп.
+
+    Args:
+        db: сессия БД
+        group_keys: список ключей групп (например ["51_2026-02-15"])
+        add_gateway_row: если True и в группе нет шлюза — добавить пустую строку
+
+    Returns:
+        {"created": [...], "skipped": [...], "errors": [...]}
+    """
+    from datetime import datetime
+    from backend.models.equipment import EquipmentInstallation
+
+    # Получаем все группы
+    all_groups = get_pending_removal_groups(db)
+    groups_by_key = {g["key"]: g for g in all_groups}
+
+    # Получаем DocumentType для remove
+    dt_remove = db.query(DocumentType).filter(DocumentType.code == "equipment_remove").first()
+    if not dt_remove:
+        dt_remove = DocumentType(
+            code="equipment_remove",
+            name_ru="Акт демонтажа оборудования",
+            category="operational",
+            is_periodic=False,
+        )
+        db.add(dt_remove)
+        db.commit()
+        db.refresh(dt_remove)
+
+    created = []
+    skipped = []
+    errors = []
+
+    for key in group_keys:
+        if key not in groups_by_key:
+            skipped.append({"key": key, "reason": "группа не найдена"})
+            continue
+
+        g = groups_by_key[key]
+        well_id = g["well_id"]
+        well_number = g["well_number"]
+        removal_date = g["removal_date"]
+
+        try:
+            # Генерируем номер документа
+            doc_number = _next_removal_doc_number(db, well_number)
+
+            # Формируем equipment_items
+            equipment_items = []
+            for eq_info in g["equipment"]:
+                equipment_items.append({
+                    "equipment_id": eq_info["id"],
+                    "name": eq_info["type"],
+                    "equipment_type": eq_info["type"],
+                    "serial_number": eq_info["serial"],
+                    "installation_location": eq_info["location"],
+                    "quantity": 1,
+                })
+
+            # Если нет шлюза — добавляем пустую строку
+            if add_gateway_row and not g["has_gateway"]:
+                equipment_items.append({
+                    "equipment_id": None,
+                    "name": "Шлюз устьевой",
+                    "equipment_type": "Шлюз устьевой",
+                    "serial_number": "",
+                    "installation_location": "",
+                    "quantity": 1,
+                })
+
+            # Создаём Document
+            meta = {
+                "act_date": removal_date,
+                "event_dt": f"{removal_date}T10:00:00",
+                "contract_number": "2/24-09 от 24.09.2024",
+                "territory_state": "",
+                "tube_pressure": None,
+                "line_pressure": None,
+                "note": "",
+                "equipment_items": equipment_items,
+                "kind": "remove",
+                "auto_generated": True,
+            }
+
+            doc = Document(
+                doc_type_id=dt_remove.id,
+                well_id=well_id,
+                doc_number=doc_number,
+                status="draft",
+                meta=meta,
+            )
+            db.add(doc)
+            db.commit()
+
+            created.append({
+                "key": key,
+                "doc_id": doc.id,
+                "doc_number": doc_number,
+                "well_number": well_number,
+                "removal_date": removal_date,
+                "equipment_count": len(g["equipment"]),
+            })
+
+        except Exception as e:
+            db.rollback()
+            errors.append({
+                "key": key,
+                "error": str(e),
+            })
+
+    return {
+        "created": created,
+        "skipped": skipped,
+        "errors": errors,
+        "summary": {
+            "created_count": len(created),
+            "skipped_count": len(skipped),
+            "error_count": len(errors),
+        }
+    }
+
+
+def _next_removal_doc_number(db: Session, well_number: str) -> str:
+    """Генерация номера акта демонтажа: АДО-51-202607-001"""
+    from datetime import datetime
+
+    prefix = "АДО"
+    now = datetime.now()
+    year_month = now.strftime("%Y%m")
+    pattern = f"{prefix}-{well_number}-{year_month}-%"
+
+    last_doc = (
+        db.query(Document)
+        .filter(Document.doc_number.like(pattern))
+        .order_by(Document.doc_number.desc())
+        .first()
+    )
+
+    if last_doc and last_doc.doc_number:
+        parts = last_doc.doc_number.split("-")
+        if len(parts) == 4:
+            try:
+                seq = int(parts[3]) + 1
+            except ValueError:
+                seq = 1
+        else:
+            seq = 1
+    else:
+        seq = 1
+
+    return f"{prefix}-{well_number}-{year_month}-{seq:03d}"

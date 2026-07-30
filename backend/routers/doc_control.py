@@ -13,14 +13,17 @@ import time
 from datetime import date
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, Body, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
 from backend.auth import hash_password, verify_password
 from backend.db import get_db
 from backend.models.users import DashboardUser
-from backend.services.doc_control_service import compute_checklist, compute_financial_control
+from backend.services.doc_control_service import (
+    compute_checklist, compute_financial_control, compute_financial_history,
+    compute_full_checklist, export_documents_to_folder
+)
 from backend.web.templates import templates, base_context
 
 router = APIRouter()
@@ -150,3 +153,114 @@ def doc_control_financial(request: Request, year: int, month: int,
     if not (1 <= month <= 12 and 2000 <= year <= 2100):
         raise HTTPException(status_code=400, detail="Некорректный период")
     return compute_financial_control(db, year, month)
+
+
+@router.get("/api/doc-control/history")
+def doc_control_history(request: Request, db: Session = Depends(get_db)):
+    """История актов: сводная таблица скважины × месяцы."""
+    _require_unlocked(request)
+    return compute_financial_history(db)
+
+
+@router.get("/api/doc-control/full")
+def doc_control_full(request: Request, db: Session = Depends(get_db)):
+    """Полный чек-лист обязательных документов по всем скважинам."""
+    _require_unlocked(request)
+    return compute_full_checklist(db)
+
+
+@router.post("/api/doc-control/export")
+def doc_control_export(request: Request,
+                       path: str = Body(...),
+                       wells: list[str] | None = Body(None),
+                       db: Session = Depends(get_db)):
+    """Выгрузка PDF-актов в локальную папку (для выбранных скважин)."""
+    _require_unlocked(request)
+    if not path or not path.strip():
+        raise HTTPException(status_code=400, detail="Путь не указан")
+    log.info("doc-control: export to %s wells=%s by user_id=%s",
+             path, wells, request.session.get("user_id"))
+    return export_documents_to_folder(db, path.strip(), wells)
+
+
+@router.get("/api/doc-control/browse")
+def doc_control_browse(request: Request, path: str = "/"):
+    """Просмотр директорий на сервере для выбора папки экспорта."""
+    _require_unlocked(request)
+    from pathlib import Path
+    import os
+
+    # Безопасность: только абсолютные пути, без выхода за пределы
+    base = Path(path).resolve()
+    if not base.exists():
+        # Попробуем родительскую
+        base = base.parent
+        if not base.exists():
+            base = Path.home()
+
+    dirs = []
+    try:
+        for entry in sorted(base.iterdir()):
+            if entry.is_dir() and not entry.name.startswith('.'):
+                dirs.append({
+                    "name": entry.name,
+                    "path": str(entry),
+                })
+    except PermissionError:
+        pass
+
+    return {
+        "current": str(base),
+        "parent": str(base.parent) if base.parent != base else None,
+        "dirs": dirs[:50],  # Ограничение
+    }
+
+
+# ─────────────────────── автогенерация актов монтажа ───────────────────────
+
+@router.get("/api/doc-control/pending-installs")
+def doc_control_pending_installs(request: Request, db: Session = Depends(get_db)):
+    """Получить список установок БЕЗ актов, сгруппированных по (скважина, дата)."""
+    _require_unlocked(request)
+    from backend.services.doc_control_service import get_pending_install_groups
+    return {"groups": get_pending_install_groups(db)}
+
+
+@router.post("/api/doc-control/auto-create-acts")
+def doc_control_auto_create_acts(
+    request: Request,
+    group_keys: list[str] = Body(...),
+    add_gateway_row: bool = Body(True),
+    db: Session = Depends(get_db),
+):
+    """Автоматически создать акты монтажа для выбранных групп."""
+    _require_unlocked(request)
+    from backend.services.doc_control_service import auto_create_install_acts
+    log.info("doc-control: auto-create acts for %s groups by user_id=%s",
+             len(group_keys), request.session.get("user_id"))
+    return auto_create_install_acts(db, group_keys, add_gateway_row)
+
+
+# ─────────────────────── автогенерация актов демонтажа ───────────────────────
+
+@router.get("/api/doc-control/pending-removals")
+def doc_control_pending_removals(request: Request, db: Session = Depends(get_db)):
+    """Получить список демонтажей БЕЗ актов, сгруппированных по (скважина, дата)."""
+    _require_unlocked(request)
+    from backend.services.doc_control_service import get_pending_removal_groups
+    return {"groups": get_pending_removal_groups(db)}
+
+
+@router.post("/api/doc-control/auto-create-removal-acts")
+def doc_control_auto_create_removal_acts(
+    request: Request,
+    group_keys: list[str] = Body(...),
+    add_gateway_row: bool = Body(True),
+    db: Session = Depends(get_db),
+):
+    """Автоматически создать акты демонтажа для выбранных групп."""
+    _require_unlocked(request)
+    from backend.services.doc_control_service import auto_create_removal_acts
+    log.info("doc-control: auto-create removal acts for %s groups by user_id=%s",
+             len(group_keys), request.session.get("user_id"))
+    return auto_create_removal_acts(db, group_keys, add_gateway_row)

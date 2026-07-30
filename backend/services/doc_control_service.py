@@ -488,7 +488,8 @@ def _find_doc(db: Session, well_id: int, code: str, stage: str | None = None,
 
 
 def _doc_item(doc_id: str, label: str, stage: str, state: str,
-              doc: Document | None = None, detail: str = "") -> dict:
+              doc: Document | None = None, detail: str = "",
+              create_url: str | None = None) -> dict:
     """Формат строки документа в чек-листе."""
     doc_date = None
     has_pdf = False
@@ -527,6 +528,7 @@ def _doc_item(doc_id: str, label: str, stage: str, state: str,
         "doc_db_id": doc.id if doc else None,
         "doc_type_code": doc_type_code,  # для формирования ссылки
         "detail": detail,
+        "create_url": create_url,  # ссылка на создание (для missing)
     }
 
 
@@ -591,13 +593,15 @@ def compute_full_checklist(db: Session) -> dict:
             doc = _find_doc(db, well_id, "well_acceptance")
             obs_docs.append(_doc_item(
                 "well_acceptance", "Акт приёма скважины", "observation",
-                OK if doc else MISS, doc
+                OK if doc else MISS, doc,
+                create_url=f"/documents/well-handover/new?well_id={well_id}&kind=well_acceptance"
             ))
             # Акт монтажа оборудования
             doc = _find_doc(db, well_id, "equipment_install")
             obs_docs.append(_doc_item(
                 "equipment_install", "Акт монтажа оборудования", "observation",
-                OK if doc else MISS, doc
+                OK if doc else MISS, doc,
+                create_url=f"/documents/equipment/new?well_id={well_id}&kind=install"
             ))
 
         # ─── АДАПТАЦИЯ ───
@@ -607,7 +611,8 @@ def compute_full_checklist(db: Session) -> dict:
             doc = _find_doc(db, well_id, "well_stage_accept", meta_stage="Адаптация")
             adapt_docs.append(_doc_item(
                 "stage_accept_adapt", "Акт приёма на этап Адаптация", "adaptation",
-                OK if doc else MISS, doc
+                OK if doc else MISS, doc,
+                create_url=f"/documents/well-handover/new?well_id={well_id}&kind=well_stage_accept&stage=Адаптация"
             ))
             # План работ
             wp = (
@@ -620,7 +625,8 @@ def compute_full_checklist(db: Session) -> dict:
             )
             adapt_docs.append(_doc_item(
                 "work_plan", "План работ", "adaptation",
-                OK if wp else MISS, wp
+                OK if wp else MISS, wp,
+                create_url="/documents/work-plans"
             ))
             # Отчёт адаптации
             report = (
@@ -639,7 +645,8 @@ def compute_full_checklist(db: Session) -> dict:
                 detail = "не сформирован" if adapt_completed else "в работе"
             adapt_docs.append({
                 "id": "report_adapt", "label": "Отчёт Адаптации", "stage": "adaptation",
-                "state": state, "doc_number": None, "doc_date": None, "detail": detail
+                "state": state, "doc_number": None, "doc_date": None, "detail": detail,
+                "create_url": f"/adaptation-report/wizard?well_id={well_id}"
             })
 
             # Финансовый акт Адаптации (при завершении)
@@ -660,7 +667,8 @@ def compute_full_checklist(db: Session) -> dict:
             elif adapt_completed:
                 adapt_docs.append({
                     "id": "fin_act_adapt", "label": "Строка в фин. акте", "stage": "adaptation",
-                    "state": MISS, "doc_number": None, "doc_date": None, "detail": "не выставлен"
+                    "state": MISS, "doc_number": None, "doc_date": None, "detail": "не выставлен",
+                    "create_url": "/documents/financial-acts"
                 })
                 adapt_docs.append({
                     "id": "sf_adapt", "label": "Счёт-фактура", "stage": "adaptation",
@@ -679,7 +687,8 @@ def compute_full_checklist(db: Session) -> dict:
             doc = _find_doc(db, well_id, "well_stage_accept", meta_stage="Оптимизация")
             opt_docs.append(_doc_item(
                 "stage_accept_opt", "Акт приёма на этап Оптимизация", "optimization",
-                OK if doc else MISS, doc
+                OK if doc else MISS, doc,
+                create_url=f"/documents/well-handover/new?well_id={well_id}&kind=well_stage_accept&stage=Оптимизация"
             ))
             # Ежемесячные акты оптимизации
             opt_acts = opt_history.get(wkey, [])
@@ -707,13 +716,15 @@ def compute_full_checklist(db: Session) -> dict:
             doc = _find_doc(db, well_id, "equipment_removal")
             close_docs.append(_doc_item(
                 "equipment_removal", "Акт демонтажа оборудования", "close",
-                OK if doc else MISS, doc
+                OK if doc else MISS, doc,
+                create_url=f"/documents/equipment/new?well_id={well_id}&kind=remove"
             ))
             # Акт передачи скважины
             doc = _find_doc(db, well_id, "well_transfer")
             close_docs.append(_doc_item(
                 "well_transfer", "Акт передачи скважины", "close",
-                OK if doc else MISS, doc
+                OK if doc else MISS, doc,
+                create_url=f"/documents/well-handover/new?well_id={well_id}&kind=well_transfer"
             ))
 
         # ─── РЕАГЕНТЫ (ежемесячные акты дозирования) ───
@@ -753,7 +764,8 @@ def compute_full_checklist(db: Session) -> dict:
                         "state": MISS,
                         "doc_number": None,
                         "doc_date": None,
-                        "detail": ""
+                        "detail": "",
+                        "create_url": f"/documents/reagent-expense/new?well_id={well_id}&year={cur.year}&month={cur.month}"
                     })
                 # Следующий месяц
                 if cur.month == 12:

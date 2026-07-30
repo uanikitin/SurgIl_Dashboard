@@ -322,8 +322,14 @@
   }
 
   function dcRenderDoc(d) {
-    let icon = '✓', color = '#059669', pdfNote = '';
-    if (d.state === 'missing') { icon = '❌'; color = '#dc2626'; }
+    let icon = '✓', color = '#059669', pdfNote = '', createLink = '';
+    if (d.state === 'missing') {
+      icon = '❌'; color = '#dc2626';
+      // Ссылка на создание документа
+      if (d.create_url) {
+        createLink = ` <a href="${d.create_url}" style="color:#2563eb;font-size:11px;text-decoration:underline;">→ создать</a>`;
+      }
+    }
     else if (d.state === 'warn') { icon = '⚠️'; color = '#d97706'; }
     else if (d.state === 'na') { icon = '⏳'; color = '#9ca3af'; }
     else if (d.state === 'ok' && d.has_pdf === false) {
@@ -345,7 +351,7 @@
     }
     if (d.doc_date) text += ` <span style="color:#6b7280;font-size:11px;">${d.doc_date}</span>`;
     if (d.detail) text += ` <span style="color:#6b7280;font-size:11px;">${d.detail}</span>`;
-    text += pdfNote;
+    text += pdfNote + createLink;
 
     return `<div style="padding:2px 0;font-size:13px;"><span style="color:${color};">${icon}</span> ${text}</div>`;
   }

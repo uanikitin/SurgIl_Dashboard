@@ -165,19 +165,39 @@ def _compile_latex(tex_source: str, base_name: str) -> Path:
     tex_file.write_text(tex_source, encoding="utf-8")
 
     abs_temp = str(TEMP_DIR.resolve())
-    # Use just the filename since cwd is set to the directory
-    tex_filename = f"{base_name}.tex"
+    # АБСОЛЮТНЫЙ путь к .tex и БЕЗ cwd= — это принципиально, см. ниже.
+    tex_abs = str(tex_file.resolve())
 
     temp_pdf = TEMP_DIR / f"{base_name}.pdf"
 
-    for pass_num in range(2):
-        result = subprocess.run(
+    # ВАЖНО (macOS): subprocess использует posix_spawn только при cwd=None и
+    # close_fds=False (см. subprocess.Popen._execute_child). С cwd= CPython
+    # уходит на fork+exec, и форкнутая копия процесса падает в SIGSEGV на
+    # teardown PROJ/sqlite (pyproj тянется well_map_renderer) ДО exec:
+    # xelatex не запускается вообще → пустые stdout/stderr, нет .log,
+    # returncode != 0. Симптом выглядел как «ошибка LaTeX без ошибок».
+    # cwd не нужен: все пути в .tex (\includegraphics, \includepdf,
+    # -output-directory) абсолютные.
+    _spawn = dict(stdout=subprocess.PIPE, stderr=subprocess.PIPE, close_fds=False)
+
+    def _run_pass() -> subprocess.CompletedProcess:
+        return subprocess.run(
             [xelatex_bin, "-interaction=nonstopmode",
-             f"-output-directory={abs_temp}", tex_filename],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            cwd=abs_temp,
+             f"-output-directory={abs_temp}", tex_abs],
+            **_spawn,
         )
+
+    for pass_num in range(2):
+        result = _run_pass()
+        # Пустой вывод И отсутствие .log = xelatex не стартовал (убит до exec,
+        # см. комментарий выше). Реальная ошибка LaTeX всегда даёт и stdout,
+        # и .log — поэтому одна повторная попытка не маскирует ошибки разметки.
+        if (result.returncode != 0 and not temp_pdf.exists()
+                and not result.stdout and not result.stderr
+                and not (TEMP_DIR / f"{base_name}.log").exists()):
+            log.warning("xelatex pass %d: не стартовал (rc=%s, вывода нет) — повтор",
+                        pass_num + 1, result.returncode)
+            result = _run_pass()
         if result.returncode != 0:
             stderr = result.stderr.decode("utf-8", errors="ignore")
             stdout = result.stdout.decode("utf-8", errors="ignore")
@@ -221,9 +241,9 @@ def _compile_latex(tex_source: str, base_name: str) -> Path:
                         pass
 
                 log.error(
-                    "xelatex pass %d failed (no PDF). Debug saved to %s\n"
+                    "xelatex pass %d failed (no PDF), rc=%s. Debug saved to %s\n"
                     "LATEX ERRORS:\n%s\nSTDERR: %s\nSTDOUT (last 2000): %s",
-                    pass_num + 1, debug_dir,
+                    pass_num + 1, result.returncode, debug_dir,
                     "\n".join(err_lines) or "(none in .log)",
                     stderr[-500:], stdout[-2000:],
                 )

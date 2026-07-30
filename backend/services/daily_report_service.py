@@ -182,13 +182,23 @@ def _compile_latex(tex_source: str, base_name: str) -> Path:
     out_file = TEMP_DIR / f"{base_name}.xelatex.out"
     err_file = TEMP_DIR / f"{base_name}.xelatex.err"
 
+    # Предохранитель: без таймаута зависший xelatex держит запрос бесконечно
+    # (наблюдалось: сборка «идёт» два часа при 0% CPU). Полный отчёт на 113
+    # страниц компилируется ~12 с, так что 300 с — заведомо с запасом.
+    XELATEX_TIMEOUT_S = 300
+
     def _run_pass() -> tuple[int, str, str]:
         with open(out_file, "wb") as _o, open(err_file, "wb") as _e:
-            rc = subprocess.call(
-                [xelatex_bin, "-interaction=nonstopmode",
-                 f"-output-directory={abs_temp}", tex_abs],
-                stdout=_o, stderr=_e,
-            )
+            try:
+                rc = subprocess.call(
+                    [xelatex_bin, "-interaction=nonstopmode",
+                     f"-output-directory={abs_temp}", tex_abs],
+                    stdout=_o, stderr=_e, timeout=XELATEX_TIMEOUT_S,
+                )
+            except subprocess.TimeoutExpired:
+                log.error("xelatex не уложился в %s с — процесс убит (%s)",
+                          XELATEX_TIMEOUT_S, base_name)
+                rc = -1
         def _read(f):
             try:
                 return f.read_text(encoding="utf-8", errors="ignore")

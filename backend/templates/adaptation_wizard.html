@@ -11811,9 +11811,9 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
           Использовать сохранённые PDF глав
         </label>
         <label style="font-size:0.82rem; color:#374151; display:flex; align-items:center; gap:6px; cursor:pointer;"
-               title="Краткий отчёт — отдельная сборка из снапшотов: все главы в сжатом виде, свой титул и своя сплошная нумерация. Полный отчёт при этом не меняется.">
+               title="Дополнительно к полному отчёту собираются два кратких файла — русский и английский — по ТОМУ ЖЕ выбору разделов и периодов. Это три сборки подряд, дольше по времени. Полный отчёт не меняется.">
           <input type="checkbox" id="wz-brief-profile">
-          Краткий отчёт
+          + краткий отчёт (RU и EN)
         </label>
         <label style="font-size:0.82rem; color:#374151; display:flex; align-items:center; gap:6px; cursor:pointer;"
                title="Язык документа. Английская версия краткого отчёта переведена частично: выводы и часть описаний пока на русском.">
@@ -12462,45 +12462,92 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     _wzObservePdfModalClose();
   }
 
-  async function generatePdf() {
-    const box = $('wz-pdf-preview');
-    // Краткий отчёт — ОТДЕЛЬНЫЙ эндпоинт и отдельная сборка из снапшотов
-    // (backend/services/brief_report_service.py). Полный собирается как прежде.
-    const brief = !!($('wz-brief-profile') || {}).checked;
-    const lang = (($('wz-report-lang') || {}).value) || 'ru';
-    box.innerHTML = '<div class="wz-loading"><div class="wz-spinner"></div>Генерация PDF'
-                  + (brief ? ' (краткий)' : '') + '...</div>';
+  // Краткий отчёт собирается ТЕМ ЖЕ путём и по ТОМУ ЖЕ выбору разделов и
+  // периодов, что и полный: отличие только в report_profile/report_lang.
+  // Почему отказались от отдельной сборки —
+  // plans/handoffs/HANDOFF_brief_report_builder_removed_2026-07-29.md
+  const WZ_PDF_ENDPOINT = '/api/adaptation-report/preview-pdf';
 
-    // Краткий отчёт собирается ТЕМ ЖЕ путём и по ТОМУ ЖЕ выбору разделов и
-    // периодов, что и полный: отличие только в report_profile. Почему отказались
-    // от отдельной сборки — plans/handoffs/HANDOFF_brief_report_builder_removed_2026-07-29.md
-    const built = await _wzBuildPdfBody();
-    if (!built.ok) {
-      box.innerHTML = `<div class="wz-error">${built.error}</div>`;
-      return;
-    }
-    const endpoint = '/api/adaptation-report/preview-pdf';
-    const payload = Object.assign({}, built.body, {
-      report_lang: lang,
-      report_profile: brief ? 'brief' : 'full',
+  // Одна сборка. Возвращает {ok, blob} либо {ok:false, error}.
+  async function _wzFetchPdf(body, profile, lang) {
+    const payload = Object.assign({}, body, {
+      report_lang: lang, report_profile: profile,
     });
-
     try {
-      const r = await fetch(endpoint, {
+      const r = await fetch(WZ_PDF_ENDPOINT, {
         method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(payload),
       });
       if (!r.ok) {
         const err = await r.json().catch(() => ({}));
-        box.innerHTML = `<div class="wz-error">Ошибка: ${err.detail || r.status}</div>`;
+        return { ok: false, error: 'Ошибка: ' + (err.detail || r.status) };
+      }
+      return { ok: true, blob: await r.blob(), headers: r.headers };
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+  }
+
+  // Отдать файл браузеру (скачивание). Ссылка живёт до revoke ниже.
+  function _wzDownloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => { try { URL.revokeObjectURL(url); } catch (_) {} }, 60000);
+  }
+
+  async function generatePdf() {
+    const box = $('wz-pdf-preview');
+    // Галочка = «ДОПОЛНИТЕЛЬНО краткий», а не переключатель режима: полный
+    // собирается всегда, при галочке к нему добавляются краткие RU и EN.
+    const alsoBrief = !!($('wz-brief-profile') || {}).checked;
+    const lang = (($('wz-report-lang') || {}).value) || 'ru';
+    const wno = (state.well && (state.well.number || state.well.well_number)) || '';
+    const tag = wno ? ('_скв' + wno) : '';
+
+    const built = await _wzBuildPdfBody();
+    if (!built.ok) {
+      box.innerHTML = `<div class="wz-error">${built.error}</div>`;
+      return;
+    }
+
+    const jobs = [{ profile: 'full',  lang: lang, name: 'Отчёт' + tag + '_полный.pdf',
+                    title: 'полный' }];
+    if (alsoBrief) {
+      jobs.push({ profile: 'brief', lang: 'ru', name: 'Отчёт' + tag + '_краткий_RU.pdf',
+                  title: 'краткий RU' });
+      jobs.push({ profile: 'brief', lang: 'en', name: 'Отчёт' + tag + '_краткий_EN.pdf',
+                  title: 'краткий EN' });
+    }
+
+    // Последовательно: каждая сборка — это рендер графиков в headless-браузере,
+    // параллельный запуск трёх перегружает сервер.
+    const done = [];
+    for (let i = 0; i < jobs.length; i++) {
+      const j = jobs[i];
+      box.innerHTML = '<div class="wz-loading"><div class="wz-spinner"></div>'
+        + `Генерация PDF (${j.title}) — ${i + 1} из ${jobs.length}...`
+        + (done.length ? `<br><span style="font-size:0.82rem; color:#6b7280;">Готово: ${done.join(', ')}</span>` : '')
+        + '</div>';
+      const res = await _wzFetchPdf(built.body, j.profile, j.lang);
+      if (!res.ok) {
+        box.innerHTML = `<div class="wz-error">${j.title}: ${res.error}</div>`;
         return;
       }
-      const blob = await r.blob();
-      const url = URL.createObjectURL(blob);
-      box.innerHTML = `<iframe class="wz-pdf-iframe" src="${url}"></iframe>`;
-      _wzShowCacheInfo(r.headers);
-    } catch (e) {
-      box.innerHTML = `<div class="wz-error">${e.message}</div>`;
+      if (i === 0) {
+        // Полный показываем в превью; кратких это не касается — их скачиваем.
+        const url = URL.createObjectURL(res.blob);
+        box.innerHTML = `<iframe class="wz-pdf-iframe" src="${url}"></iframe>`;
+        _wzShowCacheInfo(res.headers);
+      } else {
+        _wzDownloadBlob(res.blob, j.name);
+      }
+      done.push(j.title);
+    }
+    if (jobs.length > 1) {
+      const info = $('wz-generate-info');
+      if (info) info.textContent = 'Краткие отчёты скачаны: RU и EN. В превью — полный.';
     }
   }
 

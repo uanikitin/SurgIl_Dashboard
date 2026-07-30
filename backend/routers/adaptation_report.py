@@ -1699,13 +1699,22 @@ def _finalize_pdf_response(
         if report_lang == "en" and period_label:
             from backend.i18n.report_strings import month_en as _month_en
             period_label = _month_en(period_label)
-        _field = _settings.REPORT_FIELD_NAME
+        # Подписант и месторождение — двуязычные поля настроек. Пустое EN-значение
+        # → русское (см. settings.REPORT_*_EN).
+        def _cov(ru_attr: str, en_attr: str) -> str:
+            ru = getattr(_settings, ru_attr, "") or ""
+            if report_lang != "en":
+                return ru
+            return (getattr(_settings, en_attr, "") or "").strip() or ru
+        _field = _cov("REPORT_FIELD_NAME", "REPORT_FIELD_NAME_EN")
         _pend = _p0.get("period_end") or ""
         cover = {
             "field": _tex_escape(_field),
             "field_upper": _tex_escape(_field.upper()),
-            "signatory_name": _tex_escape(_settings.REPORT_SIGNATORY_NAME),
-            "signatory_title": _tex_escape(_settings.REPORT_SIGNATORY_TITLE),
+            "signatory_name": _tex_escape(
+                _cov("REPORT_SIGNATORY_NAME", "REPORT_SIGNATORY_NAME_EN")),
+            "signatory_title": _tex_escape(
+                _cov("REPORT_SIGNATORY_TITLE", "REPORT_SIGNATORY_TITLE_EN")),
             "period_start": _p0.get("period_start") or "",
             "period_end": _pend,
             "year": _pend[-4:] if len(_pend) >= 4 else now_kungrad.strftime("%Y"),

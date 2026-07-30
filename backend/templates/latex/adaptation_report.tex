@@ -143,7 +143,7 @@
 \makebox[0pt][l]{\hspace{1.1cm}\raisebox{-0.15em}{\includegraphics[height=1.7cm]{\VAR{cover.sign_path}}}}%
 \makebox[0pt][l]{\hspace{-0.3cm}\raisebox{-0.9em}{\includegraphics[height=3.2cm]{\VAR{cover.seal_path}}}}%
 \makebox[5.4cm]{\hrulefill}\hspace{0.4em}{\normalsize\bfseries \VAR{cover.signatory_name}}\par\vspace{1.5em}
-\makebox[5.4cm]{\hrulefill}\hspace{0.4em}{\normalsize \VAR{cover.year}\,г}\par
+\makebox[5.4cm]{\hrulefill}\hspace{0.4em}{\normalsize \VAR{cover.year}\BLOCK{ if _lang != 'en' }\,г\BLOCK{ endif }}\par
 \end{minipage}
 
 \vspace{2.6em}
@@ -191,7 +191,7 @@ using surfactants\BLOCK{ else }Проведение работ по оптими
 с применением ТПАВ\BLOCK{ endif }}\par
 \end{center}
 \vfill
-\begin{center}{\normalsize \the\year\,г.}\end{center}
+\begin{center}{\normalsize \the\year\BLOCK{ if _lang != 'en' }\,г.\BLOCK{ endif }}\end{center}
 \clearpage
 \BLOCK{ endif }
 %# Заголовок скрыт для превью отдельной главы группы A (only_chapter, кроме

@@ -20,6 +20,11 @@ class Settings(BaseSettings):
     REPORT_FIELD_NAME: str = "Сургил"
     REPORT_SIGNATORY_NAME: str = "Верба А.Ю."
     REPORT_SIGNATORY_TITLE: str = "Главный инженер"
+    # Английские варианты тех же полей — для report_lang="en". Пустое значение →
+    # берётся русское (документ не ломается, непереведённое видно глазами).
+    REPORT_FIELD_NAME_EN: str = "Surgil"
+    REPORT_SIGNATORY_NAME_EN: str = "A.Yu. Verba"
+    REPORT_SIGNATORY_TITLE_EN: str = "Chief Engineer"
 
 # 🔐 Секретный ключ для сессий
     SECRET_KEY: str = "change_me_in_env"

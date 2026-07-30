@@ -355,9 +355,12 @@ def _browser_render_pngs(blocks_payload, out, scale, timeout_ms, kinds, profile=
                         rl['uniformtext.minsize'] = 12;
                         try { Plotly.restyle(el, { width: 0.82, 'textfont.size': 13 }); } catch (e) {}
                       }
-                      if (BRIEF) {
-                        // Легенда сверху налезала на заголовок графика.
-                        // Уводим её под график и освобождаем место сверху.
+                      if (BRIEF && specCmp) {
+                        // ТОЛЬКО спектры: у них легенда стоит сверху (y=1.16) и
+                        // налезает на заголовок. Уводим её под график.
+                        // ВАЖНО: не применять к остальным графикам — у них своя
+                        // выверенная легенда (напр. отцентрованная снизу), и
+                        // общий сдвиг ломает композицию.
                         rl['legend.orientation'] = 'h';
                         rl['legend.yanchor'] = 'top';
                         rl['legend.y'] = -0.18;

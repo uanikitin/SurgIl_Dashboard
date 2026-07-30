@@ -170,37 +170,45 @@ def _compile_latex(tex_source: str, base_name: str) -> Path:
 
     temp_pdf = TEMP_DIR / f"{base_name}.pdf"
 
-    # ВАЖНО (macOS): subprocess использует posix_spawn только при cwd=None и
-    # close_fds=False (см. subprocess.Popen._execute_child). С cwd= CPython
-    # уходит на fork+exec, и форкнутая копия процесса падает в SIGSEGV на
-    # teardown PROJ/sqlite (pyproj тянется well_map_renderer) ДО exec:
-    # xelatex не запускается вообще → пустые stdout/stderr, нет .log,
-    # returncode != 0. Симптом выглядел как «ошибка LaTeX без ошибок».
-    # cwd не нужен: все пути в .tex (\includegraphics, \includepdf,
-    # -output-directory) абсолютные.
-    _spawn = dict(stdout=subprocess.PIPE, stderr=subprocess.PIPE, close_fds=False)
+    # Вывод xelatex — в ФАЙЛЫ, не в PIPE. Почему это важно в сервере: с пайпами
+    # subprocess.run читает их до EOF, а EOF не придёт, пока write-end открыт
+    # хоть в одном процессе. В многопоточном сервере, где параллельно живут
+    # другие подпроцессы, это даёт вечное ожидание (сборка «идёт» часами при
+    # 0% CPU). Файлы такого класса отказов не имеют вообще.
+    # close_fds оставляем по умолчанию (True): в сервере наследование
+    # дескрипторов (в т.ч. слушающего сокета) недопустимо.
+    # cwd не задаём — он не нужен: все пути в .tex (\includegraphics,
+    # \includepdf, -output-directory) абсолютные.
+    out_file = TEMP_DIR / f"{base_name}.xelatex.out"
+    err_file = TEMP_DIR / f"{base_name}.xelatex.err"
 
-    def _run_pass() -> subprocess.CompletedProcess:
-        return subprocess.run(
-            [xelatex_bin, "-interaction=nonstopmode",
-             f"-output-directory={abs_temp}", tex_abs],
-            **_spawn,
-        )
+    def _run_pass() -> tuple[int, str, str]:
+        with open(out_file, "wb") as _o, open(err_file, "wb") as _e:
+            rc = subprocess.call(
+                [xelatex_bin, "-interaction=nonstopmode",
+                 f"-output-directory={abs_temp}", tex_abs],
+                stdout=_o, stderr=_e,
+            )
+        def _read(f):
+            try:
+                return f.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                return ""
+        return rc, _read(out_file), _read(err_file)
 
     for pass_num in range(2):
-        result = _run_pass()
-        # Пустой вывод И отсутствие .log = xelatex не стартовал (убит до exec,
-        # см. комментарий выше). Реальная ошибка LaTeX всегда даёт и stdout,
-        # и .log — поэтому одна повторная попытка не маскирует ошибки разметки.
-        if (result.returncode != 0 and not temp_pdf.exists()
-                and not result.stdout and not result.stderr
+        rc, stdout, stderr = _run_pass()
+        # Пустой вывод И отсутствие .log = xelatex не стартовал (на macOS
+        # форкнутая копия процесса может упасть в SIGSEGV на teardown
+        # PROJ/sqlite ДО exec — см. crash-отчёты Python в libproj/libsqlite3).
+        # Реальная ошибка LaTeX всегда даёт и stdout, и .log, поэтому одна
+        # повторная попытка не маскирует ошибки разметки.
+        if (rc != 0 and not temp_pdf.exists() and not stdout and not stderr
                 and not (TEMP_DIR / f"{base_name}.log").exists()):
             log.warning("xelatex pass %d: не стартовал (rc=%s, вывода нет) — повтор",
-                        pass_num + 1, result.returncode)
-            result = _run_pass()
-        if result.returncode != 0:
-            stderr = result.stderr.decode("utf-8", errors="ignore")
-            stdout = result.stdout.decode("utf-8", errors="ignore")
+                        pass_num + 1, rc)
+            rc, stdout, stderr = _run_pass()
+        if rc != 0:
             # nonstopmode may produce PDF despite warnings — only fail if no PDF
             if not temp_pdf.exists():
                 # Сохраняем артефакты для постмортема (не удаляем на выходе!).
@@ -243,7 +251,7 @@ def _compile_latex(tex_source: str, base_name: str) -> Path:
                 log.error(
                     "xelatex pass %d failed (no PDF), rc=%s. Debug saved to %s\n"
                     "LATEX ERRORS:\n%s\nSTDERR: %s\nSTDOUT (last 2000): %s",
-                    pass_num + 1, result.returncode, debug_dir,
+                    pass_num + 1, rc, debug_dir,
                     "\n".join(err_lines) or "(none in .log)",
                     stderr[-500:], stdout[-2000:],
                 )
@@ -260,7 +268,7 @@ def _compile_latex(tex_source: str, base_name: str) -> Path:
     temp_pdf.rename(final_pdf)
 
     # Cleanup
-    for ext in (".aux", ".log", ".out", ".tex"):
+    for ext in (".aux", ".log", ".out", ".tex", ".xelatex.out", ".xelatex.err"):
         f = TEMP_DIR / f"{base_name}{ext}"
         if f.exists():
             f.unlink()

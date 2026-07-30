@@ -1209,7 +1209,10 @@ def _build_pdf_response(
     if _db_en is not None:
         obs_conclusion_enabled = _db_en
 
-    if only_chapter is None and use_cached_chapters:
+    # Сборочный путь — ВСЕГДА при only_chapter=None: только он даёт периодам
+    # их титульные листы (утверждённый макет). use_cached_chapters теперь
+    # означает лишь «можно переиспользовать кэш», а не «другая структура».
+    if only_chapter is None:
         return _build_full_report_cached(
             db, well_id,
             obs_from=obs_from, obs_to=obs_to, adapt_from=adapt_from, adapt_to=adapt_to,
@@ -1224,6 +1227,7 @@ def _build_pdf_response(
             report_profile=report_profile,
             brief_segments=brief_segments,
             report_lang=report_lang,
+            force_rebuild=not use_cached_chapters,
         )
 
     _ensure_dirs()
@@ -1887,8 +1891,15 @@ def _build_full_report_cached(
     report_profile: str = "full",
     brief_segments: bool = True,
     report_lang: str = "ru",
+    force_rebuild: bool = False,
 ):
-    """Финальная сборка PDF из кэша глав (only_chapter=None, use_cached_chapters=True).
+    """Финальная сборка PDF из кэша глав (only_chapter=None).
+
+    force_rebuild=True — пересобрать КАЖДУЮ главу и период заново, но собрать
+    документ тем же способом (\\includepdf). Галочка «Использовать сохранённые
+    PDF глав» управляет ТОЛЬКО свежестью, а не структурой: раньше при снятой
+    галочке сборка уходила на одностраничный inline-путь, и у периодов
+    ПРОПАДАЛИ титульные листы (они рисуются только при is_period_report).
 
     Для каждой из 7 глав группы A (см. chapter_pdf_cache.GROUP_A_CHAPTERS)
     и для каждого period_report_id проверяем валидность кэша; невалидные/
@@ -1942,7 +1953,8 @@ def _build_full_report_cached(
             except Exception:
                 log.exception("works block check failed for well %s", well_id)
         try:
-            valid = _cpc.is_chapter_cache_valid(db, well_id, _chapter, _cache_req)
+            valid = (not force_rebuild
+                     and _cpc.is_chapter_cache_valid(db, well_id, _chapter, _cache_req))
         except Exception:
             log.exception("is_chapter_cache_valid failed for well %s chapter %s", well_id, _chapter)
             valid = False
@@ -1991,10 +2003,11 @@ def _build_full_report_cached(
         )
         for _no, _pid in enumerate(_ordered, start=1):
             try:
-                valid = _cpc.is_period_cache_valid(db, well_id, _pid, expected_no=_no,
-                                                    profile=report_profile,
-                                                    brief_segments=brief_segments,
-                                                    lang=report_lang)
+                valid = (not force_rebuild
+                         and _cpc.is_period_cache_valid(db, well_id, _pid, expected_no=_no,
+                                                        profile=report_profile,
+                                                        brief_segments=brief_segments,
+                                                        lang=report_lang))
             except Exception:
                 log.exception("is_period_cache_valid failed for well %s report %s", well_id, _pid)
                 valid = False

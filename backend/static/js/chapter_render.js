@@ -37,6 +37,7 @@
     'R★ оптимальное окно': 'R★ optimal window',
     'Медиана: ': 'Median: ',
     'ч': 'h',
+    'комбинированный': 'combined',
     '70 — хороший': '70 — good',
     '45 — средний': '45 — medium',
     'Дата вброса': 'Injection date',
@@ -5955,7 +5956,7 @@
       const traces = reagentNames.map(name => {
         const items = rows.filter(r => r.reagent === name);
         return {
-          type: 'bar', name: name,
+          type: 'bar', name: _t(name),
           x: items.map(it => it.event_time),
           y: items.map(it => (it.extended && it.extended.score) != null ? it.extended.score : null),
           marker: { color: colorByReagent[name] },

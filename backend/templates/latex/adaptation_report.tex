@@ -2322,12 +2322,12 @@ $P_\text{лин}$, кгс/см$^2$   & \VAR{ob.b_pline.mean} & \VAR{ob.b_pline.m
 %# подпись «Рис. 3.3.N. Динамика показателей…» убрана — она не относилась ни к
 %# одному конкретному графику; вместо неё — вводка со ССЫЛКАМИ на каждый рисунок.
 \BLOCK{ set _o1 = _c3.fig + 1 }\BLOCK{ set _o2 = _c3.fig + 2 }\BLOCK{ set _o3 = _c3.fig + 3 }\BLOCK{ set _o4 = _c3.fig + 4 }\BLOCK{ set _c3.fig = _c3.fig + 4 }
-{\footnotesize\itshape Ниже приведены графики динамики за период наблюдения:
+{\footnotesize\itshape \BLOCK{ if _lang == 'en' }Below are the dynamics charts for the observation period: wellhead and flowline pressure (\VAR{_FIG}~3.\VAR{_o1}), differential $\Delta P$ (\VAR{_FIG}~3.\VAR{_o2}), calculated flow rate $Q$ (\VAR{_FIG}~3.\VAR{_o3}) and daily operating-time accounting (\VAR{_FIG}~3.\VAR{_o4}). Pink zones are downtime intervals; green markers are reagent injections. Minute series, the same calculation pipeline as on the UniTool well page.\BLOCK{ else }Ниже приведены графики динамики за период наблюдения:
 устьевое и линейное давление (\VAR{_FIG}~3.\VAR{_o1}), перепад $\Delta P$
 (\VAR{_FIG}~3.\VAR{_o2}), расчётный дебит $Q$ (\VAR{_FIG}~3.\VAR{_o3}) и учёт рабочего
 времени по дням (\VAR{_FIG}~3.\VAR{_o4}). Розовые зоны --- интервалы простоя;
 зелёные маркеры --- вбросы реагента. Минутные ряды, тот же расчётный pipeline,
-что на странице скважины UniTool.}
+что на странице скважины UniTool.\BLOCK{ endif }}
 \vspace{0.2em}
 
 \BLOCK{ if ob.parts.charts_grid }

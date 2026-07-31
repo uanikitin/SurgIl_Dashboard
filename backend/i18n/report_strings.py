@@ -277,6 +277,8 @@ _TITLE_PARTS = {
     "Данные заказчика": "Customer data",
     "Анализ периода": "Period analysis",
     "Анализ нестабильности": "Instability analysis",
+    "Анализ наблюдения": "Observation analysis",
+    "Наблюдение за период": "Observation for the period",
     "Анализ данных": "Data analysis",
     "скв.": "well",
     "ПАВ": "surfactant",

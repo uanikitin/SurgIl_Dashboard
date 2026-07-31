@@ -7863,7 +7863,7 @@ def _format_observation_block(b: dict, *, render_charts: bool = True,
 
     return {
         "block_id":   b.get("block_id") or b.get("id"),  # DB возвращает `id`, UI — `block_id`
-        "title":      _tex_escape(str(b.get("title") or "")),
+        "title":      _tex_escape(_title_en(str(b.get("title") or ""), report_lang)),
         "is_b2":      snap.get("is_b2", False),  # флаг B2-блока для спец.стилизации
         "comment":    _tex_escape(desc_raw),  # совместимость с прежним шаблоном
         "description_paragraphs": description_paragraphs,

@@ -2741,6 +2741,7 @@ def _build_chart_captions(analysis: dict, lang: str = "ru") -> dict[str, str]:
 
 def _build_observation_intro(
     db: Session, well_id: int, obs_from: datetime, obs_to: datetime,
+    lang: str = "ru",
 ) -> dict[str, Any]:
     """Сводка для §3.1: дата приёмки, список датчиков, шлюз дозирования.
 
@@ -2830,23 +2831,46 @@ def _build_observation_intro(
         pos_phrase = (" и ".join(f"на {p}е" if p.endswith("ь") else f"на {p}"
                                  for p in seen_pos)
                       if seen_pos else "на устье и на шлейфе")
-        intro_text = (
-            f"С {acceptance_fmt} на скважине ведётся наблюдение за фактическим режимом "
-            f"её работы: непрерывно фиксируются устьевое и линейное давление, по которым "
-            f"рассчитывается дебит газа и учитываются простои, — с целью анализа текущего "
-            f"состояния скважины до начала работ по адаптации. Измерения выполняются "
-            f"автономными датчиками давления системы SMOD, установленными {pos_phrase} "
-            f"(перечень датчиков приведён в табл. 3.1, их технические характеристики — "
-            f"в табл. 3.1.1)."
-        )
+        if lang == "en":
+            _pos_en = (" and ".join(("at the wellhead" if p.startswith("усть") else
+                                     "on the flowline") for p in seen_pos)
+                       if seen_pos else "at the wellhead and on the flowline")
+            intro_text = (
+                f"Since {acceptance_fmt} the well has been under observation of its actual "
+                f"operating regime: wellhead and flowline pressure are recorded continuously, "
+                f"from which the gas flow rate is calculated and downtime is accounted for, "
+                f"in order to analyse the current condition of the well before the adaptation "
+                f"works begin. The measurements are taken by autonomous pressure sensors of "
+                f"the SMOD system installed {_pos_en} (the list of sensors is given in "
+                f"table 3.1, their technical characteristics in table 3.1.1)."
+            )
+        else:
+            intro_text = (
+                f"С {acceptance_fmt} на скважине ведётся наблюдение за фактическим режимом "
+                f"её работы: непрерывно фиксируются устьевое и линейное давление, по которым "
+                f"рассчитывается дебит газа и учитываются простои, — с целью анализа текущего "
+                f"состояния скважины до начала работ по адаптации. Измерения выполняются "
+                f"автономными датчиками давления системы SMOD, установленными {pos_phrase} "
+                f"(перечень датчиков приведён в табл. 3.1, их технические характеристики — "
+                f"в табл. 3.1.1)."
+            )
     else:
-        intro_text = (
-            f"С {acceptance_fmt} на скважине ведётся наблюдение за фактическим режимом "
-            f"её работы: непрерывно фиксируются устьевое и линейное давление, по которым "
-            f"рассчитывается дебит газа и учитываются простои, — с целью анализа текущего "
-            f"состояния скважины до начала работ по адаптации. Измерения выполняются "
-            f"датчиками давления системы SMOD."
-        )
+        if lang == "en":
+            intro_text = (
+                f"Since {acceptance_fmt} the well has been under observation of its actual "
+                f"operating regime: wellhead and flowline pressure are recorded continuously, "
+                f"from which the gas flow rate is calculated and downtime is accounted for, "
+                f"in order to analyse the current condition of the well before the adaptation "
+                f"works begin. The measurements are taken by pressure sensors of the SMOD system."
+            )
+        else:
+            intro_text = (
+                f"С {acceptance_fmt} на скважине ведётся наблюдение за фактическим режимом "
+                f"её работы: непрерывно фиксируются устьевое и линейное давление, по которым "
+                f"рассчитывается дебит газа и учитываются простои, — с целью анализа текущего "
+                f"состояния скважины до начала работ по адаптации. Измерения выполняются "
+                f"датчиками давления системы SMOD."
+            )
 
     return {
         "sensors": sensors,
@@ -4026,8 +4050,7 @@ def collect_report_data(
 
     try:
         obs_stats["intro"] = _build_observation_intro(
-            db, well.id, _io_from, _io_to,
-        )
+            db, well.id, _io_from, _io_to, lang=report_lang)
     except Exception:
         log.exception("observation intro build failed for well %s", well.id)
         obs_stats["intro"] = None
@@ -8096,6 +8119,51 @@ def _seg_brief_summary_lines(segs: list, lang: str = "ru") -> list[str]:
 _DIR_TEX = {"rising": r"$\uparrow$", "falling": r"$\downarrow$", "stable": r"$\rightarrow$"}
 
 
+def _obs_quality_text_en(snap: dict, ru_text: str) -> str:
+    """EN-версия авто-текста «Качественная оценка» блока наблюдения.
+
+    Текст генерируется визардом и хранится в comment по-русски. Здесь он
+    ПЕРЕСОБИРАЕТСЯ по-английски из тех же метрик снапшота (пересчёта из сырых
+    данных нет). Если текст не машинный (оператор написал свой) — возвращаем
+    как есть: переводить авторский текст нельзя.
+    """
+    if not ru_text.startswith("Этап наблюдения зафиксирован по данным датчиков"):
+        return ru_text
+    g = lambda k: snap.get(k)
+    def f(v, d=2):
+        try:
+            return f"{float(v):.{d}f}"
+        except (TypeError, ValueError):
+            return "—"
+    parts = []
+    parts.append(
+        f"The observation stage is recorded from UniTool sensor data from "
+        f"{g('date_from') or g('period_from') or '—'} to "
+        f"{g('date_to') or g('period_to') or '—'}, duration "
+        f"{g('duration_label') or (str(g('duration_days') or g('days') or '—') + ' days')}."
+    )
+    parts.append(
+        f"Baseline parameters: Q median {f(g('flow_median'))} 10³ m³/day, "
+        f"ΔP median {f(g('dp_median'))} kgf/cm², RBD {f(g('utilization_pct'), 1)}%, "
+        f"operating hours {g('working_hours') if g('working_hours') is not None else '—'} "
+        f"of {g('hours_with_data') if g('hours_with_data') is not None else '—'}."
+    )
+    tr_words = []
+    for name, key, unit in (("Q", "q_trend", "10³ m³/day"), ("ΔP", "dp_trend", "kgf/cm²")):
+        tr = snap.get(key) or {}
+        try:
+            slope = float(tr.get("slope_per_day") or 0)
+        except (TypeError, ValueError):
+            continue
+        if abs(slope) < 0.01:
+            continue
+        word = {"up": "rise", "down": "decline"}.get(tr.get("direction"), "stable")
+        tr_words.append(f"{name}: {word} {slope:+.3f} {unit}/day")
+    parts.append(("Dynamics: " + "; ".join(tr_words) + ".") if tr_words
+                 else "The parameters changed insignificantly over the period --- the regime is stable.")
+    return " ".join(parts)
+
+
 def _format_observation_rfc_block(b: dict, *, render_charts: bool = True,
                                   report_lang: str = "ru") -> dict:
     """Готовит RFC-блоки наблюдения (observation_baseline/period/segment) под LaTeX §3.4.
@@ -8156,6 +8224,8 @@ def _format_observation_rfc_block(b: dict, *, render_charts: bool = True,
     out["prefix_note"] = _tex_escape(str(p.get("prefix_note") or "").strip()) if part_on("prefix_note") else ""
     out["suffix_note"] = _tex_escape(str(p.get("suffix_note") or "").strip()) if part_on("suffix_note") else ""
     desc_raw = str(snap.get("description") or b.get("comment") or "").strip()
+    if _en and desc_raw:
+        desc_raw = _obs_quality_text_en(snap, desc_raw)
     out["description_paragraphs"] = (
         [_tex_escape(ln) for ln in desc_raw.split("\n") if ln.strip()]
         if part_on("description") else []

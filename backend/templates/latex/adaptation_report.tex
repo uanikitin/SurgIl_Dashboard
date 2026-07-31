@@ -227,7 +227,7 @@ using surfactants\BLOCK{ else }Проведение работ по оптими
 {\footnotesize
 \begin{tabularx}{\textwidth}{|p{0.30\textwidth}|X|}
 \hline
-\textbf{Параметр} & \textbf{Значение} \\
+\textbf{\BLOCK{ if _lang == 'en' }Parameter\BLOCK{ else }Параметр\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }Value\BLOCK{ else }Значение\BLOCK{ endif }} \\
 \hline
 Номер скважины & \VAR{well.number} \\
 \hline
@@ -302,7 +302,7 @@ using surfactants\BLOCK{ else }Проведение работ по оптими
 {\footnotesize
 \begin{tabularx}{\textwidth}{|p{0.68\textwidth}|X|}
 \hline
-\textbf{Параметр} & \textbf{Значение} \\
+\textbf{\BLOCK{ if _lang == 'en' }Parameter\BLOCK{ else }Параметр\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }Value\BLOCK{ else }Значение\BLOCK{ endif }} \\
 \hline
 \BLOCK{ if well.construction.prod_casing_diam_mm is not none }
 Диаметр эксплуатационной колонны, мм & \VAR{'%g'|format(well.construction.prod_casing_diam_mm)} \\
@@ -1274,7 +1274,7 @@ $\triangleright$ \VAR{w}\\
 \includepdf[pages=-,pagecommand={\thispagestyle{fancy}}]{\VAR{cached_chapter_pdfs.observation}}
 \clearpage
 \BLOCK{ else }
-\section*{3. Этап наблюдения}
+\section*{3. \BLOCK{ if _lang == 'en' }Observation stage\BLOCK{ else }Этап наблюдения\BLOCK{ endif }}
 %# Сквозные счётчики главы 3. Нумерация ДВУХУРОВНЕВАЯ: подразделы 3.N,
 %# таблицы «Табл. 3.N», рисунки «Рис. 3.N». sub=2 → блоки начинаются с 3.3.
 \BLOCK{ set _c3 = namespace(sub=2, tbl=0, fig=0) }
@@ -1285,21 +1285,21 @@ $\triangleright$ \VAR{w}\\
 \BLOCK{ if not include_sections.only_attached_blocks }
 
 {\footnotesize\setlength{\parindent}{1.5em}%
-\par\noindent\hspace{1.5em}\textbf{Этап наблюдения} --- период детальной оценки фактического режима работы скважины до начала этапа адаптации.
+\par\noindent\hspace{1.5em}\BLOCK{ if _lang == 'en' }\textbf{The observation stage} is a period of detailed assessment of the actual operating regime of the well prior to the adaptation stage.\BLOCK{ else }\textbf{Этап наблюдения} --- период детальной оценки фактического режима работы скважины до начала этапа адаптации.\BLOCK{ endif }
 
-\par Анализ выполняется на основании данных непрерывной регистрации давления датчиками LoRa системы мониторинга SMOD-03.001U с последующей сверкой полученных результатов с данными суточных сводок СП ООО «Uz-Kor Gas Chemical».
+\par \BLOCK{ if _lang == 'en' }The analysis is based on continuous pressure recording by LoRa sensors of the SMOD-03.001U monitoring system, with subsequent reconciliation of the results against the daily reports of JV Uz-Kor Gas Chemical LLC.\BLOCK{ else }Анализ выполняется на основании данных непрерывной регистрации давления датчиками LoRa системы мониторинга SMOD-03.001U с последующей сверкой полученных результатов с данными суточных сводок СП ООО «Uz-Kor Gas Chemical».\BLOCK{ endif }
 
-\par Ежеминутная фиксация параметров позволяет с высокой временной точностью определять фактические режимы работы скважины, моменты остановок и возобновления работы, продолжительность простоев, характер изменения устьевого и линейного давления, перепада давления, а также динамику расчётного дебита.
+\par \BLOCK{ if _lang == 'en' }Minute-by-minute recording of parameters makes it possible to determine, with high temporal accuracy, the actual operating regimes of the well, the moments of shutdown and restart, the duration of downtime, the behaviour of wellhead and flowline pressure and of the differential pressure, as well as the dynamics of the calculated flow rate.\BLOCK{ else }Ежеминутная фиксация параметров позволяет с высокой временной точностью определять фактические режимы работы скважины, моменты остановок и возобновления работы, продолжительность простоев, характер изменения устьевого и линейного давления, перепада давления, а также динамику расчётного дебита.\BLOCK{ endif }
 
-\par\textbf{Цель этапа} --- оценить текущее состояние и динамику работы скважины, определить характерные диапазоны рабочих режимов, выявить тенденции и темпы изменения основных эксплуатационных показателей, установить фактическую продолжительность простоев и зафиксировать базовые параметры для последующей оценки изменений на этапе адаптации.
+\par \BLOCK{ if _lang == 'en' }\textbf{The purpose of the stage} is to assess the current condition and dynamics of well operation, to determine the characteristic ranges of operating regimes, to identify trends and rates of change of the main operating indicators, to establish the actual duration of downtime and to record the baseline parameters for the subsequent assessment of changes at the adaptation stage.\BLOCK{ else }\textbf{Цель этапа} --- оценить текущее состояние и динамику работы скважины, определить характерные диапазоны рабочих режимов, выявить тенденции и темпы изменения основных эксплуатационных показателей, установить фактическую продолжительность простоев и зафиксировать базовые параметры для последующей оценки изменений на этапе адаптации.\BLOCK{ endif }
 
-\par В разделе представлены период и условия наблюдения (§3.1), применяемые средства измерения и их технические характеристики (§3.2), методика расчёта и обработки данных (§3.2.1), а также детальный анализ динамики работы скважины за выбранные периоды наблюдения (§3.3).
+\par \BLOCK{ if _lang == 'en' }The section presents the observation period and conditions (§3.1), the measuring equipment used and its technical characteristics (§3.2), the calculation and data-processing methodology (§3.2.1), and a detailed analysis of well operation dynamics over the selected observation periods (§3.3).\BLOCK{ else }В разделе представлены период и условия наблюдения (§3.1), применяемые средства измерения и их технические характеристики (§3.2), методика расчёта и обработки данных (§3.2.1), а также детальный анализ динамики работы скважины за выбранные периоды наблюдения (§3.3).\BLOCK{ endif }
 }
 
 \vspace{0.5em}
 
 % ─── 3.1. Период и описание ───
-\subsection*{3.1. Выбор периода и описание этапа}
+\subsection*{3.1. \BLOCK{ if _lang == 'en' }Period selection and stage description\BLOCK{ else }Выбор периода и описание этапа\BLOCK{ endif }}
 
 \BLOCK{ if observation.intro and observation.intro.intro_text }
 {\footnotesize \VAR{observation.intro.intro_text}}
@@ -1308,7 +1308,7 @@ $\triangleright$ \VAR{w}\\
 \BLOCK{ endif }
 
 {\footnotesize
-\textbf{Период наблюдения:} \VAR{observation.date_from}~---~\VAR{observation.date_to} (\VAR{observation.duration_days}~сут.).
+\textbf{\BLOCK{ if _lang == 'en' }Observation period:\BLOCK{ else }Период наблюдения:\BLOCK{ endif }} \VAR{observation.date_from}~---~\VAR{observation.date_to} (\VAR{observation.duration_days}~\BLOCK{ if _lang == 'en' }days\BLOCK{ else }сут.\BLOCK{ endif }).
 \BLOCK{ if observation.choke_label }
 \quad \textbf{\BLOCK{ if _lang == 'en' }Choke:\BLOCK{ else }Штуцер:\BLOCK{ endif }} \VAR{observation.choke_label}.
 \BLOCK{ endif }
@@ -1324,13 +1324,13 @@ $\triangleright$ \VAR{w}\\
 \BLOCK{ if observation.intro and observation.intro.sensors and observation.intro.sensors|length > 0 }
 %# Заголовок «Датчики давления» убран — таблицы идут в составе §3.1.
 
-\BLOCK{ set _c3.tbl = _c3.tbl + 1 }{\scriptsize \textbf{\VAR{_TAB}~3.\VAR{_c3.tbl}.} Таблица установки оборудования.}
+\BLOCK{ set _c3.tbl = _c3.tbl + 1 }{\scriptsize \textbf{\VAR{_TAB}~3.\VAR{_c3.tbl}.} \BLOCK{ if _lang == 'en' }Equipment installation table.\BLOCK{ else }Таблица установки оборудования.\BLOCK{ endif }}
 \vspace{0.2em}
 
 {\footnotesize
 \begin{tabularx}{\textwidth}{|R{3cm}|X|R{2.4cm}|R{2.6cm}|}
 \hline
-\textbf{Серийный номер} & \textbf{Метка} & \textbf{Положение} & \textbf{Дата установки} \\
+\textbf{\BLOCK{ if _lang == 'en' }Serial number\BLOCK{ else }Серийный номер\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }Tag\BLOCK{ else }Метка\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }Position\BLOCK{ else }Положение\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }Installation date\BLOCK{ else }Дата установки\BLOCK{ endif }} \\
 \hline
 %% for s in observation.intro.sensors
 \VAR{s.serial} & \VAR{s.label or '---'} & \VAR{s.position_label} & \VAR{s.installed_at_fmt or '---'} \\
@@ -1340,29 +1340,29 @@ $\triangleright$ \VAR{w}\\
 }
 
 \vspace{0.4em}
-\BLOCK{ set _c3.tbl = _c3.tbl + 1 }{\scriptsize \textbf{\VAR{_TAB}~3.\VAR{_c3.tbl}.} Технические параметры измерительных датчиков.}
+\BLOCK{ set _c3.tbl = _c3.tbl + 1 }{\scriptsize \textbf{\VAR{_TAB}~3.\VAR{_c3.tbl}.} \BLOCK{ if _lang == 'en' }Technical parameters of the measuring sensors.\BLOCK{ else }Технические параметры измерительных датчиков.\BLOCK{ endif }}
 \vspace{0.2em}
 
 {\footnotesize
 \begin{tabularx}{\textwidth}{|X|R{6.5cm}|}
 \hline
-\textbf{Параметр} & \textbf{Значение} \\
+\textbf{\BLOCK{ if _lang == 'en' }Parameter\BLOCK{ else }Параметр\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }Value\BLOCK{ else }Значение\BLOCK{ endif }} \\
 \hline
-Напряжение питания & 3.6\,В DC, литий-ионная батарея \\
+\BLOCK{ if _lang == 'en' }Supply voltage & 3.6\,V DC, lithium-ion battery\BLOCK{ else }Напряжение питания & 3.6\,В DC, литий-ионная батарея\BLOCK{ endif } \\
 \hline
-Диапазон давления & $-0.1$\,--\,6\,МПа \\
+\BLOCK{ if _lang == 'en' }Pressure range & $-0.1$\,--\,6\,MPa\BLOCK{ else }Диапазон давления & $-0.1$\,--\,6\,МПа\BLOCK{ endif } \\
 \hline
-Ток возбуждения & 0.2\,мА \\
+\BLOCK{ if _lang == 'en' }Excitation current & 0.2\,mA\BLOCK{ else }Ток возбуждения & 0.2\,мА\BLOCK{ endif } \\
 \hline
-Интерфейс связи & беспроводной сигнал \\
+\BLOCK{ if _lang == 'en' }Communication interface & wireless signal\BLOCK{ else }Интерфейс связи & беспроводной сигнал\BLOCK{ endif } \\
 \hline
-Рабочая температура & $-20$\,--\,$+60$\,$^\circ$C \\
+\BLOCK{ if _lang == 'en' }Operating temperature & $-20$\,--\,$+60$\,$^\circ$C\BLOCK{ else }Рабочая температура & $-20$\,--\,$+60$\,$^\circ$C\BLOCK{ endif } \\
 \hline
-Рабочая влажность & 0\,--\,80\,\% RH \\
+\BLOCK{ if _lang == 'en' }Operating humidity & 0\,--\,80\,\% RH\BLOCK{ else }Рабочая влажность & 0\,--\,80\,\% RH\BLOCK{ endif } \\
 \hline
-Точность измерения & 0.5\,\% FS (от полной шкалы) \\
+\BLOCK{ if _lang == 'en' }Measurement accuracy & 0.5\,\% FS (of full scale)\BLOCK{ else }Точность измерения & 0.5\,\% FS (от полной шкалы)\BLOCK{ endif } \\
 \hline
-Интервал между измерениями & 60\,сек \\
+\BLOCK{ if _lang == 'en' }Measurement interval & 60\,s\BLOCK{ else }Интервал между измерениями & 60\,сек\BLOCK{ endif } \\
 \hline
 \end{tabularx}
 }
@@ -1372,6 +1372,63 @@ $\triangleright$ \VAR{w}\\
 
 %# ── Формулы и методика расчёта (по умолчанию ВКЛ; галочка obs_formulas_and_methods может выключить) ──
 \BLOCK{ if include_sections.get('obs_formulas_and_methods', True) }
+\BLOCK{ if _lang == 'en' }
+\subsection*{3.2. Formulas and calculation methodology}
+
+{\small
+\setlength{\parskip}{0.45em}
+
+The calculated gas flow rate is determined by the modified Gilbert--Pirverdyan formula,
+which relates the pressure differential across the choke ($P_\text{tub}$ and $P_\text{line}$)
+to the gas flow. Depending on the pressure ratio $r = P_\text{line}/P_\text{tub}$, two
+outflow regimes are distinguished.
+
+\textit{Subcritical regime} ($r < 0{.}5$) --- the flow is determined by the pressure difference:
+\begin{equation*}
+  Q = M\,(C_1 P_\text{tub} - C_2 P_\text{line})\,d^2 / C_3. \tag{1}
+\end{equation*}
+
+\textit{Critical regime} ($r \ge 0{.}5$) --- the flow is limited by the speed of sound in the choke:
+\begin{equation*}
+  Q = M\,C_1 P_\text{tub}\,(1 - r)\,d^2 / C_3, \qquad r = P_\text{line} / P_\text{tub}. \tag{2}
+\end{equation*}
+
+\noindent\textit{Notation.} $Q$~--- gas flow rate, 10$^3$\,m$^3$/day; $M = 4{.}1$~--- calibration
+factor; $P_\text{tub}$~--- wellhead (tubing) pressure, kgf/cm$^2$; $P_\text{line}$~--- flowline
+pressure, kgf/cm$^2$; $d$~--- choke diameter, mm; $C_1 = 2{.}919$, $C_2 = 4{.}654$,
+$C_3 = 286{.}95$~--- empirical constants.
+
+\textbf{Calculation algorithm.} The minute-by-minute pressure series is processed in the
+following sequence:
+\begin{enumerate}[nosep,leftmargin=1.5em,topsep=2pt]
+\item reading minute pressure data from the database (table \texttt{pressure\_raw});
+\item cleaning: negative and zero values are replaced with NaN followed by interpolation (ffill/bfill);
+\item smoothing with a Savitzky--Golay filter (window~17, polynomial~3, two passes);
+\item flow-rate calculation by formulas~(1)--(2) for every minute record;
+\item blowdown detection from database markers (start\,$\to$\,press\,$\to$\,stop) and algorithmically from the pressure curve;
+\item calculation of venting losses by the Bernoulli equation through the choke (blowdown phase only);
+\item identification of downtime: periods with $P_\text{tub} \le P_\text{line}$ (flow rate $= 0$, no losses);
+\item cumulative flow --- trapezoidal integration ($\Delta t = 1/1440$~day).
+\end{enumerate}
+
+\needspace{7\baselineskip}%
+\textbf{Blowdown and downtime regimes.}\nopagebreak
+\begin{itemize}[nosep,leftmargin=1.5em,topsep=2pt]
+\item \textit{Blowdown (venting)} --- the valve is open, gas is vented to the atmosphere;
+losses are calculated through the choke by the Bernoulli equation; the regime is identified from markers or algorithmically.
+\item \textit{Downtime} ($P_\text{tub} \le P_\text{line}$) --- gas does not enter the flowline, flow rate $= 0$;
+includes pressure build-up and process shutdowns; there are no losses.
+\end{itemize}
+
+\noindent Venting losses during the blowdown phase are estimated as
+\begin{equation*}
+  Q_\text{loss} = C_d\,A\,\sqrt{2\,\Delta P / \rho}, \tag{3}
+\end{equation*}
+where $C_d = 0{.}9$~--- discharge coefficient; $A = \pi d^2 / 4$~--- cross-sectional area of the
+blowdown choke; $\Delta P = P_\text{wh} - P_\text{atm}$; $\rho$~--- gas density at $P_\text{wh}$.
+}
+
+\BLOCK{ else }
 \subsection*{3.2. Формулы и методика расчёта}
 
 {\small
@@ -1427,6 +1484,7 @@ $C_3 = 286{,}95$~--- эмпирические константы.
 продувки; $\Delta P = P_\text{уст} - P_\text{атм}$; $\rho$~--- плотность газа при $P_\text{уст}$.
 }
 
+\BLOCK{ endif }
 \vspace{0.3em}
 \BLOCK{ endif }
 
@@ -1681,37 +1739,37 @@ $\Delta\,\%$ --- то же относительно базы. Положител
 %# Групповой заголовок убран: блоки нумеруются как подразделы 3.3, 3.4, …
 
 {\footnotesize
-По данным, полученным с устьевого и линейного датчиков давления, за выбранные
+\BLOCK{ if _lang == 'en' }Based on the data obtained from the wellhead and flowline pressure sensors, the actual operating regime of the well prior to adaptation was analysed over the selected observation periods.\BLOCK{ else }По данным, полученным с устьевого и линейного датчиков давления, за выбранные
 периоды наблюдения выполнен анализ фактического режима работы скважины до начала
-адаптации. Для каждого периода определены ключевые показатели режима — расчётный
+адаптации.\BLOCK{ endif } \BLOCK{ if _lang == 'en' }For each period the key regime indicators were determined --- calculated flow rate, differential pressure, wellhead and flowline pressure, the time utilisation factor and total downtime; the stability of the regime was examined and a comparison with the UzKorGaz daily reports was performed. For each period, curves of pressure, differential pressure and calculated flow rate were plotted, together with the distribution of values; the results are summarised in tables.\BLOCK{ else }Для каждого периода определены ключевые показатели режима — расчётный
 дебит газа, перепад давления, устьевое и линейное давление, коэффициент
 использования времени и суммарные простои, — исследована их динамика во времени,
 проведён сегментный анализ устойчивости режима и выполнено сопоставление с
 суточными сводками УзКорГаз. Для наглядного представления по каждому периоду
 построены кривые давления, перепада давления и расчётного дебита, распределение
 значений показано в виде спектров, а числовые результаты сведены в таблицы.
-}
+\BLOCK{ endif }}
 
 \vspace{0.3em}
 
 %# ── Сводка технологических событий за этап (ПЕРЕД детальным анализом §3.3.1) ──
 \BLOCK{ if observation.events_for_chart }
-{\footnotesize За период наблюдения зафиксированы технологические события — установка
+{\footnotesize \BLOCK{ if _lang == 'en' }During the observation period the following process events were recorded --- installation of measuring equipment, reagent injections and blowdowns. Their list with the time and pressures at the moment of recording is given in the table below.\BLOCK{ else }За период наблюдения зафиксированы технологические события — установка
 измерительного оборудования, вбросы реагента и продувки. Их перечень с привязкой ко
-времени и давлениям на момент фиксации приведён в таблице ниже.}
+времени и давлениям на момент фиксации приведён в таблице ниже.\BLOCK{ endif }}
 
 \vspace{0.2em}
-\BLOCK{ set _c3.tbl = _c3.tbl + 1 }{\scriptsize \textbf{\VAR{_TAB}~3.\VAR{_c3.tbl}.} Технологические события за этап наблюдения.}
+\BLOCK{ set _c3.tbl = _c3.tbl + 1 }{\scriptsize \textbf{\VAR{_TAB}~3.\VAR{_c3.tbl}.} \BLOCK{ if _lang == 'en' }Process events during the observation stage.\BLOCK{ else }Технологические события за этап наблюдения.\BLOCK{ endif }}
 \vspace{0.2em}
 
 {\footnotesize
 \begin{tabularx}{\textwidth}{|P{2.9cm}|P{3.2cm}|X|R{1.2cm}|R{1.4cm}|R{1.4cm}|}
 \hline
-\textbf{Дата/время} & \textbf{Тип} & \textbf{Описание} & \textbf{\BLOCK{ if _lang == 'en' }Count\BLOCK{ else }Кол-во\BLOCK{ endif }} & \textbf{$P_{уст}$} & \textbf{$P_{лин}$} \\
+\textbf{\BLOCK{ if _lang == 'en' }Date/time\BLOCK{ else }Дата/время\BLOCK{ endif }} & \textbf{Тип} & \textbf{\BLOCK{ if _lang == 'en' }Description\BLOCK{ else }Описание\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }Count\BLOCK{ else }Кол-во\BLOCK{ endif }} & \textbf{$P_{уст}$} & \textbf{$P_{лин}$} \\
 \hline
 \BLOCK{ for e in observation.events_for_chart }
 \VAR{ (e.t or '')[:16]|replace('T',' ') } &
-\BLOCK{ if e.type == 'reagent' }Вброс реагента\BLOCK{ elif e.type == 'purge' }Продувка\BLOCK{ elif e.type == 'equip' }Установка оборудования\BLOCK{ elif e.type == 'other' }Прочее\BLOCK{ else }\VAR{ e.type|tex }\BLOCK{ endif } &
+\BLOCK{ if e.type == 'reagent' }\BLOCK{ if _lang == 'en' }Reagent injection\BLOCK{ else }Вброс реагента\BLOCK{ endif }\BLOCK{ elif e.type == 'purge' }\BLOCK{ if _lang == 'en' }Blowdown\BLOCK{ else }Продувка\BLOCK{ endif }\BLOCK{ elif e.type == 'equip' }\BLOCK{ if _lang == 'en' }Equipment installation\BLOCK{ else }Установка оборудования\BLOCK{ endif }\BLOCK{ elif e.type == 'other' }\BLOCK{ if _lang == 'en' }Other\BLOCK{ else }Прочее\BLOCK{ endif }\BLOCK{ else }\VAR{ e.type|tex }\BLOCK{ endif } &
 \VAR{ (e.reagent or e.description or '---')|tex } &
 \VAR{ e.qty if e.qty is not none else '---' } &
 \VAR{ '%.1f'|format(e.p_tube) if e.p_tube is not none else '---' } &
@@ -1870,8 +1928,8 @@ $\Delta\,\%$ --- то же относительно базы. Положител
 \noindent%
 \kmTile{Q}{\VAR{ob.b_q.mean}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }avg\BLOCK{ else }ср.\BLOCK{ endif }}}{\VAR{ob.b_q.median}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }med\BLOCK{ else }мед.\BLOCK{ endif }}}{\BLOCK{ if _lang == 'en' }10$^3$ m$^3$/day\BLOCK{ else }тыс.м$^3$/сут\BLOCK{ endif }}{}\hfill%
 \kmTile{$\Delta$P}{\VAR{ob.b_dp.mean}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }avg\BLOCK{ else }ср.\BLOCK{ endif }}}{\VAR{ob.b_dp.median}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }med\BLOCK{ else }мед.\BLOCK{ endif }}}{\BLOCK{ if _lang == 'en' }kgf/cm$^2$\BLOCK{ else }кгс/см$^2$\BLOCK{ endif }}{}\hfill%
-\kmTile{P УСТЬЕ}{\VAR{ob.b_ptube.mean}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }avg\BLOCK{ else }ср.\BLOCK{ endif }}}{\VAR{ob.b_ptube.median}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }med\BLOCK{ else }мед.\BLOCK{ endif }}}{\BLOCK{ if _lang == 'en' }kgf/cm$^2$\BLOCK{ else }кгс/см$^2$\BLOCK{ endif }}{}\hfill%
-\kmTile{P ШЛЕЙФ}{\VAR{ob.b_pline.mean}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }avg\BLOCK{ else }ср.\BLOCK{ endif }}}{\VAR{ob.b_pline.median}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }med\BLOCK{ else }мед.\BLOCK{ endif }}}{\BLOCK{ if _lang == 'en' }kgf/cm$^2$\BLOCK{ else }кгс/см$^2$\BLOCK{ endif }}{}\hfill%
+\kmTile{\BLOCK{ if _lang == 'en' }P WELLHEAD\BLOCK{ else }P УСТЬЕ\BLOCK{ endif }}{\VAR{ob.b_ptube.mean}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }avg\BLOCK{ else }ср.\BLOCK{ endif }}}{\VAR{ob.b_ptube.median}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }med\BLOCK{ else }мед.\BLOCK{ endif }}}{\BLOCK{ if _lang == 'en' }kgf/cm$^2$\BLOCK{ else }кгс/см$^2$\BLOCK{ endif }}{}\hfill%
+\kmTile{\BLOCK{ if _lang == 'en' }P FLOWLINE\BLOCK{ else }P ШЛЕЙФ\BLOCK{ endif }}{\VAR{ob.b_pline.mean}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }avg\BLOCK{ else }ср.\BLOCK{ endif }}}{\VAR{ob.b_pline.median}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }med\BLOCK{ else }мед.\BLOCK{ endif }}}{\BLOCK{ if _lang == 'en' }kgf/cm$^2$\BLOCK{ else }кгс/см$^2$\BLOCK{ endif }}{}\hfill%
 \kmTile{\BLOCK{ if _lang == 'en' }DOWNTIME\BLOCK{ else }ПРОСТОЙ\BLOCK{ endif }}{\VAR{ob.downtime_hours_fmt}~{\tiny\color{tilesub}ч}}{\VAR{ob.downtime_pct_fmt}\,\%~{\tiny\color{tilesub}периода}}{КИВ}{}%
 
 \vspace{0.7em}
@@ -1958,8 +2016,8 @@ $P_\text{лин}$, кгс/см$^2$   & \VAR{ob.b_pline.mean} & \VAR{ob.b_pline.m
 \noindent%
 \kmTile{Q}{\VAR{ob.p_q_mean_fmt}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }avg\BLOCK{ else }ср.\BLOCK{ endif }}}{\VAR{ob.p_q_med_fmt}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }med\BLOCK{ else }мед.\BLOCK{ endif }}}{\BLOCK{ if _lang == 'en' }10$^3$ m$^3$/day\BLOCK{ else }тыс.м$^3$/сут\BLOCK{ endif }}{}\hfill%
 \kmTile{$\Delta$P}{\VAR{ob.p_dp_mean_fmt}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }avg\BLOCK{ else }ср.\BLOCK{ endif }}}{\VAR{ob.p_dp_med_fmt}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }med\BLOCK{ else }мед.\BLOCK{ endif }}}{\BLOCK{ if _lang == 'en' }kgf/cm$^2$\BLOCK{ else }кгс/см$^2$\BLOCK{ endif }}{}\hfill%
-\kmTile{P УСТЬЕ}{\VAR{ob.p_ptube_med_fmt}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }med\BLOCK{ else }мед.\BLOCK{ endif }}}{}{\BLOCK{ if _lang == 'en' }kgf/cm$^2$\BLOCK{ else }кгс/см$^2$\BLOCK{ endif }}{}\hfill%
-\kmTile{P ШЛЕЙФ}{\VAR{ob.p_pline_med_fmt}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }med\BLOCK{ else }мед.\BLOCK{ endif }}}{}{\BLOCK{ if _lang == 'en' }kgf/cm$^2$\BLOCK{ else }кгс/см$^2$\BLOCK{ endif }}{}\hfill%
+\kmTile{\BLOCK{ if _lang == 'en' }P WELLHEAD\BLOCK{ else }P УСТЬЕ\BLOCK{ endif }}{\VAR{ob.p_ptube_med_fmt}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }med\BLOCK{ else }мед.\BLOCK{ endif }}}{}{\BLOCK{ if _lang == 'en' }kgf/cm$^2$\BLOCK{ else }кгс/см$^2$\BLOCK{ endif }}{}\hfill%
+\kmTile{\BLOCK{ if _lang == 'en' }P FLOWLINE\BLOCK{ else }P ШЛЕЙФ\BLOCK{ endif }}{\VAR{ob.p_pline_med_fmt}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }med\BLOCK{ else }мед.\BLOCK{ endif }}}{}{\BLOCK{ if _lang == 'en' }kgf/cm$^2$\BLOCK{ else }кгс/см$^2$\BLOCK{ endif }}{}\hfill%
 \kmTile{\BLOCK{ if _lang == 'en' }DOWNTIME\BLOCK{ else }ПРОСТОЙ\BLOCK{ endif }}{\VAR{ob.p_downtime_hours_fmt}~{\tiny\color{tilesub}ч}}{\VAR{ob.p_downtime_pct_fmt}\,\%~{\tiny\color{tilesub}периода}}{}{}%
 
 \vspace{0.7em}
@@ -1972,13 +2030,13 @@ $P_\text{лин}$, кгс/см$^2$   & \VAR{ob.b_pline.mean} & \VAR{ob.b_pline.m
 \hline
 \textbf{Показатель} & \textbf{Среднее} & \textbf{Медиана} \\
 \hline
-$Q$ фактический, тыс.м$^3$/сут & \VAR{ob.p_q_mean_fmt} & \VAR{ob.p_q_med_fmt} \\
+\BLOCK{ if _lang == 'en' }$Q$ actual, 10$^3$ m$^3$/day\BLOCK{ else }$Q$ фактический, тыс.м$^3$/сут\BLOCK{ endif } & \VAR{ob.p_q_mean_fmt} & \VAR{ob.p_q_med_fmt} \\
 \hline
-$P_\text{уст}$, кгс/см$^2$     & \VAR{ob.p_ptube_med_fmt} & \VAR{ob.p_ptube_med_fmt} \\
+\BLOCK{ if _lang == 'en' }$P_\text{wh}$, kgf/cm$^2$\BLOCK{ else }$P_\text{уст}$, кгс/см$^2$\BLOCK{ endif }     & \VAR{ob.p_ptube_med_fmt} & \VAR{ob.p_ptube_med_fmt} \\
 \hline
-$P_\text{лин}$, кгс/см$^2$     & \VAR{ob.p_pline_med_fmt} & \VAR{ob.p_pline_med_fmt} \\
+\BLOCK{ if _lang == 'en' }$P_\text{line}$, kgf/cm$^2$\BLOCK{ else }$P_\text{лин}$, кгс/см$^2$\BLOCK{ endif }     & \VAR{ob.p_pline_med_fmt} & \VAR{ob.p_pline_med_fmt} \\
 \hline
-$\Delta P$, кгс/см$^2$         & \VAR{ob.p_dp_mean_fmt} & \VAR{ob.p_dp_med_fmt} \\
+\BLOCK{ if _lang == 'en' }$\Delta P$, kgf/cm$^2$\BLOCK{ else }$\Delta P$, кгс/см$^2$\BLOCK{ endif }         & \VAR{ob.p_dp_mean_fmt} & \VAR{ob.p_dp_med_fmt} \\
 \hline
 \end{tabularx}
 }
@@ -2172,66 +2230,66 @@ $\Delta P$, кгс/см$^2$         & \VAR{ob.p_dp_mean_fmt} & \VAR{ob.p_dp_med_
 % Цвета-акценты по метрике = HTML: Q синий, ΔP оранжевый, P зелёный, КИВ фиолет., Раб циан.
 \setlength{\kmTileWidth}{0.235\textwidth}%
 \noindent%
-\kmTileC{tileBlue}{tileBlueBg}{Q ФАКТ.}{\VAR{ob.q_total_avg_fmt}}{тыс.м$^3$/сут}\hfill%
-\kmTileC{tileBlue}{tileBlueBg}{Q МЕДИАНА}{\VAR{ob.q_total_median_fmt}}{тыс.м$^3$/сут}\hfill%
-\kmTileC{tileOrange}{tileOrangeBg}{$\Delta$P СРЕДНЕЕ}{\VAR{ob.dp_avg_fmt}}{кгс/см$^2$}\hfill%
-\kmTileC{tileOrange}{tileOrangeBg}{$\Delta$P МЕДИАНА}{\VAR{ob.dp_median_fmt}}{кгс/см$^2$}%
+\kmTileC{tileBlue}{tileBlueBg}{\BLOCK{ if _lang == 'en' }Q ACTUAL\BLOCK{ else }Q ФАКТ.\BLOCK{ endif }}{\VAR{ob.q_total_avg_fmt}}{\BLOCK{ if _lang == 'en' }10$^3$ m$^3$/day\BLOCK{ else }тыс.м$^3$/сут\BLOCK{ endif }}\hfill%
+\kmTileC{tileBlue}{tileBlueBg}{\BLOCK{ if _lang == 'en' }Q MEDIAN\BLOCK{ else }Q МЕДИАНА\BLOCK{ endif }}{\VAR{ob.q_total_median_fmt}}{\BLOCK{ if _lang == 'en' }10$^3$ m$^3$/day\BLOCK{ else }тыс.м$^3$/сут\BLOCK{ endif }}\hfill%
+\kmTileC{tileOrange}{tileOrangeBg}{$\Delta$P \BLOCK{ if _lang == 'en' }MEAN\BLOCK{ else }СРЕДНЕЕ\BLOCK{ endif }}{\VAR{ob.dp_avg_fmt}}{\BLOCK{ if _lang == 'en' }kgf/cm$^2$\BLOCK{ else }кгс/см$^2$\BLOCK{ endif }}\hfill%
+\kmTileC{tileOrange}{tileOrangeBg}{$\Delta$P \BLOCK{ if _lang == 'en' }MEDIAN\BLOCK{ else }МЕДИАНА\BLOCK{ endif }}{\VAR{ob.dp_median_fmt}}{\BLOCK{ if _lang == 'en' }kgf/cm$^2$\BLOCK{ else }кгс/см$^2$\BLOCK{ endif }}%
 \par\vspace{0.4em}\noindent%
-\kmTileC{tileGreen}{tileGreenBg}{P УСТЬЕ}{\VAR{ob.p_wellhead_median_fmt}}{кгс/см$^2$}\hfill%
-\kmTileC{tileGreen}{tileGreenBg}{P ШЛЕЙФ}{\VAR{ob.p_flowline_median_fmt}}{кгс/см$^2$}\hfill%
+\kmTileC{tileGreen}{tileGreenBg}{\BLOCK{ if _lang == 'en' }P WELLHEAD\BLOCK{ else }P УСТЬЕ\BLOCK{ endif }}{\VAR{ob.p_wellhead_median_fmt}}{\BLOCK{ if _lang == 'en' }kgf/cm$^2$\BLOCK{ else }кгс/см$^2$\BLOCK{ endif }}\hfill%
+\kmTileC{tileGreen}{tileGreenBg}{\BLOCK{ if _lang == 'en' }P FLOWLINE\BLOCK{ else }P ШЛЕЙФ\BLOCK{ endif }}{\VAR{ob.p_flowline_median_fmt}}{\BLOCK{ if _lang == 'en' }kgf/cm$^2$\BLOCK{ else }кгс/см$^2$\BLOCK{ endif }}\hfill%
 \kmTileC{tilePurple}{tilePurpleBg}{КИВ}{\VAR{ob.utilization_pct_fmt}}{\%}\hfill%
-\kmTileC{tileCyan}{tileCyanBg}{РАБ. ЧАСОВ}{\VAR{ob.working_hours_fmt}}{ч}%
+\kmTileC{tileCyan}{tileCyanBg}{\BLOCK{ if _lang == 'en' }OPERATING HOURS\BLOCK{ else }РАБ. ЧАСОВ\BLOCK{ endif }}{\VAR{ob.working_hours_fmt}}{ч}%
 \vspace{0.6em}
 
 %# ── Полная таблица метрик (среднее/медиана) ──
-{\footnotesize В таблице сведены средние и медианные значения ключевых параметров режима
-за период --- расчётного дебита, перепада давления, устьевого и линейного давления.}
+{\footnotesize \BLOCK{ if _lang == 'en' }The table summarises the mean and median values of the key regime parameters for the period --- calculated flow rate, differential pressure, wellhead and flowline pressure.\BLOCK{ else }В таблице сведены средние и медианные значения ключевых параметров режима
+за период --- расчётного дебита, перепада давления, устьевого и линейного давления.\BLOCK{ endif }}
 \vspace{0.2em}
 
-{\scriptsize \textbf{\BLOCK{ set _c3.tbl = _c3.tbl + 1 }\VAR{_TAB}~3.\VAR{_c3.tbl}.} Ключевые метрики блока (среднее и медиана).}
+{\scriptsize \textbf{\BLOCK{ set _c3.tbl = _c3.tbl + 1 }\VAR{_TAB}~3.\VAR{_c3.tbl}.} \BLOCK{ if _lang == 'en' }Key block metrics (mean and median).\BLOCK{ else }Ключевые метрики блока (среднее и медиана).\BLOCK{ endif }}
 \vspace{0.2em}
 
 {\footnotesize
 \begin{tabularx}{\textwidth}{|X|R{2.6cm}|R{2.6cm}|}
 \hline
-\textbf{Параметр} & \textbf{Среднее} & \textbf{Медиана} \\
+\textbf{\BLOCK{ if _lang == 'en' }Parameter\BLOCK{ else }Параметр\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }Mean\BLOCK{ else }Среднее\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }Median\BLOCK{ else }Медиана\BLOCK{ endif }} \\
 \hline
-$Q$ фактический, тыс.м$^3$/сут & \VAR{ob.q_total_avg_fmt}    & \VAR{ob.q_total_median_fmt} \\
+\BLOCK{ if _lang == 'en' }$Q$ actual, 10$^3$ m$^3$/day\BLOCK{ else }$Q$ фактический, тыс.м$^3$/сут\BLOCK{ endif } & \VAR{ob.q_total_avg_fmt}    & \VAR{ob.q_total_median_fmt} \\
 \hline
-$\Delta P$, кгс/см$^2$         & \VAR{ob.dp_avg_fmt}         & \VAR{ob.dp_median_fmt} \\
+\BLOCK{ if _lang == 'en' }$\Delta P$, kgf/cm$^2$\BLOCK{ else }$\Delta P$, кгс/см$^2$\BLOCK{ endif }         & \VAR{ob.dp_avg_fmt}         & \VAR{ob.dp_median_fmt} \\
 \hline
-$P_\text{уст}$, кгс/см$^2$     & \VAR{ob.p_wellhead_avg_fmt} & \VAR{ob.p_wellhead_median_fmt} \\
+\BLOCK{ if _lang == 'en' }$P_\text{wh}$, kgf/cm$^2$\BLOCK{ else }$P_\text{уст}$, кгс/см$^2$\BLOCK{ endif }     & \VAR{ob.p_wellhead_avg_fmt} & \VAR{ob.p_wellhead_median_fmt} \\
 \hline
-$P_\text{лин}$, кгс/см$^2$     & \VAR{ob.p_flowline_avg_fmt} & \VAR{ob.p_flowline_median_fmt} \\
+\BLOCK{ if _lang == 'en' }$P_\text{line}$, kgf/cm$^2$\BLOCK{ else }$P_\text{лин}$, кгс/см$^2$\BLOCK{ endif }     & \VAR{ob.p_flowline_avg_fmt} & \VAR{ob.p_flowline_median_fmt} \\
 \hline
 \end{tabularx}
 }
 \vspace{0.3em}
 
 %# ── Анализ рабочего времени и продувок ──
-{\footnotesize В таблице приведены показатели использования рабочего времени, суммарных
-простоев и число технологических событий (продувки, вбросы реагента) за период.}
+{\footnotesize \BLOCK{ if _lang == 'en' }The table presents the time-utilisation indicators, total downtime and the number of process events (blowdowns, reagent injections) for the period.\BLOCK{ else }В таблице приведены показатели использования рабочего времени, суммарных
+простоев и число технологических событий (продувки, вбросы реагента) за период.\BLOCK{ endif }}
 \vspace{0.2em}
 
-{\scriptsize \textbf{\BLOCK{ set _c3.tbl = _c3.tbl + 1 }\VAR{_TAB}~3.\VAR{_c3.tbl}.} Рабочее время, простои и продувки.}
+{\scriptsize \textbf{\BLOCK{ set _c3.tbl = _c3.tbl + 1 }\VAR{_TAB}~3.\VAR{_c3.tbl}.} \BLOCK{ if _lang == 'en' }Operating time, downtime and blowdowns.\BLOCK{ else }Рабочее время, простои и продувки.\BLOCK{ endif }}
 \vspace{0.2em}
 
 {\footnotesize
 \begin{tabularx}{\textwidth}{|X|R{3.6cm}|}
 \hline
-\textbf{Показатель} & \textbf{Значение} \\
+\textbf{\BLOCK{ if _lang == 'en' }Indicator\BLOCK{ else }Показатель\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }Value\BLOCK{ else }Значение\BLOCK{ endif }} \\
 \hline
-КИВ — коэффициент использования времени, \% & \VAR{ob.utilization_pct_fmt} \\
+\BLOCK{ if _lang == 'en' }RBD --- time utilisation factor, \%\BLOCK{ else }КИВ — коэффициент использования времени, \%\BLOCK{ endif } & \VAR{ob.utilization_pct_fmt} \\
 \hline
-Рабочее время, ч                            & \VAR{ob.working_hours_fmt} \\
+\BLOCK{ if _lang == 'en' }Operating time, h\BLOCK{ else }Рабочее время, ч\BLOCK{ endif }                            & \VAR{ob.working_hours_fmt} \\
 \hline
-Простой суммарный, мин                      & \VAR{ob.shutdown_min_total} \\
+\BLOCK{ if _lang == 'en' }Total downtime, min\BLOCK{ else }Простой суммарный, мин\BLOCK{ endif }                      & \VAR{ob.shutdown_min_total} \\
 \hline
-Простой суммарный, ч                        & \VAR{ob.shutdown_hours_fmt} \\
+\BLOCK{ if _lang == 'en' }Total downtime, h\BLOCK{ else }Простой суммарный, ч\BLOCK{ endif }                        & \VAR{ob.shutdown_hours_fmt} \\
 \hline
-Продувок за период                          & \VAR{ob.purge_count} \\
+\BLOCK{ if _lang == 'en' }Blowdowns during the period\BLOCK{ else }Продувок за период\BLOCK{ endif }                          & \VAR{ob.purge_count} \\
 \hline
-Вбросов реагента                            & \VAR{ob.reagent_count} \\
+\BLOCK{ if _lang == 'en' }Reagent injections\BLOCK{ else }Вбросов реагента\BLOCK{ endif }                            & \VAR{ob.reagent_count} \\
 \hline
 \end{tabularx}
 }
@@ -2286,12 +2344,12 @@ $P_\text{лин}$, кгс/см$^2$     & \VAR{ob.p_flowline_avg_fmt} & \VAR{ob.p
 \begin{center}
 \includegraphics[width=\textwidth,keepaspectratio]{\VAR{plotly_charts[k_pres]}}
 \end{center}
-{\scriptsize \textbf{\VAR{_FIG}~3.\VAR{_o1}.}\ Устьевое ($P_\text{тр}$, синий) и линейное ($P_\text{лин}$, красный) давление, кгс/см$^2$. Разница между кривыми --- перепад $\Delta P$.}
+{\scriptsize \textbf{\VAR{_FIG}~3.\VAR{_o1}.}\ \BLOCK{ if _lang == 'en' }Wellhead ($P_\text{tub}$, blue) and flowline ($P_\text{line}$, red) pressure, kgf/cm$^2$. The difference between the curves is the differential $\Delta P$.\BLOCK{ else }Устьевое ($P_\text{тр}$, синий) и линейное ($P_\text{лин}$, красный) давление, кгс/см$^2$. Разница между кривыми --- перепад $\Delta P$.\BLOCK{ endif }}
 \BLOCK{ elif ob.chart_pressures }
 \begin{center}
 \includegraphics[width=\textwidth,keepaspectratio]{\VAR{ob.chart_pressures}}
 \end{center}
-{\scriptsize \textbf{\VAR{_FIG}~3.\VAR{_o1}.}\ Устьевое ($P_\text{тр}$, синий) и линейное ($P_\text{лин}$, красный) давление, кгс/см$^2$. Разница между кривыми --- перепад $\Delta P$.}
+{\scriptsize \textbf{\VAR{_FIG}~3.\VAR{_o1}.}\ \BLOCK{ if _lang == 'en' }Wellhead ($P_\text{tub}$, blue) and flowline ($P_\text{line}$, red) pressure, kgf/cm$^2$. The difference between the curves is the differential $\Delta P$.\BLOCK{ else }Устьевое ($P_\text{тр}$, синий) и линейное ($P_\text{лин}$, красный) давление, кгс/см$^2$. Разница между кривыми --- перепад $\Delta P$.\BLOCK{ endif }}
 \BLOCK{ endif }
 
 %# Перепад ΔP
@@ -2300,13 +2358,13 @@ $P_\text{лин}$, кгс/см$^2$     & \VAR{ob.p_flowline_avg_fmt} & \VAR{ob.p
 \begin{center}
 \includegraphics[width=\textwidth,keepaspectratio]{\VAR{plotly_charts[k_dp]}}
 \end{center}
-{\scriptsize \textbf{\VAR{_FIG}~3.\VAR{_o2}.}\ Перепад давления $\Delta P = \max(0,\,P_\text{тр}-P_\text{лин})$, кгс/см$^2$. Рост $\Delta P$ --- увеличение дебита; падение --- возможное накопление жидкости.}
+{\scriptsize \textbf{\VAR{_FIG}~3.\VAR{_o2}.}\ \BLOCK{ if _lang == 'en' }Differential pressure $\Delta P = \max(0,\,P_\text{tub}-P_\text{line})$, kgf/cm$^2$. A rise in $\Delta P$ means a higher flow rate; a fall means possible liquid accumulation.\BLOCK{ else }Перепад давления $\Delta P = \max(0,\,P_\text{тр}-P_\text{лин})$, кгс/см$^2$. Рост $\Delta P$ --- увеличение дебита; падение --- возможное накопление жидкости.\BLOCK{ endif }}
 \BLOCK{ elif ob.chart_dp }
 \vspace{0.2em}
 \begin{center}
 \includegraphics[width=\textwidth,keepaspectratio]{\VAR{ob.chart_dp}}
 \end{center}
-{\scriptsize \textbf{\VAR{_FIG}~3.\VAR{_o2}.}\ Перепад давления $\Delta P = \max(0,\,P_\text{тр}-P_\text{лин})$, кгс/см$^2$. Рост $\Delta P$ --- увеличение дебита; падение --- возможное накопление жидкости.}
+{\scriptsize \textbf{\VAR{_FIG}~3.\VAR{_o2}.}\ \BLOCK{ if _lang == 'en' }Differential pressure $\Delta P = \max(0,\,P_\text{tub}-P_\text{line})$, kgf/cm$^2$. A rise in $\Delta P$ means a higher flow rate; a fall means possible liquid accumulation.\BLOCK{ else }Перепад давления $\Delta P = \max(0,\,P_\text{тр}-P_\text{лин})$, кгс/см$^2$. Рост $\Delta P$ --- увеличение дебита; падение --- возможное накопление жидкости.\BLOCK{ endif }}
 \BLOCK{ endif }
 
 %# Дебит Q
@@ -2315,13 +2373,13 @@ $P_\text{лин}$, кгс/см$^2$     & \VAR{ob.p_flowline_avg_fmt} & \VAR{ob.p
 \begin{center}
 \includegraphics[width=\textwidth,keepaspectratio]{\VAR{plotly_charts[k_q]}}
 \end{center}
-{\scriptsize \textbf{\VAR{_FIG}~3.\VAR{_o3}.}\ Расчётный мгновенный дебит газа $Q$, тыс.м$^3$/сут. Розовые зоны --- простои.}
+{\scriptsize \textbf{\VAR{_FIG}~3.\VAR{_o3}.}\ \BLOCK{ if _lang == 'en' }Calculated instantaneous gas flow rate $Q$, 10$^3$ m$^3$/day. Pink zones are downtime.\BLOCK{ else }Расчётный мгновенный дебит газа $Q$, тыс.м$^3$/сут. Розовые зоны --- простои.\BLOCK{ endif }}
 \BLOCK{ elif ob.chart_flow }
 \vspace{0.2em}
 \begin{center}
 \includegraphics[width=\textwidth,keepaspectratio]{\VAR{ob.chart_flow}}
 \end{center}
-{\scriptsize \textbf{\VAR{_FIG}~3.\VAR{_o3}.}\ Расчётный мгновенный дебит газа $Q$, тыс.м$^3$/сут. Розовые зоны --- простои.}
+{\scriptsize \textbf{\VAR{_FIG}~3.\VAR{_o3}.}\ \BLOCK{ if _lang == 'en' }Calculated instantaneous gas flow rate $Q$, 10$^3$ m$^3$/day. Pink zones are downtime.\BLOCK{ else }Расчётный мгновенный дебит газа $Q$, тыс.м$^3$/сут. Розовые зоны --- простои.\BLOCK{ endif }}
 \BLOCK{ endif }
 
 %# Использование (КИВ) — только Plotly (в matplotlib-пути нет)
@@ -2330,7 +2388,7 @@ $P_\text{лин}$, кгс/см$^2$     & \VAR{ob.p_flowline_avg_fmt} & \VAR{ob.p
 \begin{center}
 \includegraphics[width=\textwidth,keepaspectratio]{\VAR{plotly_charts[k_util]}}
 \end{center}
-{\scriptsize \textbf{\VAR{_FIG}~3.\VAR{_o4}.}\ Учёт рабочего времени по дням: зелёное --- рабочие часы, красное --- простой. КИВ --- доля рабочего времени за период.}
+{\scriptsize \textbf{\VAR{_FIG}~3.\VAR{_o4}.}\ \BLOCK{ if _lang == 'en' }Daily operating-time accounting: green --- operating hours, red --- downtime. RBD is the share of operating time for the period.\BLOCK{ else }Учёт рабочего времени по дням: зелёное --- рабочие часы, красное --- простой. КИВ --- доля рабочего времени за период.\BLOCK{ endif }}
 \BLOCK{ endif }
 \BLOCK{ endif }
 \BLOCK{ endif }
@@ -2347,7 +2405,7 @@ $P_\text{лин}$, кгс/см$^2$     & \VAR{ob.p_flowline_avg_fmt} & \VAR{ob.p
 \BLOCK{ if obs_conclusion_enabled and obs_conclusion_text }
 \vspace{1em}
 \BLOCK{ set _c3.sub = _c3.sub + 1 }
-\subsection*{3.\VAR{_c3.sub}. Выводы по результатам наблюдения}
+\subsection*{3.\VAR{_c3.sub}. \BLOCK{ if _lang == 'en' }Conclusions from the observation results\BLOCK{ else }Выводы по результатам наблюдения\BLOCK{ endif }}
 
 \VAR{obs_conclusion_text}
 
@@ -2426,7 +2484,7 @@ $P_\text{лин}$, кгс/см$^2$     & \VAR{ob.p_flowline_avg_fmt} & \VAR{ob.p
 {\footnotesize
 \begin{tabularx}{\textwidth}{|X|R{3.5cm}|}
 \hline
-\textbf{Параметр} & \textbf{Значение} \\
+\textbf{\BLOCK{ if _lang == 'en' }Parameter\BLOCK{ else }Параметр\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }Value\BLOCK{ else }Значение\BLOCK{ endif }} \\
 \hline
 Период & \VAR{optimal_regime.date_from}~---~\VAR{optimal_regime.date_to} \\
 \hline

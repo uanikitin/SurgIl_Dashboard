@@ -31,6 +31,108 @@ CLUSTER_GAP_H = 1
 # считаем относящимся к перелому; показываем точным временем.
 POST_CP_WINDOW_H = 1
 
+# Английские зеркала. Ключи совпадают с русскими словарями — язык выбирается
+# параметром lang, по умолчанию "ru" (русский текст не меняется).
+_TYPE_LABELS_EN = {
+    "initial": "Initial",
+    "stable": "Stable",
+    "rise": "Rise",
+    "decline": "Decline",
+    "sharp_rise": "Sharp rise",
+    "sharp_decline": "Sharp decline",
+    "volatile": "Volatile",
+    "unknown": "Undefined",
+}
+
+_TREND_DESC_EN = {
+    "sharp_rise": "sharp rise",
+    "rise": "rise",
+    "stable": "stable level",
+    "decline": "decline",
+    "sharp_decline": "sharp decline",
+}
+
+# Фразы описания сегмента. Переводятся целиком, подстановки по именам.
+_SD = {
+    "ru": {
+        "seg": "Сегмент {n} ({label})",
+        "cp_first": "Перелом: начало периода ({when}).",
+        "cp": "Перелом: {when}.",
+        "trend": "Тренд: {d}",
+        "trend_after": "Тренд: {d} после {prev}",
+        "trend_cont": "Тренд: {d} (продолжение)",
+        "dur": "Длительность периода: {d} ч.",
+        "cp_events": "События у перелома: ",
+        "inj_before": "за {lag} до перелома — вброс «{r}»",
+        "inj_after": "{t} вброс «{r}»",
+        "op_before": "за {lag} до перелома — {label}",
+        "op_after": "{t} {label}",
+        "dq": "Изменение дебита Q: {a} → {b} ({d} тыс.м³, {p}%)",
+        "dq_rate": ", темп {v} тыс.м³/ч",
+        "ddp": "Перепад давления ΔP: {a} → {b} ({d} кгс/см², {p}%){sig}",
+        "signif": " — значимо",
+        "no_inj": "В период вбросов не осуществлялось.",
+        "inj_list": "В период осуществлено вбросов: {n} — {lst}.",
+        "other_ev": "Другие события в период: ",
+        "metrics": ("Метрики: Q ср. {q}; σ {sd}; диапазон {mn}–{mx}; P_шл {pfl}; "
+                    "P_уст {pwh}; ΔP ср. {dp}; простой {shut} мин; раб. {work}%."),
+        "cmp_head": "Сравнение с предыдущим периодом: ",
+        "cmp_q": "среднее изменение дебита Q {arrow} {pct}% ({a}→{b})",
+        "cmp_q_same": "средний дебит Q практически не изменился",
+        "cmp_work_same": "раб. без изм",
+        "cmp_work": "раб. {v}%",
+        "cmp_type": "характер: {a} → {b}",
+        "int_high": "высокая интенсивность, {v}",
+        "int_mid": "умеренная интенсивность, {v}",
+        "int_low": "низкая интенсивность, {v}",
+        "per_period": "% за период",
+        "unknown_reagent": "Неизвестный",
+    },
+    "en": {
+        "seg": "Segment {n} ({label})",
+        "cp_first": "Changepoint: start of period ({when}).",
+        "cp": "Changepoint: {when}.",
+        "trend": "Trend: {d}",
+        "trend_after": "Trend: {d} after {prev}",
+        "trend_cont": "Trend: {d} (continued)",
+        "dur": "Period duration: {d} h.",
+        "cp_events": "Events at the changepoint: ",
+        "inj_before": "{lag} before the changepoint — injection «{r}»",
+        "inj_after": "{t} injection «{r}»",
+        "op_before": "{lag} before the changepoint — {label}",
+        "op_after": "{t} {label}",
+        "dq": "Flow rate change Q: {a} → {b} ({d} 10³ m³, {p}%)",
+        "dq_rate": ", rate {v} 10³ m³/h",
+        "ddp": "Differential pressure ΔP: {a} → {b} ({d} kgf/cm², {p}%){sig}",
+        "signif": " — significant",
+        "no_inj": "No injections were performed during the period.",
+        "inj_list": "Injections performed during the period: {n} — {lst}.",
+        "other_ev": "Other events during the period: ",
+        "metrics": ("Metrics: Q avg {q}; σ {sd}; range {mn}–{mx}; P line {pfl}; "
+                    "P wellhead {pwh}; ΔP avg {dp}; downtime {shut} min; operating {work}%."),
+        "cmp_head": "Comparison with the previous period: ",
+        "cmp_q": "average flow-rate change Q {arrow} {pct}% ({a}→{b})",
+        "cmp_q_same": "the average flow rate Q is practically unchanged",
+        "cmp_work_same": "operating time unchanged",
+        "cmp_work": "operating time {v}%",
+        "cmp_type": "character: {a} → {b}",
+        "int_high": "high intensity, {v}",
+        "int_mid": "moderate intensity, {v}",
+        "int_low": "low intensity, {v}",
+        "per_period": "% over the period",
+        "unknown_reagent": "Unknown",
+    },
+}
+
+
+def _T(lang):
+    return _SD.get(lang if lang in _SD else "ru")
+
+
+def _type_labels(lang="ru"):
+    return _TYPE_LABELS_EN if lang == "en" else _TYPE_LABELS
+
+
 _TYPE_LABELS = {
     "initial": "Начальный",
     "stable": "Стабильно",
@@ -122,7 +224,7 @@ def _get_segment_injections(seg, events):
     return {"total": len(seg_events), "byReagent": by_reagent}
 
 
-def _get_trend_info(seg):
+def _get_trend_info(seg, lang="ru"):
     mean_v = _num(seg.get("mean_value"))
     if mean_v is None:
         mean_v = _num(seg.get("mean_q"))
@@ -133,23 +235,27 @@ def _get_trend_info(seg):
     drift = (slope * days / mean_v * 100) if (mean_v and slope is not None and days is not None) else 0.0
     abs_drift = abs(drift)
     seg_type = seg.get("segment_type") or seg.get("type") or "unknown"
-    desc, direction = {
-        "sharp_rise": ("резкий рост", "up"),
-        "rise": ("рост", "up"),
-        "stable": ("стабильный уровень", "stable"),
-        "decline": ("снижение", "down"),
-        "sharp_decline": ("резкое снижение", "down"),
-    }.get(seg_type, (_TYPE_LABELS.get(seg_type, seg_type).lower(), "unknown"))
+    _dirs = {"sharp_rise": "up", "rise": "up", "stable": "stable",
+             "decline": "down", "sharp_decline": "down"}
+    _descs = (_TREND_DESC_EN if lang == "en" else {
+        "sharp_rise": "резкий рост", "rise": "рост",
+        "stable": "стабильный уровень", "decline": "снижение",
+        "sharp_decline": "резкое снижение"})
+    if seg_type in _dirs:
+        desc, direction = _descs[seg_type], _dirs[seg_type]
+    else:
+        desc, direction = _type_labels(lang).get(seg_type, seg_type).lower(), "unknown"
     intensity = ""
     if direction != "stable":
+        T = _T(lang)
         sign = "+" if drift > 0 else "−"
-        val = f"{sign}{abs_drift:.1f}% за период"
+        val = f"{sign}{abs_drift:.1f}{T['per_period']}"
         if abs_drift > 15:
-            intensity = f"высокая интенсивность, {val}"
+            intensity = T["int_high"].format(v=val)
         elif abs_drift > 5:
-            intensity = f"умеренная интенсивность, {val}"
+            intensity = T["int_mid"].format(v=val)
         elif abs_drift > 1:
-            intensity = f"низкая интенсивность, {val}"
+            intensity = T["int_low"].format(v=val)
     return {"description": desc, "intensity": intensity}
 
 
@@ -250,8 +356,9 @@ _GENITIVE = {
 }
 
 
-def _genitive(desc):
-    return _GENITIVE.get(desc, desc)
+def _genitive(desc, lang="ru"):
+    # В английском родительного падежа нет — возвращаем как есть.
+    return desc if lang == "en" else _GENITIVE.get(desc, desc)
 
 
 def _cp_type(prev_seg, seg):
@@ -266,43 +373,46 @@ def _cp_type(prev_seg, seg):
     return None
 
 
-def _describe_segment(seg, prev_seg, idx, values, dp_values, dates, events, events_ops=None):
+def _describe_segment(seg, prev_seg, idx, values, dp_values, dates, events, events_ops=None,
+                      lang="ru"):
+    T = _T(lang)
     n = len(dates)
     si = int(seg.get("start_idx") or 0)
     ei = min(int(seg.get("end_idx") or 1) - 1, n - 1)
-    label = _TYPE_LABELS.get(seg.get("segment_type") or seg.get("type") or "unknown",
-                             seg.get("type") or "")
+    label = _type_labels(lang).get(seg.get("segment_type") or seg.get("type") or "unknown",
+                                   seg.get("type") or "")
     num = seg.get("num") or (idx + 1)
     cp_dt = _parse_dt(dates[si]) if 0 <= si < n else None
 
-    tr = _get_trend_info(seg)
+    tr = _get_trend_info(seg, lang)
     days = seg.get("days")
     # Блоки описания (каждый — отдельная смысловая строка, разделяются \n).
-    parts = [f"Сегмент {num} ({label})"]
+    parts = [T["seg"].format(n=num, label=label)]
 
     when = _hhmm(dates[si]) if 0 <= si < n else "—"
     # ── Перелом + тренд («X после Y») ──
     if idx == 0:
-        parts.append(f"Перелом: начало периода ({when}).")
-        trend_line = f"Тренд: {tr['description']}"
+        parts.append(T["cp_first"].format(when=when))
+        trend_line = T["trend"].format(d=tr["description"])
     else:
-        parts.append(f"Перелом: {when}.")
-        prev_desc = _get_trend_info(prev_seg)["description"]
+        parts.append(T["cp"].format(when=when))
+        prev_desc = _get_trend_info(prev_seg, lang)["description"]
         if _seg_dir(prev_seg) != _seg_dir(seg) and prev_desc:
-            trend_line = f"Тренд: {tr['description']} после {_genitive(prev_desc)}"
+            trend_line = T["trend_after"].format(d=tr["description"],
+                                                 prev=_genitive(prev_desc, lang))
         else:
-            trend_line = f"Тренд: {tr['description']} (продолжение)"
+            trend_line = T["trend_cont"].format(d=tr["description"])
     if tr["intensity"]:
         trend_line += f", {tr['intensity']}"
     parts.append(trend_line + ".")
-    parts.append(f"Длительность периода: {days} ч.")
+    parts.append(T["dur"].format(d=days))
 
     # ── События у перелома: вброс(ы) до (лаг) + сразу после (точное время) ──
     if idx != 0:
         pre = _pre_cp_injections(cp_dt, events)
         post = _post_cp_injections(cp_dt, events)
-        ev = [f"за {_fmt_lag(lag)} до перелома — вброс «{r}»" for lag, r in pre[:5]]
-        ev += [f"{_hhmm(edt)} вброс «{r}»" for lag, r, edt in post]
+        ev = [T["inj_before"].format(lag=_fmt_lag(lag), r=r) for lag, r in pre[:5]]
+        ev += [T["inj_after"].format(t=_hhmm(edt), r=r) for lag, r, edt in post]
         # прочие события (продувки/оборуд./прочее) у перелома
         for o in (events_ops or []):
             odt = _parse_dt(o.get("time"))
@@ -310,11 +420,11 @@ def _describe_segment(seg, prev_seg, idx, values, dp_values, dates, events, even
                 continue
             lag_before = (cp_dt - odt).total_seconds() / 60.0
             if 0 < lag_before <= PRE_CP_LOOKBACK_H * 60:
-                ev.append(f"за {_fmt_lag(lag_before)} до перелома — {str(o.get('label','')).lower()}")
+                ev.append(T["op_before"].format(lag=_fmt_lag(lag_before), label=str(o.get("label", "")).lower()))
             elif -POST_CP_WINDOW_H * 60 <= lag_before < 0:
-                ev.append(f"{_hhmm(o.get('time'))} {str(o.get('label','')).lower()}")
+                ev.append(T["op_after"].format(t=_hhmm(o.get("time")), label=str(o.get("label", "")).lower()))
         if ev:
-            parts.append("События у перелома: " + "; ".join(ev) + ".")
+            parts.append(T["cp_events"] + "; ".join(ev) + ".")
 
     # ── Динамика (Q с→до + ΔP с→до) ──
     qs, qe = _edge_pair(values, si, ei, 5)
@@ -322,29 +432,30 @@ def _describe_segment(seg, prev_seg, idx, values, dp_values, dates, events, even
         dq = qe - qs
         dqp = (dq / qs * 100) if qs else 0.0
         days_n = _num(days)
-        line = f"Изменение дебита Q: {_fmt(qs, 1)} → {_fmt(qe, 1)} ({_signed(dq, 1)} тыс.м³, {_signed(dqp, 0)}%)"
+        line = T["dq"].format(a=_fmt(qs, 1), b=_fmt(qe, 1),
+                              d=_signed(dq, 1), p=_signed(dqp, 0))
         if days_n:
-            line += f", темп {_signed(dq / days_n, 2)} тыс.м³/ч"
+            line += T["dq_rate"].format(v=_signed(dq / days_n, 2))
         parts.append(line + ".")
     if dp_values:
         ds, de = _edge_pair(dp_values, si, ei, 5)
         if ds is not None and de is not None:
             dd = de - ds
             ddp = (dd / ds * 100) if ds else 0.0
-            sig = " — значимо" if abs(dd) >= 0.3 else ""
-            parts.append(f"Перепад давления ΔP: {_fmt(ds, 2)} → {_fmt(de, 2)} "
-                         f"({_signed(dd, 2)} кгс/см², {_signed(ddp, 0)}%){sig}.")
+            sig = T["signif"] if abs(dd) >= 0.3 else ""
+            parts.append(T["ddp"].format(a=_fmt(ds, 2), b=_fmt(de, 2),
+                                         d=_signed(dd, 2), p=_signed(ddp, 0), sig=sig) + ".")
 
     # ── Вбросы в сегменте (точное время каждого) ──
     seg_ev = sorted(
-        [(e.get("date"), e.get("reagent") or "Неизвестный")
+        [(e.get("date"), e.get("reagent") or T["unknown_reagent"])
          for e in (events or []) if e.get("segment_num") == num],
         key=lambda x: x[0] or "")
     if not seg_ev:
-        parts.append("В период вбросов не осуществлялось.")
+        parts.append(T["no_inj"])
     else:
         lst = "; ".join(f"«{r}» {_hhmm(d)}" for d, r in seg_ev)
-        parts.append(f"В период осуществлено вбросов: {len(seg_ev)} — {lst}.")
+        parts.append(T["inj_list"].format(n=len(seg_ev), lst=lst))
 
     # ── Прочие события в период (продувки/оборудование/прочее) ──
     t0 = _parse_dt(dates[si]) if 0 <= si < n else None
@@ -357,20 +468,16 @@ def _describe_segment(seg, prev_seg, idx, values, dp_values, dates, events, even
     if seg_ops:
         seg_ops.sort(key=lambda x: x[0] or "")
         lst2 = "; ".join(f"{lbl.lower()} {_hhmm(tm)}" for tm, lbl in seg_ops)
-        parts.append("Другие события в период: " + lst2 + ".")
+        parts.append(T["other_ev"] + lst2 + ".")
 
     # ── Метрики ──
-    parts.append(
-        "Метрики: "
-        f"Q ср. {_fmt(seg.get('mean_q') if seg.get('mean_q') is not None else seg.get('mean_value'), 1)}; "
-        f"σ {_fmt(seg.get('std_value'), 1)}; "
-        f"диапазон {_fmt(seg.get('min_value'), 1)}–{_fmt(seg.get('max_value'), 1)}; "
-        f"P_шл {_fmt(seg.get('mean_p_flowline'), 1)}; "
-        f"P_уст {_fmt(seg.get('mean_p_wellhead'), 1)}; "
-        f"ΔP ср. {_fmt(seg.get('mean_dp'), 2)}; "
-        f"простой {_fmt(seg.get('mean_shutdown'), 0)} мин; "
-        f"раб. {_fmt(seg.get('working_pct'), 0)}%."
-    )
+    parts.append(T["metrics"].format(
+        q=_fmt(seg.get("mean_q") if seg.get("mean_q") is not None else seg.get("mean_value"), 1),
+        sd=_fmt(seg.get("std_value"), 1),
+        mn=_fmt(seg.get("min_value"), 1), mx=_fmt(seg.get("max_value"), 1),
+        pfl=_fmt(seg.get("mean_p_flowline"), 1), pwh=_fmt(seg.get("mean_p_wellhead"), 1),
+        dp=_fmt(seg.get("mean_dp"), 2), shut=_fmt(seg.get("mean_shutdown"), 0),
+        work=_fmt(seg.get("working_pct"), 0)))
 
     # ── Сравнение с предыдущим ──
     if prev_seg:
@@ -380,26 +487,29 @@ def _describe_segment(seg, prev_seg, idx, values, dp_values, dates, events, even
         if mv is not None and pv:
             pct = (mv - pv) / pv * 100
             if abs(pct) > 3:
-                cmp.append(f"среднее изменение дебита Q {'↑' if pct > 0 else '↓'} {abs(pct):.0f}% ({_fmt(pv,1)}→{_fmt(mv,1)})")
+                cmp.append(T["cmp_q"].format(arrow="↑" if pct > 0 else "↓",
+                                             pct=f"{abs(pct):.0f}", a=_fmt(pv, 1), b=_fmt(mv, 1)))
             else:
-                cmp.append("средний дебит Q практически не изменился")
+                cmp.append(T["cmp_q_same"])
         dpc, dpp = _num(seg.get("mean_dp")), _num(prev_seg.get("mean_dp"))
         if dpc is not None and dpp is not None:
             cmp.append(f"ΔP {_signed(dpc - dpp, 2)}")
         wpc, wpp = _num(seg.get("working_pct")), _num(prev_seg.get("working_pct"))
         if wpc is not None and wpp is not None:
-            cmp.append("раб. без изм" if abs(wpc - wpp) < 1 else f"раб. {_signed(wpc - wpp, 0)}%")
+            cmp.append(T["cmp_work_same"] if abs(wpc - wpp) < 1
+                       else T["cmp_work"].format(v=_signed(wpc - wpp, 0)))
         pt = prev_seg.get("segment_type") or prev_seg.get("type")
         ct = seg.get("segment_type") or seg.get("type")
         if pt != ct:
-            cmp.append(f"характер: {_get_trend_info(prev_seg)['description']} → {tr['description']}")
+            cmp.append(T["cmp_type"].format(a=_get_trend_info(prev_seg, lang)["description"],
+                                            b=tr["description"]))
         if cmp:
-            parts.append("Сравнение с предыдущим периодом: " + "; ".join(cmp) + ".")
+            parts.append(T["cmp_head"] + "; ".join(cmp) + ".")
 
     return "\n".join(parts)
 
 
-def build_rich_descriptions(snapshot) -> list[str]:
+def build_rich_descriptions(snapshot, lang="ru") -> list[str]:
     if not isinstance(snapshot, dict):
         return []
     segs = snapshot.get("segments_extended") or []
@@ -419,7 +529,8 @@ def build_rich_descriptions(snapshot) -> list[str]:
     for i, seg in enumerate(segs):
         prev_seg = segs[i - 1] if i > 0 else None
         try:
-            out.append(_describe_segment(seg, prev_seg, i, values, dp_values, dates, events, events_ops))
+            out.append(_describe_segment(seg, prev_seg, i, values, dp_values, dates, events,
+                                         events_ops, lang))
         except Exception:
             label = _TYPE_LABELS.get(seg.get("type") or "unknown", seg.get("type") or "")
             out.append(f"Сегмент {seg.get('num') or (i + 1)} ({label}). Длительность: {seg.get('days')} ч.")
@@ -506,7 +617,7 @@ def fetch_ops_events(db, well_number, d_from, d_to):
 
 # ───────────────────── read-time enrichment ─────────────────────
 
-def enrich_snapshot_descriptions(snapshot, db=None) -> bool:
+def enrich_snapshot_descriptions(snapshot, db=None, lang="ru") -> bool:
     """Заменяет interpretation.descriptions фактическим текстом IN PLACE,
     если там заглушки/старый формат. Возвращает True при замене. No-op при
     недостатке данных или если уже новый формат."""
@@ -529,7 +640,7 @@ def enrich_snapshot_descriptions(snapshot, db=None) -> bool:
                 snapshot.get("date_from"), snapshot.get("date_to"))
         except Exception:
             snapshot["events_ops"] = []
-    rich = build_rich_descriptions(snapshot)
+    rich = build_rich_descriptions(snapshot, lang)
     if not rich:
         return False
     interp["descriptions"] = rich

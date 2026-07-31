@@ -714,7 +714,7 @@ using surfactants\BLOCK{ else }Проведение работ по оптими
 {\footnotesize
 \textbf{Метрика:} \VAR{c.metric_label} \quad
 \textbf{Метод тренда:} \VAR{c.method_label} \quad
-\textbf{Сегментов:} \VAR{c.segments|length}
+\textbf{\BLOCK{ if _lang == 'en' }Segments:\BLOCK{ else }Сегментов:\BLOCK{ endif }} \VAR{c.segments|length}
 \BLOCK{ if c.parts.description and c.comment }
 
 {\itshape \VAR{c.comment}\par}
@@ -786,10 +786,10 @@ using surfactants\BLOCK{ else }Проведение работ по оптими
 
 \BLOCK{ if sb.has_data }
 {\footnotesize
-\textbf{Скважина:} \VAR{sb.well_number} \quad
-\textbf{Период:} \VAR{sb.date_from}~--~\VAR{sb.date_to} \quad
-\textbf{Сегментов:} \VAR{sb.segments_rows|length} \quad
-\textbf{Точек:} \VAR{sb.n_points}
+\textbf{\BLOCK{ if _lang == 'en' }Well:\BLOCK{ else }Скважина:\BLOCK{ endif }} \VAR{sb.well_number} \quad
+\textbf{\BLOCK{ if _lang == 'en' }Period:\BLOCK{ else }Период:\BLOCK{ endif }} \VAR{sb.date_from}~--~\VAR{sb.date_to} \quad
+\textbf{\BLOCK{ if _lang == 'en' }Segments:\BLOCK{ else }Сегментов:\BLOCK{ endif }} \VAR{sb.segments_rows|length} \quad
+\textbf{\BLOCK{ if _lang == 'en' }Points:\BLOCK{ else }Точек:\BLOCK{ endif }} \VAR{sb.n_points}
 }
 
 \vspace{0.3em}
@@ -820,7 +820,7 @@ using surfactants\BLOCK{ else }Проведение работ по оптими
 \textbf{№} & \textbf{Период} & \textbf{Дн.} &
 \textbf{Q общ} & \textbf{Q раб} &
 \textbf{Накл.} & \textbf{$\Delta$Q, \%} &
-\textbf{Прост.} & \textbf{Раб., \%} &
+\textbf{\BLOCK{ if _lang == 'en' }Down\BLOCK{ else }Прост.\BLOCK{ endif }} & \textbf{Раб., \%} &
 \textbf{P шл} & \textbf{P уст} & \textbf{$\Delta$P} & \textbf{Тип} \\
 \hline
 %% for s in sb.segments_rows
@@ -860,7 +860,7 @@ using surfactants\BLOCK{ else }Проведение работ по оптими
 %# /rich_segment_describes
 
 \BLOCK{ if sb.descriptions_lines|length > 0 }
-{\scriptsize \textbf{Развёрнутые описания (из алгоритма):}\par}
+{\scriptsize \textbf{\BLOCK{ if _lang == 'en' }Detailed descriptions (from the algorithm):\BLOCK{ else }Развёрнутые описания (из алгоритма):\BLOCK{ endif }}\par}
 \vspace{0.1em}
 {\footnotesize \raggedright \sloppy
 \begin{itemize}\setlength\itemsep{0.15em}
@@ -880,7 +880,7 @@ using surfactants\BLOCK{ else }Проведение работ по оптими
 % ── cp_descriptions: snap.cp_descriptions[] либо fallback cp_bullets ──
 \BLOCK{ if sb.parts.cp_descriptions }
 \BLOCK{ if sb.cp_descriptions_lines|length > 0 }
-{\scriptsize \textbf{События переломов:}\par}
+{\scriptsize \textbf{\BLOCK{ if _lang == 'en' }Changepoint events:\BLOCK{ else }События переломов:\BLOCK{ endif }}\par}
 \vspace{0.1em}
 {\footnotesize \raggedright \sloppy
 \begin{itemize}\setlength\itemsep{0.15em}
@@ -932,7 +932,7 @@ using surfactants\BLOCK{ else }Проведение работ по оптими
 
 % ── extended_metrics: Расширенные показатели (Stability Score, Recovery Index, ...) ──
 \BLOCK{ if sb.parts.extended_metrics and sb.extended_metrics.has_data }
-{\scriptsize \textbf{Расширенные показатели периода:}\par}
+{\scriptsize \textbf{\BLOCK{ if _lang == 'en' }Extended period indicators:\BLOCK{ else }Расширенные показатели периода:\BLOCK{ endif }}\par}
 \vspace{0.15em}
 
 % Stability Score + Recovery Index + Trend (компактная строка)
@@ -941,16 +941,16 @@ using surfactants\BLOCK{ else }Проведение работ по оптими
 (\VAR{sb.extended_metrics.stability_interpretation_tex}) \quad
 \textbf{Recovery Index:} \VAR{sb.extended_metrics.recovery_index_fmt}
 (\VAR{sb.extended_metrics.ri_interpretation_tex}) \quad
-\textbf{Ср. сегмент:} \VAR{sb.extended_metrics.avg_segment_days_fmt}~дн.
+\textbf{\BLOCK{ if _lang == 'en' }Avg. segment:\BLOCK{ else }Ср. сегмент:\BLOCK{ endif }} \VAR{sb.extended_metrics.avg_segment_days_fmt}~дн.
 }
 
 \vspace{0.15em}
 {\footnotesize
-\textbf{Общий тренд:} \VAR{sb.extended_metrics.trend_arrow}
+\textbf{\BLOCK{ if _lang == 'en' }Overall trend:\BLOCK{ else }Общий тренд:\BLOCK{ endif }} \VAR{sb.extended_metrics.trend_arrow}
 slope = \VAR{sb.extended_metrics.trend_slope_fmt} тыс.м$^3$/сут/сут,
 $R^2$ = \VAR{sb.extended_metrics.trend_r2_fmt}
 (\VAR{sb.extended_metrics.trend_interpretation_tex}) \quad
-\textbf{Частота смен:} \VAR{sb.extended_metrics.mode_freq_fmt}/мес
+\textbf{\BLOCK{ if _lang == 'en' }Change frequency:\BLOCK{ else }Частота смен:\BLOCK{ endif }} \VAR{sb.extended_metrics.mode_freq_fmt}/мес
 (\VAR{sb.extended_metrics.mode_freq_interpretation_tex})
 }
 
@@ -958,13 +958,13 @@ $R^2$ = \VAR{sb.extended_metrics.trend_r2_fmt}
 
 % Структура режима (таблица)
 \BLOCK{ if sb.extended_metrics.mode_rows|length > 0 }
-{\scriptsize \textbf{Структура режима:}}
+{\scriptsize \textbf{\BLOCK{ if _lang == 'en' }Regime structure:\BLOCK{ else }Структура режима:\BLOCK{ endif }}}
 \vspace{0.1em}
 
 {\scriptsize
 \begin{tabularx}{0.6\textwidth}{|X|c|c|c|}
 \hline
-\textbf{Тип} & \textbf{Дни} & \textbf{\%} & \textbf{Кол-во} \\
+\textbf{Тип} & \textbf{Дни} & \textbf{\%} & \textbf{\BLOCK{ if _lang == 'en' }Count\BLOCK{ else }Кол-во\BLOCK{ endif }} \\
 \hline
 %% for mr in sb.extended_metrics.mode_rows
 \VAR{mr.type_tex} & \VAR{mr.days} & \VAR{mr.pct} & \VAR{mr.count} \\
@@ -994,7 +994,7 @@ $R^2$ = \VAR{sb.extended_metrics.trend_r2_fmt}
 
 % Заключение
 \BLOCK{ if sb.extended_metrics.conclusion_tex }
-{\scriptsize \textbf{Заключение:}\par}
+{\scriptsize \textbf{\BLOCK{ if _lang == 'en' }Conclusion:\BLOCK{ else }Заключение:\BLOCK{ endif }}\par}
 \vspace{0.1em}
 {\footnotesize \raggedright \VAR{sb.extended_metrics.conclusion_tex}\par}
 
@@ -1038,7 +1038,7 @@ $R^2$ = \VAR{sb.extended_metrics.trend_r2_fmt}
 \BLOCK{ endif }
 
 {\footnotesize
-\textbf{Скважина:} \VAR{rb.well_number} \quad
+\textbf{\BLOCK{ if _lang == 'en' }Well:\BLOCK{ else }Скважина:\BLOCK{ endif }} \VAR{rb.well_number} \quad
 \textbf{Период:} \VAR{rb.period_from}~--~\VAR{rb.period_to} (\VAR{rb.period_days}~дн.) \quad
 \textbf{\BLOCK{ if _lang == 'en' }Choke:\BLOCK{ else }Штуцер:\BLOCK{ endif }} \VAR{rb.choke_mm_fmt}~мм \quad
 \textbf{Режим:} \VAR{rb.mode_label} \quad
@@ -1153,7 +1153,7 @@ $\triangleright$ \VAR{w}\\
 \BLOCK{ endif }
 
 {\footnotesize
-\textbf{Скважина:} \VAR{sb.well_number} \quad
+\textbf{\BLOCK{ if _lang == 'en' }Well:\BLOCK{ else }Скважина:\BLOCK{ endif }} \VAR{sb.well_number} \quad
 \textbf{\BLOCK{ if _lang == 'en' }As of:\BLOCK{ else }На дату:\BLOCK{ endif }} \VAR{sb.anchor} \quad
 \textbf{\BLOCK{ if _lang == 'en' }Choke:\BLOCK{ else }Штуцер:\BLOCK{ endif }} \VAR{sb.choke_mm_fmt}~\BLOCK{ if _lang == 'en' }mm\BLOCK{ else }мм\BLOCK{ endif } \quad
 \textbf{\BLOCK{ if _lang == 'en' }Source:\BLOCK{ else }Источник:\BLOCK{ endif }} \VAR{sb.source_label}
@@ -1707,7 +1707,7 @@ $\Delta\,\%$ --- то же относительно базы. Положител
 {\footnotesize
 \begin{tabularx}{\textwidth}{|P{2.9cm}|P{3.2cm}|X|R{1.2cm}|R{1.4cm}|R{1.4cm}|}
 \hline
-\textbf{Дата/время} & \textbf{Тип} & \textbf{Описание} & \textbf{Кол-во} & \textbf{$P_{уст}$} & \textbf{$P_{лин}$} \\
+\textbf{Дата/время} & \textbf{Тип} & \textbf{Описание} & \textbf{\BLOCK{ if _lang == 'en' }Count\BLOCK{ else }Кол-во\BLOCK{ endif }} & \textbf{$P_{уст}$} & \textbf{$P_{лин}$} \\
 \hline
 \BLOCK{ for e in observation.events_for_chart }
 \VAR{ (e.t or '')[:16]|replace('T',' ') } &

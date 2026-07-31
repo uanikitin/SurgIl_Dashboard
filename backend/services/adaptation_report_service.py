@@ -6483,7 +6483,7 @@ def _format_stability_block(b: dict, report_lang: str = "ru") -> dict:
         "source_label":    _tex_escape(_src_lbl),
         "index_I_fmt":     f"{float(snap.get('index_I') or 0.0):.1f}",
         "L_star":          int(snap.get("L_star") or 0),
-        "level_label":     _tex_escape(str(level_label)),
+        "level_label":     _tex_escape(_L(str(level_label), report_lang)),
         "choke_mm_fmt":    (f"{float(snap.get('choke_mm')):.1f}"
                             if snap.get("choke_mm") is not None else "—"),
         "win_trend":       int(w.get("trend_days") or 30),
@@ -7094,8 +7094,23 @@ def _format_segment_block(
     # Подробные описания сегментов (с реакцией на вброс) — если в снимке только
     # заглушки/пусто, генерируем на лету (тот же текст, что в живом анализе).
     try:
-        from backend.services.segment_descriptions import enrich_snapshot_descriptions
-        enrich_snapshot_descriptions(snap)
+        from backend.services.segment_descriptions import (
+            enrich_snapshot_descriptions, build_rich_descriptions)
+        if report_lang == "en":
+            # Описания в снапшоте заморожены по-русски. Пересобираем ИХ ЖЕ
+            # (те же сегменты и числа) на английском — пересчёта из сырых
+            # данных нет, snapshot-only не нарушается.
+            _rich_en = build_rich_descriptions(snap, "en")
+            if _rich_en:
+                _i = snap.get("interpretation")
+                if not isinstance(_i, dict):
+                    _i = {}
+                    snap["interpretation"] = _i
+                _i["descriptions"] = _rich_en
+            else:
+                enrich_snapshot_descriptions(snap)
+        else:
+            enrich_snapshot_descriptions(snap)
     except Exception:
         log.exception("enrich_snapshot_descriptions failed (block_id=%s)", block_id)
 
@@ -7210,7 +7225,7 @@ def _format_segment_block(
     # ВАЖНО: cause/preshutdown_verdict/gradual_trend — описания факта
     # из segment_analysis_module (разрешены diagnostic-policy).
     rich_segment_describes = _build_rich_segment_describes(
-        snap.get("segments_extended") or [],
+        snap.get("segments_extended") or [], report_lang,
     )
 
     # ── Развёрнутые описания из алгоритма (snap.descriptions[]) ─
@@ -7356,7 +7371,7 @@ def _build_factual_segment_notes(segments_extended: list) -> list[dict]:
     return out
 
 
-def _build_rich_segment_describes(segments_extended: list) -> list[dict]:
+def _build_rich_segment_describes(segments_extended: list, lang: str = "ru") -> list[dict]:
     """Точный эквивалент HTML «📝 Описание сегментов» (§6.4).
 
     Источник: customer_daily.html `_buildSegmentBlockHtml`, ветка
@@ -7381,26 +7396,39 @@ def _build_rich_segment_describes(segments_extended: list) -> list[dict]:
     for i, s in enumerate(segments_extended):
         prev = segments_extended[i - 1] if i > 0 else None
         num = str(s.get("num", ""))
-        seg_type = _translate_segment_type(str(s.get("type") or "—"))
+        seg_type = _translate_segment_type(str(s.get("type") or "—"), lang)
+        _en = (lang == "en")
         # Шапка сегмента (как в HTML: «Сегмент N · DD.MM.YYYY–DD.MM.YYYY · X дн · тип: ...»)
         header_plain = (
-            f"Сегмент {num} · "
-            f"{s.get('start','')}–{s.get('end','')} · "
-            f"{s.get('days','—')} дн · тип: {seg_type}"
+            (f"Segment {num} · " if _en else f"Сегмент {num} · ")
+            + f"{s.get('start','')}–{s.get('end','')} · "
+            + (f"{s.get('days','—')} d · type: {seg_type}" if _en
+               else f"{s.get('days','—')} дн · тип: {seg_type}")
         )
 
         lines: list[str] = []
 
         # Строка 1 — Средние. ВАЖНО: пишем чистый '%', _tex_escape сам в \%.
-        l1 = (
-            f"Средние: Q общ {_fmt_num(s.get('mean_q'), 1)}, "
-            f"Q раб {_fmt_num(s.get('mean_q_working'), 1)} тыс.м³/сут, "
-            f"ΔP {_fmt_num(s.get('mean_dp'), 2)} кгс/см², "
-            f"P уст {_fmt_num(s.get('mean_p_wellhead'), 1)}, "
-            f"P шл {_fmt_num(s.get('mean_p_flowline'), 1)} кгс/см², "
-            f"штуцер {_fmt_num(s.get('mean_choke_mm'), 1)} мм, "
-            f"раб. время {_fmt_num(s.get('working_pct'), 0)}%."
-        )
+        if _en:
+            l1 = (
+                f"Averages: Q total {_fmt_num(s.get('mean_q'), 1)}, "
+                f"Q operating {_fmt_num(s.get('mean_q_working'), 1)} 10³ m³/day, "
+                f"ΔP {_fmt_num(s.get('mean_dp'), 2)} kgf/cm², "
+                f"P wellhead {_fmt_num(s.get('mean_p_wellhead'), 1)}, "
+                f"P line {_fmt_num(s.get('mean_p_flowline'), 1)} kgf/cm², "
+                f"choke {_fmt_num(s.get('mean_choke_mm'), 1)} mm, "
+                f"operating time {_fmt_num(s.get('working_pct'), 0)}%."
+            )
+        else:
+            l1 = (
+                f"Средние: Q общ {_fmt_num(s.get('mean_q'), 1)}, "
+                f"Q раб {_fmt_num(s.get('mean_q_working'), 1)} тыс.м³/сут, "
+                f"ΔP {_fmt_num(s.get('mean_dp'), 2)} кгс/см², "
+                f"P уст {_fmt_num(s.get('mean_p_wellhead'), 1)}, "
+                f"P шл {_fmt_num(s.get('mean_p_flowline'), 1)} кгс/см², "
+                f"штуцер {_fmt_num(s.get('mean_choke_mm'), 1)} мм, "
+                f"раб. время {_fmt_num(s.get('working_pct'), 0)}%."
+            )
         lines.append(l1)
 
         # Строка 2 — Изменение vs предыдущий (если есть prev).
@@ -7412,18 +7440,23 @@ def _build_rich_segment_describes(segments_extended: list) -> list[dict]:
             chg_ch  = s.get("change_choke")
             parts2: list[str] = []
             if chg_q is not None:
-                parts2.append(f"Q общ {_fmt_signed(chg_q, 1)}%")
+                parts2.append((f"Q total {_fmt_signed(chg_q, 1)}%" if _en
+                               else f"Q общ {_fmt_signed(chg_q, 1)}%"))
             if chg_qw is not None:
-                parts2.append(f"Q раб {_fmt_signed(chg_qw, 1)}%")
+                parts2.append((f"Q operating {_fmt_signed(chg_qw, 1)}%" if _en
+                               else f"Q раб {_fmt_signed(chg_qw, 1)}%"))
             if chg_dp is not None:
                 parts2.append(f"ΔP {_fmt_signed(chg_dp, 1)}%")
             if chg_sd is not None:
-                parts2.append(f"простой {_fmt_signed(chg_sd, 0)} мин")
+                parts2.append((f"downtime {_fmt_signed(chg_sd, 0)} min" if _en
+                               else f"простой {_fmt_signed(chg_sd, 0)} мин"))
             if chg_ch is not None and abs(chg_ch) > 0.01:
-                parts2.append(f"штуцер {_fmt_signed(chg_ch, 1)} мм")
+                parts2.append((f"choke {_fmt_signed(chg_ch, 1)} mm" if _en
+                               else f"штуцер {_fmt_signed(chg_ch, 1)} мм"))
             if parts2:
                 lines.append(
-                    f"Изменение vs Сег.{prev.get('num','—')}: "
+                    ((f"Change vs Seg.{prev.get('num','—')}: " if _en
+                      else f"Изменение vs Сег.{prev.get('num','—')}: "))
                     + ", ".join(parts2) + "."
                 )
 
@@ -7450,7 +7483,7 @@ def _build_rich_segment_describes(segments_extended: list) -> list[dict]:
         # Строка 5 — Основной фактор (cause, §6.2: описание факта).
         cause = s.get("cause")
         if cause:
-            lines.append(f"Основной фактор: {cause}")
+            lines.append((f"Main factor: {cause}" if _en else f"Основной фактор: {cause}"))
 
         out.append({
             "num":    num,

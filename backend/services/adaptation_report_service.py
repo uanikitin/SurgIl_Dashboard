@@ -3898,11 +3898,11 @@ def collect_report_data(
             kind = ob.get("kind")
             if kind == "segment_analysis":
                 observation_blocks_fmt.append(
-                    _format_segment_analysis_for_observation(ob, render_charts=render_charts)
+                    _format_segment_analysis_for_observation(ob, render_charts=render_charts, report_lang=report_lang)
                 )
             elif kind == "segment_comparison":
                 observation_blocks_fmt.append(
-                    _format_segment_comparison_for_observation(ob, render_charts=render_charts)
+                    _format_segment_comparison_for_observation(ob, render_charts=render_charts, report_lang=report_lang)
                 )
             elif kind == "sensor_customer_comparison":
                 observation_blocks_fmt.append(
@@ -3929,7 +3929,7 @@ def collect_report_data(
                 )
             elif kind == "segment_comparison":
                 adaptation_blocks_fmt.append(
-                    _format_segment_comparison_for_observation(ab, render_charts=render_charts)
+                    _format_segment_comparison_for_observation(ab, render_charts=render_charts, report_lang=report_lang)
                 )
             elif kind == "sensor_customer_comparison":
                 adaptation_blocks_fmt.append(
@@ -4898,11 +4898,11 @@ def collect_report_data(
         kind = ob.get("kind")
         if kind == "segment_analysis":
             observation_blocks_fmt.append(
-                _format_segment_analysis_for_observation(ob, render_charts=render_charts)
+                _format_segment_analysis_for_observation(ob, render_charts=render_charts, report_lang=report_lang)
             )
         elif kind == "segment_comparison":
             observation_blocks_fmt.append(
-                _format_segment_comparison_for_observation(ob, render_charts=render_charts)
+                _format_segment_comparison_for_observation(ob, render_charts=render_charts, report_lang=report_lang)
             )
         elif kind == "sensor_customer_comparison":
             # Сопоставление LoRa / УзКорГаз для главы Наблюдение
@@ -4944,7 +4944,7 @@ def collect_report_data(
         elif kind == "segment_comparison":
             # Сравнение участков главы Адаптация — рендер PNG + форматирование
             adaptation_blocks_fmt.append(
-                _format_segment_comparison_for_observation(ab, render_charts=render_charts)
+                _format_segment_comparison_for_observation(ab, render_charts=render_charts, report_lang=report_lang)
             )
         elif kind == "sensor_customer_comparison":
             # Сопоставление LoRa / УзКорГаз
@@ -8650,7 +8650,8 @@ def _format_segment_analysis_for_observation(
     }
 
 
-def _format_segment_comparison_for_observation(b: dict, *, render_charts: bool = True) -> dict:
+def _format_segment_comparison_for_observation(b: dict, *, render_charts: bool = True,
+                                               report_lang: str = "ru") -> dict:
     """Готовит блок kind='segment_comparison' под LaTeX для §3.4.
 
     Использует render_segment_comparison() из observation_chapter_renderer.

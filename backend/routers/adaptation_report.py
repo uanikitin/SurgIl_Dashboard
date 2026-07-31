@@ -1546,9 +1546,9 @@ def _finalize_pdf_response(
         if kind in ("observation_baseline", "observation_period", "observation_segment"):
             return b
         if kind == "segment_analysis":
-            return _format_segment_analysis_for_observation(b, render_charts=with_charts)
+            return _format_segment_analysis_for_observation(b, render_charts=with_charts, report_lang=report_lang)
         if kind == "segment_comparison":
-            return _format_segment_comparison_for_observation(b, render_charts=with_charts)
+            return _format_segment_comparison_for_observation(b, render_charts=with_charts, report_lang=report_lang)
         return _format_observation_block(b, render_charts=with_charts,
                                         report_lang=report_lang)
 

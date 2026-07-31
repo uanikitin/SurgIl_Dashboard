@@ -868,13 +868,23 @@ def _comparison_conclusion(summary: dict, trend_character: dict | None,
     aw = (analysis or {}).get("q_working") or {}
     if not aw.get("insufficient") and aw.get("pearson_r") is not None:
         r = aw["pearson_r"]
-        form = ("форма кривых хорошо совпадает" if r >= 0.7
-                else "форма кривых совпадает умеренно" if r >= 0.4
-                else "форма кривых слабо совпадает")
+        if lang == "en":
+            form = ("the curve shapes match well" if r >= 0.7
+                    else "the curve shapes match moderately" if r >= 0.4
+                    else "the curve shapes match weakly")
+        else:
+            form = ("форма кривых хорошо совпадает" if r >= 0.7
+                    else "форма кривых совпадает умеренно" if r >= 0.4
+                    else "форма кривых слабо совпадает")
         lag = aw.get("best_lag_days") or 0
-        lag_txt = f", возможная задержка ~{abs(lag)} дн." if lag else ""
-        parts.append(f"Соответствие формы r={r:.2f} — {form}{lag_txt}.")
-    parts.append(f"Сопоставлено {days_matched} из {days_total} дней.")
+        if lang == "en":
+            lag_txt = f", possible lag ~{abs(lag)} d." if lag else ""
+            parts.append(f"Shape agreement r={r:.2f} — {form}{lag_txt}.")
+        else:
+            lag_txt = f", возможная задержка ~{abs(lag)} дн." if lag else ""
+            parts.append(f"Соответствие формы r={r:.2f} — {form}{lag_txt}.")
+    parts.append((f"{days_matched} of {days_total} days matched." if lang == "en"
+                  else f"Сопоставлено {days_matched} из {days_total} дней."))
     return " ".join(parts)
 
 

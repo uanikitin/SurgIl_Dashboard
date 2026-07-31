@@ -4051,6 +4051,11 @@ def collect_report_data(
         if obs_description_override is not None
         else obs_stats.get("description") or obs_note
     )
+    # Описание этапа — машинный текст визарда, заморожен по-русски.
+    # Для EN пересобираем из метрик этапа (авторский текст не трогаем).
+    if report_lang == "en" and obs_stats.get("description"):
+        obs_stats["description"] = _obs_quality_text_en(
+            obs_stats, str(obs_stats["description"]))
 
     try:
         obs_stats["intro"] = _build_observation_intro(

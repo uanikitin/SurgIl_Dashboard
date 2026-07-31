@@ -8520,6 +8520,16 @@ def _format_segment_analysis_for_observation(
     pt = str(period.get("to") or snap.get("date_to") or "?")
     interp = snap.get("interpretation") or {}
     descriptions = interp.get("descriptions") or []
+    # Описания заморожены по-русски: для EN пересобираем из тех же сегментов
+    # (как в §2.2 главы «Заказчик»), пересчёта из сырых данных нет.
+    if report_lang == "en" and descriptions:
+        try:
+            from backend.services.segment_descriptions import build_rich_descriptions
+            _d_en = build_rich_descriptions(snap, "en")
+            if _d_en:
+                descriptions = _d_en
+        except Exception:
+            log.exception("segment descriptions(en) failed")
     summary = str(interp.get("summary") or "")
 
     def _f(v, d=2):
@@ -8611,8 +8621,12 @@ def _format_segment_analysis_for_observation(
     # без описаний словами» (TZ_brief_report.md §1.1a).
     if descriptions and report_profile != "brief":
         lines.append(r"\vspace{0.3em}")
-        _desc_title = ("Характеристика режимов работы по сегментам" if is_period
-                       else "Описание сегментов")
+        if report_lang == "en":
+            _desc_title = ("Characteristics of operating modes by segment" if is_period
+                           else "Segment descriptions")
+        else:
+            _desc_title = ("Характеристика режимов работы по сегментам" if is_period
+                           else "Описание сегментов")
         lines.append(r"{\footnotesize \textbf{%s (%d):}\par" % (_desc_title, len(descriptions)))
         for d in descriptions:
             lines.append(r"\medskip " + _tex_escape(str(d)) + r"\par")

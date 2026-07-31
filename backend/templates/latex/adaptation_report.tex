@@ -1792,13 +1792,13 @@ $\Delta\,\%$ --- то же относительно базы. Положител
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{\VAR{plotly_charts[k_seg]}}
-\caption*{{\footnotesize \BLOCK{ set _c3.fig = _c3.fig + 1 }\VAR{_FIG}~3.\VAR{_c3.fig}. Дебит, точки перелома и линейные тренды по сегментам.}}
+\caption*{{\footnotesize \BLOCK{ set _c3.fig = _c3.fig + 1 }\VAR{_FIG}~3.\VAR{_c3.fig}. \BLOCK{ if _lang == 'en' }Flow rate, changepoints and linear trends by segment.\BLOCK{ else }Дебит, точки перелома и линейные тренды по сегментам.\BLOCK{ endif }}}
 \end{figure}
 \BLOCK{ elif ob.seg_chart_path }
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth,keepaspectratio]{\VAR{ob.seg_chart_path}}
-\caption*{{\footnotesize \BLOCK{ set _c3.fig = _c3.fig + 1 }\VAR{_FIG}~3.\VAR{_c3.fig}. Дебит, точки перелома и линейные тренды по сегментам.}}
+\caption*{{\footnotesize \BLOCK{ set _c3.fig = _c3.fig + 1 }\VAR{_FIG}~3.\VAR{_c3.fig}. \BLOCK{ if _lang == 'en' }Flow rate, changepoints and linear trends by segment.\BLOCK{ else }Дебит, точки перелома и линейные тренды по сегментам.\BLOCK{ endif }}}
 \end{figure}
 \BLOCK{ endif }
 {\footnotesize\itshape Как читать: $Q$ общий (синие кружки + линия) и $Q$ рабочий (зелёные квадраты + линия) --- реальные суточные точки. Цветные сплошные линии --- тренды $Q$ общего по сегментам; пунктирные того же цвета --- тренды $Q$ рабочего. Вертикальные линии --- точки перелома: красная сплошная толстая --- подтверждено обеими кривыми; красная пунктирная тонкая --- только в $Q$ общем; зелёная пунктирная --- только в $Q$ рабочем. Подписи рядом с вертикалями --- причины переломов. Розовая фоновая полоса --- кластер простоев.}
@@ -1809,10 +1809,10 @@ $\Delta\,\%$ --- то же относительно базы. Положител
 \BLOCK{ elif ob.kind == 'sensor_customer_comparison' }
 \BLOCK{ set _c3.sub = _c3.sub + 1 }\subsection*{3.\VAR{_c3.sub}. \VAR{ob.title}}
 
-{\footnotesize За выбранный период выполнено сопоставление показателей, полученных
+{\footnotesize \BLOCK{ if _lang == 'en' }For the selected period, the indicators obtained from the pressure sensors (LoRa) in real time were compared with the UzKorGaz daily reports in order to assess the consistency between monitoring and reporting data. The figure below shows the dynamics from both sources with linear trends.\BLOCK{ else }За выбранный период выполнено сопоставление показателей, полученных
 датчиками давления (LoRa) в реальном времени, с суточными сводками УзКорГаз
 для оценки согласованности данных мониторинга и отчётности. На рисунке ниже показаны
-расчётный дебит $Q$ и перепад давления $\Delta P$ по обоим источникам с линейными трендами.}
+расчётный дебит $Q$ и перепад давления $\Delta P$ по обоим источникам с линейными трендами.\BLOCK{ endif }}
 \vspace{0.2em}
 
 \BLOCK{ set k_scc = 'scc-' ~ ob.block_id ~ '-chart-q' }
@@ -1824,16 +1824,16 @@ $\Delta\,\%$ --- то же относительно базы. Положител
 \centering
 \BLOCK{ if plotly_charts.get(k_scc) }\includegraphics[width=0.49\textwidth]{\VAR{plotly_charts[k_scc]}}\BLOCK{ endif }
 \BLOCK{ if plotly_charts.get(k_scc_dp) }\includegraphics[width=0.49\textwidth]{\VAR{plotly_charts[k_scc_dp]}}\BLOCK{ endif }
-\caption*{{\footnotesize \BLOCK{ set _c3.fig = _c3.fig + 1 }\VAR{_FIG}~3.\VAR{_c3.fig}. Дебит $Q$ (слева) и перепад $\Delta P$ (справа): LoRa vs УзКорГаз (пунктир --- тренды).}}
+\caption*{{\footnotesize \BLOCK{ set _c3.fig = _c3.fig + 1 }\VAR{_FIG}~3.\VAR{_c3.fig}. \BLOCK{ if _lang == 'en' }Flow rate $Q$ (left) and differential $\Delta P$ (right): LoRa vs UzKorGaz (dashed --- trends).\BLOCK{ else }Дебит $Q$ (слева) и перепад $\Delta P$ (справа): LoRa vs УзКорГаз (пунктир --- тренды).\BLOCK{ endif }}}
 \end{figure}
-{\footnotesize\itshape Как читать: ось X --- дата; сплошные синие линии --- данные датчика LoRa, пунктирные оранжевые --- суточные сводки УзКорГаз; пунктир того же цвета --- линейный тренд. Расхождение кривых --- разница между мониторингом в реальном времени и отчётными данными УзКорГаз.}
+{\footnotesize\itshape \BLOCK{ if _lang == 'en' }How to read: X axis --- date; solid blue lines --- LoRa sensor data, dashed orange --- UzKorGaz daily reports; the dashed line of the same colour is the linear trend. Divergence of the curves is the difference between real-time monitoring and UzKorGaz reported data.\BLOCK{ else }Как читать: ось X --- дата; сплошные синие линии --- данные датчика LoRa, пунктирные оранжевые --- суточные сводки УзКорГаз; пунктир того же цвета --- линейный тренд. Расхождение кривых --- разница между мониторингом в реальном времени и отчётными данными УзКорГаз.\BLOCK{ endif }}
 \vspace{0.2em}
 \BLOCK{ endif }
 \BLOCK{ if plotly_charts.get(k_scc_dev) }
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{\VAR{plotly_charts[k_scc_dev]}}
-\caption*{{\footnotesize \BLOCK{ set _c3.fig = _c3.fig + 1 }\VAR{_FIG}~3.\VAR{_c3.fig}. Относительное отклонение $\Delta$\% = (LoRa $-$ УзКорГаз)/LoRa по дням, нормировка на данные датчика. Зоны допуска (пороги настраиваются): зелёная --- в допуске, жёлтая --- повышенное, красная --- значительное расхождение; конкретные пороги указаны в тексте ниже.}}
+\caption*{{\footnotesize \BLOCK{ set _c3.fig = _c3.fig + 1 }\VAR{_FIG}~3.\VAR{_c3.fig}. \BLOCK{ if _lang == 'en' }Relative deviation $\Delta$\% = (LoRa $-$ UzKorGaz)/LoRa by day, normalised to the sensor data. Tolerance zones (thresholds configurable): green --- within tolerance, yellow --- elevated, red --- significant divergence; the exact thresholds are given in the text below.\BLOCK{ else }Относительное отклонение $\Delta$\% = (LoRa $-$ УзКорГаз)/LoRa по дням, нормировка на данные датчика. Зоны допуска (пороги настраиваются): зелёная --- в допуске, жёлтая --- повышенное, красная --- значительное расхождение; конкретные пороги указаны в тексте ниже.\BLOCK{ endif }}}
 \end{figure}
 \BLOCK{ endif }
 \BLOCK{ if '@@T1@@' in ob.latex_content }\BLOCK{ set _c3.tbl = _c3.tbl + 1 }\BLOCK{ set _t1 = '3.' ~ _c3.tbl }\BLOCK{ else }\BLOCK{ set _t1 = '' }\BLOCK{ endif }\BLOCK{ if '@@T2@@' in ob.latex_content }\BLOCK{ set _c3.tbl = _c3.tbl + 1 }\BLOCK{ set _t2 = '3.' ~ _c3.tbl }\BLOCK{ else }\BLOCK{ set _t2 = '' }\BLOCK{ endif }
@@ -1842,10 +1842,10 @@ $\Delta\,\%$ --- то же относительно базы. Положител
 \BLOCK{ elif ob.kind == 'pressure_spectrum' }
 \BLOCK{ set _c3.sub = _c3.sub + 1 }\subsection*{3.\VAR{_c3.sub}. \VAR{ob.title}}
 
-{\footnotesize Для оценки устойчивости режима за период построены спектры распределения
+{\footnotesize \BLOCK{ if _lang == 'en' }To assess the stability of the regime over the period, distribution spectra of the wellhead pressure and of the differential $\Delta P$ were plotted. The figure below shows how often particular pressure levels occur during the period.\BLOCK{ else }Для оценки устойчивости режима за период построены спектры распределения
 устьевого давления и перепада $\Delta P$. На рисунке ниже показано, как часто встречаются
 те или иные уровни давления: узкий выраженный пик отвечает устойчивому режиму, широкое
-распределение --- повышенной изменчивости работы скважины.}
+распределение --- повышенной изменчивости работы скважины.\BLOCK{ endif }}
 \vspace{0.2em}
 
 \BLOCK{ set k_pt = 'ps-' ~ ob.block_id ~ '-chart-ptube' }
@@ -1855,7 +1855,7 @@ $\Delta\,\%$ --- то же относительно базы. Положител
 \centering
 \BLOCK{ if plotly_charts.get(k_pt) }\includegraphics[width=0.49\textwidth]{\VAR{plotly_charts[k_pt]}}\BLOCK{ endif }
 \BLOCK{ if plotly_charts.get(k_pd) }\includegraphics[width=0.49\textwidth]{\VAR{plotly_charts[k_pd]}}\BLOCK{ endif }
-\caption*{{\footnotesize \BLOCK{ set _c3.fig = _c3.fig + 1 }\VAR{_FIG}~3.\VAR{_c3.fig}. Спектр распределения устьевого давления и перепада $\Delta P$ (пунктир --- медиана).}}
+\caption*{{\footnotesize \BLOCK{ set _c3.fig = _c3.fig + 1 }\VAR{_FIG}~3.\VAR{_c3.fig}. \BLOCK{ if _lang == 'en' }Distribution spectrum of wellhead pressure and differential $\Delta P$ (dashed --- median).\BLOCK{ else }Спектр распределения устьевого давления и перепада $\Delta P$ (пунктир --- медиана).\BLOCK{ endif }}}
 \end{figure}
 \BLOCK{ endif }
 %# Наложение спектров (сравнение этапов) — отдельные графики ниже (norm. % времени).
@@ -1866,7 +1866,7 @@ $\Delta\,\%$ --- то же относительно базы. Положител
 \centering
 \BLOCK{ if plotly_charts.get(k_pt_cmp) }\includegraphics[width=0.49\textwidth]{\VAR{plotly_charts[k_pt_cmp]}}\BLOCK{ endif }
 \BLOCK{ if plotly_charts.get(k_pd_cmp) }\includegraphics[width=0.49\textwidth]{\VAR{plotly_charts[k_pd_cmp]}}\BLOCK{ endif }
-\caption*{{\footnotesize \BLOCK{ set _c3.fig = _c3.fig + 1 }\VAR{_FIG}~3.\VAR{_c3.fig}. Наложение спектров (сравнение этапов): ось~$Y$ --- \% времени (формы периодов разной длины сопоставимы), пунктир --- медианы.}}
+\caption*{{\footnotesize \BLOCK{ set _c3.fig = _c3.fig + 1 }\VAR{_FIG}~3.\VAR{_c3.fig}. \BLOCK{ if _lang == 'en' }Spectrum overlay (stage comparison): axis~$Y$ --- \% of time (shapes of periods of different length are comparable), dashed --- medians.\BLOCK{ else }Наложение спектров (сравнение этапов): ось~$Y$ --- \% времени (формы периодов разной длины сопоставимы), пунктир --- медианы.\BLOCK{ endif }}}
 \end{figure}
 \BLOCK{ endif }
 \BLOCK{ if '@@T1@@' in ob.latex_content }\BLOCK{ set _c3.tbl = _c3.tbl + 1 }\BLOCK{ set _t1 = '3.' ~ _c3.tbl }\BLOCK{ else }\BLOCK{ set _t1 = '' }\BLOCK{ endif }\BLOCK{ if '@@T2@@' in ob.latex_content }\BLOCK{ set _c3.tbl = _c3.tbl + 1 }\BLOCK{ set _t2 = '3.' ~ _c3.tbl }\BLOCK{ else }\BLOCK{ set _t2 = '' }\BLOCK{ endif }
@@ -1875,7 +1875,18 @@ $\Delta\,\%$ --- то же относительно базы. Положител
 %# ── Описание метода (паритет с HTML «📖 Описание метода» в _buildPressureSpectrumHtml) ──
 \vspace{0.3em}
 {\footnotesize
-\textbf{Описание метода.} Спектр распределения давления характеризует стабильность работы
+\BLOCK{ if _lang == 'en' }\textbf{Method description.} The pressure distribution spectrum characterises the stability of well operation --- not the average pressure, but how often the pressure deviates from the operating level. On the histogram the horizontal axis shows pressure and the vertical axis the number of minutes with that value. A narrow sharp peak corresponds to a stable regime, a stretched flat distribution to an unstable one; the chart colour reflects the assessment: green --- stable, orange --- moderate, red --- unstable.
+
+\vspace{0.25em}
+\noindent Tracked parameters (for assessing a change of regime):
+\begin{itemize}[nosep,leftmargin=1.4em]
+\item \textbf{Spectrum width} --- the main indicator $\text{nIQR}$ (interquartile range divided by the median): the wider it is, the worse the stability. Noticeable outliers and high variability ($CV$) further worsen the assessment even if the core is narrow.
+\item \textbf{Normality} --- the shape of the distribution. For a well, ideal normality is practically unattainable, so «close to normal» is considered the norm and is not penalised heavily.
+\item \textbf{Median} --- the position of the operating point. For $\Delta P$: the larger the median in absolute value, the higher the flow rate; a shift of the median between stages means a change of regime.
+\end{itemize}
+
+\vspace{0.2em}
+\noindent When comparing stages it is important whether the spectrum has narrowed (the regime has become more stable), whether the median has shifted (especially $\Delta P$ --- an indicator of flow rate) and whether the shape of the distribution has changed.\BLOCK{ else }\textbf{Описание метода.} Спектр распределения давления характеризует стабильность работы
 скважины --- не среднее давление, а то, как часто давление отклоняется от рабочего. На
 гистограмме по горизонтали отложено давление, по вертикали --- число минут с данным
 значением. Узкий острый пик соответствует устойчивому режиму, растянутое плоское
@@ -1897,7 +1908,7 @@ $\Delta\,\%$ --- то же относительно базы. Положител
 
 \vspace{0.2em}
 \noindent При сравнении этапов важно, сузился ли спектр (режим стал стабильнее), сместилась
-ли медиана (особенно $\Delta P$ --- индикатор дебита) и изменилась ли форма распределения.
+ли медиана (особенно $\Delta P$ --- индикатор дебита) и изменилась ли форма распределения.\BLOCK{ endif }
 }
 
 %# ── param_correlation: scatter + линия регрессии ──
@@ -1908,7 +1919,7 @@ $\Delta\,\%$ --- то же относительно базы. Положител
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.7\textwidth]{\VAR{plotly_charts[k_pc]}}
-\caption*{{\footnotesize \BLOCK{ set _c3.fig = _c3.fig + 1 }\VAR{_FIG}~3.\VAR{_c3.fig}. Зависимость параметров (точки + линия регрессии).}}
+\caption*{{\footnotesize \BLOCK{ set _c3.fig = _c3.fig + 1 }\VAR{_FIG}~3.\VAR{_c3.fig}. \BLOCK{ if _lang == 'en' }Parameter relationship (points + regression line).\BLOCK{ else }Зависимость параметров (точки + линия регрессии).\BLOCK{ endif }}}
 \end{figure}
 \BLOCK{ endif }
 \BLOCK{ if '@@T1@@' in ob.latex_content }\BLOCK{ set _c3.tbl = _c3.tbl + 1 }\BLOCK{ set _t1 = '3.' ~ _c3.tbl }\BLOCK{ else }\BLOCK{ set _t1 = '' }\BLOCK{ endif }\BLOCK{ if '@@T2@@' in ob.latex_content }\BLOCK{ set _c3.tbl = _c3.tbl + 1 }\BLOCK{ set _t2 = '3.' ~ _c3.tbl }\BLOCK{ else }\BLOCK{ set _t2 = '' }\BLOCK{ endif }

@@ -218,10 +218,10 @@ using surfactants\BLOCK{ else }Проведение работ по оптими
 \includepdf[pages=-,pagecommand={\thispagestyle{fancy}}]{\VAR{cached_chapter_pdfs.well_info}}
 \clearpage
 \BLOCK{ else }
-\section*{1. Технические данные}
+\section*{1. \BLOCK{ if _lang == 'en' }Technical data\BLOCK{ else }Технические данные\BLOCK{ endif }}
 
 % ── 1.1. Сводная таблица параметров ──
-{\scriptsize \VAR{_TAB}~1.1. Сводные параметры.}
+{\scriptsize \VAR{_TAB}~1.1. \BLOCK{ if _lang == 'en' }Summary parameters.\BLOCK{ else }Сводные параметры.\BLOCK{ endif }}
 \vspace{0.2em}
 
 {\footnotesize
@@ -229,20 +229,20 @@ using surfactants\BLOCK{ else }Проведение работ по оптими
 \hline
 \textbf{\BLOCK{ if _lang == 'en' }Parameter\BLOCK{ else }Параметр\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }Value\BLOCK{ else }Значение\BLOCK{ endif }} \\
 \hline
-Номер скважины & \VAR{well.number} \\
+\BLOCK{ if _lang == 'en' }Well number\BLOCK{ else }Номер скважины\BLOCK{ endif } & \VAR{well.number} \\
 \hline
-Наименование & \VAR{well.name} \\
+\BLOCK{ if _lang == 'en' }Name\BLOCK{ else }Наименование\BLOCK{ endif } & \VAR{well.name} \\
 \hline
-Пласт / Горизонт & \VAR{well.horizon} \\
+\BLOCK{ if _lang == 'en' }Formation / Horizon\BLOCK{ else }Пласт / Горизонт\BLOCK{ endif } & \VAR{well.horizon} \\
 \hline
-Диаметр штуцера, мм & \VAR{well.choke_mm}
+\BLOCK{ if _lang == 'en' }Choke diameter, mm\BLOCK{ else }Диаметр штуцера, мм\BLOCK{ endif } & \VAR{well.choke_mm}
 \BLOCK{ if well.choke_history and well.choke_history|length > 1 }
 \newline
 {\scriptsize\textit{история:
 \BLOCK{ for h in well.choke_history }\VAR{h.data_as_of or '—'}~{:}~\VAR{'%g'|format(h.choke_mm)}\,мм\BLOCK{ if not loop.last }; \BLOCK{ endif }\BLOCK{ endfor }}}
 \BLOCK{ endif } \\
 \hline
-Дата начала наблюдения & \VAR{observation.date_from} \\
+\BLOCK{ if _lang == 'en' }Observation start date\BLOCK{ else }Дата начала наблюдения\BLOCK{ endif } & \VAR{observation.date_from} \\
 \hline
 \end{tabularx}
 }
@@ -254,7 +254,7 @@ using surfactants\BLOCK{ else }Проведение работ по оптими
 \begin{center}
 \includegraphics[width=\textwidth,height=0.30\textheight,keepaspectratio]{\VAR{well.map_chart_path}}
 \end{center}
-{\scriptsize\centering \VAR{_FIG}~1.1. Расположение относительно соседних скважин.
+{\scriptsize\centering \VAR{_FIG}~1.1. \BLOCK{ if _lang == 'en' }Location relative to neighbouring wells.\BLOCK{ else }Расположение относительно соседних скважин.\BLOCK{ endif }
 \textcolor{red!70!black}{\textbf{★}}~--- скв. №\VAR{well.number};
 \textcolor{gray!70!black}{\textbullet}~--- соседние скважины.\par}
 \BLOCK{ endif }
@@ -262,41 +262,43 @@ using surfactants\BLOCK{ else }Проведение работ по оптими
 \vspace{0.4em}
 
 % ── 1.2–1.4. Технология / объект / цели (вставлены по ТЗ 2026-07-21) ──
-\subsection*{1.2. Общие сведения о внедряемой технологии}
+\subsection*{1.2. \BLOCK{ if _lang == 'en' }General information on the technology applied\BLOCK{ else }Общие сведения о внедряемой технологии\BLOCK{ endif }}
 {\small
-Сущность применяемой технологии заключается в том, что при вводе ПАВ в скважину,
+\BLOCK{ if _lang == 'en' }The essence of the technology applied is that when a surfactant is introduced into the well, dissolves in the liquid and gas passes through the column of solution, a foam is formed --- a disperse system consisting of gas bubbles separated by liquid films. As the liquid turns into foam it is lifted to the surface by the gas flow, since the specific weight of foam is several times lower than that of water. By maintaining the required surfactant concentration in the bubbling zone of the well, the accumulation of liquid in the well can be prevented.\BLOCK{ else }Сущность применяемой технологии заключается в том, что при вводе ПАВ в скважину,
 растворении последнего в жидкости и прохождении газа через столб раствора, образуется
 пена, представляющая собой дисперсную систему, состоящую из пузырьков газа, разделённых
 плёнками жидкости. По мере превращения жидкости в пену она поднимается газовым потоком
 на поверхность, так как удельный вес пены в несколько раз меньше, чем у воды.
 При поддержании необходимой концентрации ПАВ в зоне барботирования скважины можно
-предотвратить скопление жидкости в скважине.
+предотвратить скопление жидкости в скважине.\BLOCK{ endif }
 }
 
-\subsection*{1.3. Объект проведения работ}
+\subsection*{1.3. \BLOCK{ if _lang == 'en' }Object of the works\BLOCK{ else }Объект проведения работ\BLOCK{ endif }}
 {\small
-Объектами для удаления жидкости являются скважины с дебитами газа, недостаточными для
-постоянного выноса воды из НКТ и фильтровой зоны скважины, не перекрытой НКТ.
+\BLOCK{ if _lang == 'en' }The objects for liquid removal are wells with gas flow rates insufficient for the continuous lifting of water from the tubing and from the filter zone of the well not covered by the tubing.\BLOCK{ else }Объектами для удаления жидкости являются скважины с дебитами газа, недостаточными для
+постоянного выноса воды из НКТ и фильтровой зоны скважины, не перекрытой НКТ.\BLOCK{ endif }
 }
 
-\subsection*{1.4. Цели и задачи}
+\subsection*{1.4. \BLOCK{ if _lang == 'en' }Goals and objectives\BLOCK{ else }Цели и задачи\BLOCK{ endif }}
 {\small
 \begin{enumerate}[nosep,leftmargin=1.5em]
-\item Увеличение извлечения углеводородов за счёт обеспечения постоянного выноса
+\BLOCK{ if _lang == 'en' }\item Increasing hydrocarbon recovery by ensuring the continuous lifting of liquid from the well under reduced reservoir pressure.
+\item Reducing the costs and downtime associated with preventive operations (blowdowns, cleaning with coiled tubing, etc.) and, accordingly, increasing the well utilisation factor.
+\item Extending the design life of the field through the possibility of operating under declining reservoir pressure, preserving the bottomhole formation zone, the integrity of the production casing, etc.\BLOCK{ else }\item Увеличение извлечения углеводородов за счёт обеспечения постоянного выноса
 жидкости из скважины на фоне сниженного пластового давления.
 \item Снижение затрат и простоев, связанных с проведением профилактических мероприятий
 (продувки, очистки с помощью ГНКТ и др.), и соответственно рост коэффициента
 эксплуатации скважин.
 \item Продление проектного срока эксплуатации месторождения за счёт возможности
-эксплуатации в условиях падения пластового давления, сохранения ПЗП, целостности ЭК и др.
+эксплуатации в условиях падения пластового давления, сохранения ПЗП, целостности ЭК и др.\BLOCK{ endif }
 \end{enumerate}
 }
 
 % ── 1.5. Конструкция скважины ──
 \BLOCK{ if well.construction }
-\subsection*{1.5. Конструкция скважины}
+\subsection*{1.5. \BLOCK{ if _lang == 'en' }Well construction\BLOCK{ else }Конструкция скважины\BLOCK{ endif }}
 
-{\scriptsize \VAR{_TAB}~1.2. Параметры конструкции.}
+{\scriptsize \VAR{_TAB}~1.2. \BLOCK{ if _lang == 'en' }Construction parameters.\BLOCK{ else }Параметры конструкции.\BLOCK{ endif }}
 \vspace{0.2em}
 
 {\footnotesize
@@ -305,27 +307,27 @@ using surfactants\BLOCK{ else }Проведение работ по оптими
 \textbf{\BLOCK{ if _lang == 'en' }Parameter\BLOCK{ else }Параметр\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }Value\BLOCK{ else }Значение\BLOCK{ endif }} \\
 \hline
 \BLOCK{ if well.construction.prod_casing_diam_mm is not none }
-Диаметр эксплуатационной колонны, мм & \VAR{'%g'|format(well.construction.prod_casing_diam_mm)} \\
+\BLOCK{ if _lang == 'en' }Production casing diameter, mm\BLOCK{ else }Диаметр эксплуатационной колонны, мм\BLOCK{ endif } & \VAR{'%g'|format(well.construction.prod_casing_diam_mm)} \\
 \hline
 \BLOCK{ endif }
 \BLOCK{ if well.construction.prod_casing_depth_m is not none }
-Глубина спуска эксплуатационной колонны, м & \VAR{'%g'|format(well.construction.prod_casing_depth_m)} \\
+\BLOCK{ if _lang == 'en' }Production casing setting depth, m\BLOCK{ else }Глубина спуска эксплуатационной колонны, м\BLOCK{ endif } & \VAR{'%g'|format(well.construction.prod_casing_depth_m)} \\
 \hline
 \BLOCK{ endif }
 \BLOCK{ if well.construction.current_bottomhole_m is not none }
-Текущий забой, м & \VAR{'%g'|format(well.construction.current_bottomhole_m)} \\
+\BLOCK{ if _lang == 'en' }Current bottomhole, m\BLOCK{ else }Текущий забой, м\BLOCK{ endif } & \VAR{'%g'|format(well.construction.current_bottomhole_m)} \\
 \hline
 \BLOCK{ endif }
 \BLOCK{ if well.construction.tubing_diam_mm is not none }
-Диаметр НКТ, мм & \VAR{'%g'|format(well.construction.tubing_diam_mm)} \\
+\BLOCK{ if _lang == 'en' }Tubing diameter, mm\BLOCK{ else }Диаметр НКТ, мм\BLOCK{ endif } & \VAR{'%g'|format(well.construction.tubing_diam_mm)} \\
 \hline
 \BLOCK{ endif }
 \BLOCK{ if well.construction.tubing_shoe_depth_m is not none }
-Глубина башмака НКТ, м & \VAR{'%g'|format(well.construction.tubing_shoe_depth_m)} \\
+\BLOCK{ if _lang == 'en' }Tubing shoe depth, m\BLOCK{ else }Глубина башмака НКТ, м\BLOCK{ endif } & \VAR{'%g'|format(well.construction.tubing_shoe_depth_m)} \\
 \hline
 \BLOCK{ endif }
 \BLOCK{ if well.construction.packer_depth_m is not none }
-Глубина пакера, м & \VAR{'%g'|format(well.construction.packer_depth_m)} \\
+\BLOCK{ if _lang == 'en' }Packer depth, m\BLOCK{ else }Глубина пакера, м\BLOCK{ endif } & \VAR{'%g'|format(well.construction.packer_depth_m)} \\
 \hline
 \BLOCK{ endif }
 \BLOCK{ if well.construction.adapter_depth_m is not none }
@@ -337,7 +339,7 @@ using surfactants\BLOCK{ else }Проведение работ по оптими
 \hline
 \BLOCK{ endif }
 \BLOCK{ if well.construction.data_as_of }
-Дата актуализации & \VAR{well.construction.data_as_of} \\
+\BLOCK{ if _lang == 'en' }Data as of\BLOCK{ else }Дата актуализации\BLOCK{ endif } & \VAR{well.construction.data_as_of} \\
 \hline
 \BLOCK{ endif }
 \end{tabularx}
@@ -345,13 +347,13 @@ using surfactants\BLOCK{ else }Проведение работ по оптими
 
 \BLOCK{ if well.perforation and well.perforation|length > 0 }
 \vspace{0.3em}
-{\scriptsize \VAR{_TAB}~1.3. Интервалы перфорации.}
+{\scriptsize \VAR{_TAB}~1.3. \BLOCK{ if _lang == 'en' }Perforation intervals.\BLOCK{ else }Интервалы перфорации.\BLOCK{ endif }}
 \vspace{0.2em}
 
 {\footnotesize
 \begin{tabularx}{\textwidth}{|C{2cm}|R{4cm}|R{4cm}|X|}
 \hline
-\textbf{№} & \textbf{Сверху, м} & \textbf{Снизу, м} & \textbf{Мощность, м} \\
+\textbf{№} & \textbf{\BLOCK{ if _lang == 'en' }Top, m\BLOCK{ else }Сверху, м\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }Bottom, m\BLOCK{ else }Снизу, м\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }Thickness, m\BLOCK{ else }Мощность, м\BLOCK{ endif }} \\
 \hline
 %% for p in well.perforation
 \VAR{p.interval_index}

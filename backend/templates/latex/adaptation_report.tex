@@ -1945,13 +1945,13 @@ $\Delta\,\%$ --- то же относительно базы. Положител
 
 \vspace{0.7em}
 \BLOCK{ if ob.show_metrics_baseline }
-{\scriptsize \textbf{\BLOCK{ set _c3.tbl = _c3.tbl + 1 }\VAR{_TAB}~3.\VAR{_c3.tbl}.} Полные метрики базового периода: среднее, медиана, диапазон (мин--макс) и направление тренда по каждому показателю.}
+{\scriptsize \textbf{\BLOCK{ set _c3.tbl = _c3.tbl + 1 }\VAR{_TAB}~3.\VAR{_c3.tbl}.} \BLOCK{ if _lang == 'en' }Full metrics of the baseline period: mean, median, range (min--max) and trend direction for each indicator.\BLOCK{ else }Полные метрики базового периода: среднее, медиана, диапазон (мин--макс) и направление тренда по каждому показателю.\BLOCK{ endif }}
 
 \vspace{0.2em}
 \noindent{\footnotesize
 \begin{tabularx}{\textwidth}{|X|R{2.0cm}|R{2.0cm}|R{1.7cm}|R{1.7cm}|c|}
 \hline
-\textbf{Метрика} & \textbf{Среднее} & \textbf{Медиана} & \textbf{Мин} & \textbf{Макс} & \textbf{Тренд} \\
+\textbf{\BLOCK{ if _lang == 'en' }Metric\BLOCK{ else }Метрика\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }Mean\BLOCK{ else }Среднее\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }Median\BLOCK{ else }Медиана\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }Min\BLOCK{ else }Мин\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }Max\BLOCK{ else }Макс\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }Trend\BLOCK{ else }Тренд\BLOCK{ endif }} \\
 \hline
 $Q$, тыс.м$^3$/сут          & \VAR{ob.b_q.mean} & \VAR{ob.b_q.median} & \VAR{ob.b_q.min} & \VAR{ob.b_q.max} & \VAR{ob.b_q_dir} \\
 \hline
@@ -1962,14 +1962,14 @@ $P_\text{уст}$, кгс/см$^2$   & \VAR{ob.b_ptube.mean} & \VAR{ob.b_ptube.m
 $P_\text{лин}$, кгс/см$^2$   & \VAR{ob.b_pline.mean} & \VAR{ob.b_pline.median} & \VAR{ob.b_pline.min} & \VAR{ob.b_pline.max} & \VAR{ob.b_pline_dir} \\
 \hline
 \BLOCK{ if ob.has_downtime }
-Простой, ч                  & \VAR{ob.downtime_hours_fmt} & \multicolumn{4}{R{6.8cm}|}{\VAR{ob.downtime_pct_fmt}\,\% времени периода} \\
+\BLOCK{ if _lang == 'en' }Downtime, h\BLOCK{ else }Простой, ч\BLOCK{ endif }                  & \VAR{ob.downtime_hours_fmt} & \multicolumn{4}{R{6.8cm}|}{\VAR{ob.downtime_pct_fmt}\,\% \BLOCK{ if _lang == 'en' }of period time\BLOCK{ else }времени периода\BLOCK{ endif }} \\
 \hline
 \BLOCK{ endif }
 \end{tabularx}
 }
 
 \vspace{0.2em}
-{\footnotesize\itshape Тренд: $\uparrow$~рост, $\downarrow$~падение, $\rightarrow$~стабильно за период. Значения рассчитаны по минутным рядам датчиков (UniTool), тем же конвейером, что и страница скважины.}
+{\footnotesize\itshape \BLOCK{ if _lang == 'en' }Trend: $\uparrow$~rise, $\downarrow$~fall, $\rightarrow$~stable over the period. The values are calculated from the minute sensor series (UniTool), by the same pipeline as the well page.\BLOCK{ else }Тренд: $\uparrow$~рост, $\downarrow$~падение, $\rightarrow$~стабильно за период. Значения рассчитаны по минутным рядам датчиков (UniTool), тем же конвейером, что и страница скважины.\BLOCK{ endif }}
 \vspace{0.4em}
 \BLOCK{ endif }
 
@@ -1977,14 +1977,14 @@ $P_\text{лин}$, кгс/см$^2$   & \VAR{ob.b_pline.mean} & \VAR{ob.b_pline.m
 \BLOCK{ if plotly_charts.get(k_m) or ob.chart_metrics }
 \begin{figure}[H]\centering
 \BLOCK{ if plotly_charts.get(k_m) }\includegraphics[width=0.74\textwidth,keepaspectratio]{\VAR{plotly_charts[k_m]}}\BLOCK{ else }\includegraphics[width=0.6\textwidth,keepaspectratio]{\VAR{ob.chart_metrics}}\BLOCK{ endif }
-\caption*{{\footnotesize \BLOCK{ set _c3.fig = _c3.fig + 1 }\VAR{_FIG}~3.\VAR{_c3.fig}. Средние значения ключевых показателей за базовый период; планки погрешностей --- стандартное отклонение (СКО).}}
+\caption*{{\footnotesize \BLOCK{ set _c3.fig = _c3.fig + 1 }\VAR{_FIG}~3.\VAR{_c3.fig}. \BLOCK{ if _lang == 'en' }Mean values of the key indicators for the baseline period; error bars --- standard deviation (SD).\BLOCK{ else }Средние значения ключевых показателей за базовый период; планки погрешностей --- стандартное отклонение (СКО).\BLOCK{ endif }}}
 \end{figure}
-{\footnotesize\itshape Столбцы --- средние $P_\text{уст}$, $P_\text{лин}$, $\Delta P$ и $Q$ за период; вертикальные планки показывают разброс значений (СКО).}
+{\footnotesize\itshape \BLOCK{ if _lang == 'en' }Bars --- mean $P_\text{wh}$, $P_\text{line}$, $\Delta P$ and $Q$ over the period; vertical whiskers show the spread of values (SD).\BLOCK{ else }Столбцы --- средние $P_\text{уст}$, $P_\text{лин}$, $\Delta P$ и $Q$ за период; вертикальные планки показывают разброс значений (СКО).\BLOCK{ endif }}
 \vspace{0.3em}
 \BLOCK{ endif }
 %# ── Общий «хвост» observation-блока: качество / флаги / диагностика / описание / заключение ──
 \BLOCK{ if ob.show_quality }
-{\footnotesize\itshape Качество данных: покрытие \VAR{ob.coverage_pct_fmt}\,\%, пропусков \VAR{ob.gap_count}, дней с данными \VAR{ob.days_with_data}.}
+{\footnotesize\itshape \BLOCK{ if _lang == 'en' }Data quality: coverage \VAR{ob.coverage_pct_fmt}\,\%, gaps \VAR{ob.gap_count}, days with data \VAR{ob.days_with_data}.\BLOCK{ else }Качество данных: покрытие \VAR{ob.coverage_pct_fmt}\,\%, пропусков \VAR{ob.gap_count}, дней с данными \VAR{ob.days_with_data}.\BLOCK{ endif }}
 \vspace{0.2em}
 \BLOCK{ endif }
 \BLOCK{ if ob.flags_list and ob.flags_list|length > 0 }
@@ -2033,7 +2033,7 @@ $P_\text{лин}$, кгс/см$^2$   & \VAR{ob.b_pline.mean} & \VAR{ob.b_pline.m
 
 \vspace{0.7em}
 \BLOCK{ if ob.show_metrics_period }
-{\scriptsize \textbf{\BLOCK{ set _c3.tbl = _c3.tbl + 1 }\VAR{_TAB}~3.\VAR{_c3.tbl}.} Метрики периода: среднее и медиана по ключевым показателям.}
+{\scriptsize \textbf{\BLOCK{ set _c3.tbl = _c3.tbl + 1 }\VAR{_TAB}~3.\VAR{_c3.tbl}.} \BLOCK{ if _lang == 'en' }Period metrics: mean and median for the key indicators.\BLOCK{ else }Метрики периода: среднее и медиана по ключевым показателям.\BLOCK{ endif }}
 
 \vspace{0.2em}
 \noindent{\footnotesize
@@ -2053,18 +2053,18 @@ $P_\text{лин}$, кгс/см$^2$   & \VAR{ob.b_pline.mean} & \VAR{ob.b_pline.m
 }
 
 \vspace{0.2em}
-{\footnotesize\itshape Простой за период: \VAR{ob.p_downtime_hours_fmt}~ч (\VAR{ob.p_downtime_pct_fmt}\,\% времени). Метрики рассчитаны по минутным рядам датчиков (UniTool).}
+{\footnotesize\itshape \BLOCK{ if _lang == 'en' }Downtime for the period: \VAR{ob.p_downtime_hours_fmt}~h (\VAR{ob.p_downtime_pct_fmt}\,\% of the time). The metrics are calculated from the minute sensor series (UniTool).\BLOCK{ else }Простой за период: \VAR{ob.p_downtime_hours_fmt}~ч (\VAR{ob.p_downtime_pct_fmt}\,\% времени). Метрики рассчитаны по минутным рядам датчиков (UniTool).\BLOCK{ endif }}
 \vspace{0.4em}
 \BLOCK{ endif }
 
 \BLOCK{ if ob.cmp_b1_rows and ob.cmp_b1_rows|length > 0 }
-{\scriptsize \textbf{\BLOCK{ set _c3.tbl = _c3.tbl + 1 }\VAR{_TAB}~3.\VAR{_c3.tbl}.} Сравнение средних показателей периода с базовым периодом (B1).}
+{\scriptsize \textbf{\BLOCK{ set _c3.tbl = _c3.tbl + 1 }\VAR{_TAB}~3.\VAR{_c3.tbl}.} \BLOCK{ if _lang == 'en' }Comparison of the period's mean indicators with the baseline period (B1).\BLOCK{ else }Сравнение средних показателей периода с базовым периодом (B1).\BLOCK{ endif }}
 
 \vspace{0.2em}
 \noindent{\footnotesize
 \begin{tabularx}{\textwidth}{|X|R{4.0cm}|R{4.0cm}|}
 \hline
-\textbf{Метрика} & \textbf{$\Delta$ абсолютное} & \textbf{$\Delta$ относительное, \%} \\
+\textbf{\BLOCK{ if _lang == 'en' }Metric\BLOCK{ else }Метрика\BLOCK{ endif }} & \textbf{$\Delta$ \BLOCK{ if _lang == 'en' }absolute\BLOCK{ else }абсолютное\BLOCK{ endif }} & \textbf{$\Delta$ \BLOCK{ if _lang == 'en' }relative, \%\BLOCK{ else }относительное, \%\BLOCK{ endif }} \\
 \hline
 %% for r in ob.cmp_b1_rows
 \VAR{r.label} & \VAR{r.abs_fmt} & \VAR{r.arrow}~\VAR{r.pct_fmt}\,\% \\
@@ -2074,7 +2074,7 @@ $P_\text{лин}$, кгс/см$^2$   & \VAR{ob.b_pline.mean} & \VAR{ob.b_pline.m
 }
 
 \vspace{0.2em}
-{\footnotesize\itshape Положительное $\Delta$ --- показатель периода выше базового; стрелка отражает направление изменения относительно B1.}
+{\footnotesize\itshape \BLOCK{ if _lang == 'en' }A positive $\Delta$ means the period indicator is higher than the baseline; the arrow shows the direction of change relative to B1.\BLOCK{ else }Положительное $\Delta$ --- показатель периода выше базового; стрелка отражает направление изменения относительно B1.\BLOCK{ endif }}
 \vspace{0.4em}
 \BLOCK{ endif }
 
@@ -2087,16 +2087,16 @@ $P_\text{лин}$, кгс/см$^2$   & \VAR{ob.b_pline.mean} & \VAR{ob.b_pline.m
 \BLOCK{ if plotly_charts.get(k_ts) or ob.chart_ts }
 \begin{figure}[H]\centering
 \BLOCK{ if plotly_charts.get(k_ts) }\includegraphics[width=0.92\textwidth,keepaspectratio]{\VAR{plotly_charts[k_ts]}}\BLOCK{ else }\includegraphics[width=0.92\textwidth,keepaspectratio]{\VAR{ob.chart_ts}}\BLOCK{ endif }
-\caption*{{\footnotesize \BLOCK{ set _c3.fig = _c3.fig + 1 }\VAR{_FIG}~3.\VAR{_c3.fig}. Динамика дебита $Q$ и перепада давления $\Delta P$ за период наблюдения.}}
+\caption*{{\footnotesize \BLOCK{ set _c3.fig = _c3.fig + 1 }\VAR{_FIG}~3.\VAR{_c3.fig}. \BLOCK{ if _lang == 'en' }Dynamics of flow rate $Q$ and differential pressure $\Delta P$ over the observation period.\BLOCK{ else }Динамика дебита $Q$ и перепада давления $\Delta P$ за период наблюдения.\BLOCK{ endif }}}
 \end{figure}
-{\footnotesize\itshape Верхняя кривая --- дебит $Q$ (тыс.м$^3$/сут), нижняя --- перепад $\Delta P$ (кгс/см$^2$) по минутным данным датчиков.}
+{\footnotesize\itshape \BLOCK{ if _lang == 'en' }The upper curve is the flow rate $Q$ (10$^3$ m$^3$/day), the lower one is the differential $\Delta P$ (kgf/cm$^2$) from minute sensor data.\BLOCK{ else }Верхняя кривая --- дебит $Q$ (тыс.м$^3$/сут), нижняя --- перепад $\Delta P$ (кгс/см$^2$) по минутным данным датчиков.\BLOCK{ endif }}
 \vspace{0.3em}
 \BLOCK{ endif }
 %# Сравнение с B1 показывается таблицей (cmp_b1_rows); отдельный график не строим —
 %# snapshot не хранит абсолютные baseline/current (паритет с HTML).
 %# ── Общий «хвост» observation-блока: качество / флаги / диагностика / описание / заключение ──
 \BLOCK{ if ob.show_quality }
-{\footnotesize\itshape Качество данных: покрытие \VAR{ob.coverage_pct_fmt}\,\%, пропусков \VAR{ob.gap_count}, дней с данными \VAR{ob.days_with_data}.}
+{\footnotesize\itshape \BLOCK{ if _lang == 'en' }Data quality: coverage \VAR{ob.coverage_pct_fmt}\,\%, gaps \VAR{ob.gap_count}, days with data \VAR{ob.days_with_data}.\BLOCK{ else }Качество данных: покрытие \VAR{ob.coverage_pct_fmt}\,\%, пропусков \VAR{ob.gap_count}, дней с данными \VAR{ob.days_with_data}.\BLOCK{ endif }}
 \vspace{0.2em}
 \BLOCK{ endif }
 \BLOCK{ if ob.flags_list and ob.flags_list|length > 0 }
@@ -2135,20 +2135,20 @@ $P_\text{лин}$, кгс/см$^2$   & \VAR{ob.b_pline.mean} & \VAR{ob.b_pline.m
 \BLOCK{ if plotly_charts.get(k_seg) or ob.chart_seg }
 \begin{figure}[H]\centering
 \BLOCK{ if plotly_charts.get(k_seg) }\includegraphics[width=0.92\textwidth,keepaspectratio]{\VAR{plotly_charts[k_seg]}}\BLOCK{ else }\includegraphics[width=0.92\textwidth,keepaspectratio]{\VAR{ob.chart_seg}}\BLOCK{ endif }
-\caption*{{\footnotesize \BLOCK{ set _c3.fig = _c3.fig + 1 }\VAR{_FIG}~3.\VAR{_c3.fig}. Дебит $Q$ с выделенными сегментами (цветные зоны) и точками перелома (красные вертикальные линии).}}
+\caption*{{\footnotesize \BLOCK{ set _c3.fig = _c3.fig + 1 }\VAR{_FIG}~3.\VAR{_c3.fig}. \BLOCK{ if _lang == 'en' }Flow rate $Q$ with identified segments (coloured zones) and changepoints (red vertical lines).\BLOCK{ else }Дебит $Q$ с выделенными сегментами (цветные зоны) и точками перелома (красные вертикальные линии).\BLOCK{ endif }}}
 \end{figure}
-{\footnotesize\itshape Цветные зоны --- участки относительно стабильного режима; красные линии --- даты статистически значимого изменения дебита.}
+{\footnotesize\itshape \BLOCK{ if _lang == 'en' }Coloured zones are stretches of relatively stable regime; red lines are the dates of a statistically significant change in flow rate.\BLOCK{ else }Цветные зоны --- участки относительно стабильного режима; красные линии --- даты статистически значимого изменения дебита.\BLOCK{ endif }}
 \vspace{0.3em}
 \BLOCK{ endif }
 
 \BLOCK{ if ob.segments_rows and ob.segments_rows|length > 0 }
-{\scriptsize \textbf{\BLOCK{ set _c3.tbl = _c3.tbl + 1 }\VAR{_TAB}~3.\VAR{_c3.tbl}.} Выделенные сегменты периода: границы, средние дебит и перепад, направление тренда.}
+{\scriptsize \textbf{\BLOCK{ set _c3.tbl = _c3.tbl + 1 }\VAR{_TAB}~3.\VAR{_c3.tbl}.} \BLOCK{ if _lang == 'en' }Identified period segments: boundaries, mean flow rate and differential, trend direction.\BLOCK{ else }Выделенные сегменты периода: границы, средние дебит и перепад, направление тренда.\BLOCK{ endif }}
 
 \vspace{0.2em}
 \noindent{\footnotesize
 \begin{tabularx}{\textwidth}{|c|R{2.6cm}|R{2.6cm}|X|X|c|}
 \hline
-\textbf{\#} & \textbf{От} & \textbf{До} & \textbf{$Q$ ср.} & \textbf{$\Delta P$ ср.} & \textbf{Тренд} \\
+\textbf{\#} & \textbf{\BLOCK{ if _lang == 'en' }From\BLOCK{ else }От\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }To\BLOCK{ else }До\BLOCK{ endif }} & \textbf{$Q$ \BLOCK{ if _lang == 'en' }avg\BLOCK{ else }ср.\BLOCK{ endif }} & \textbf{$\Delta P$ \BLOCK{ if _lang == 'en' }avg\BLOCK{ else }ср.\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }Trend\BLOCK{ else }Тренд\BLOCK{ endif }} \\
 \hline
 %% for r in ob.segments_rows
 \VAR{r.num} & \VAR{r.start} & \VAR{r.end} & \VAR{r.q_fmt} & \VAR{r.dp_fmt} & \VAR{r.dir} \\
@@ -2158,7 +2158,7 @@ $P_\text{лин}$, кгс/см$^2$   & \VAR{ob.b_pline.mean} & \VAR{ob.b_pline.m
 }
 
 \vspace{0.2em}
-{\footnotesize\itshape $Q$~ср. --- средний дебит сегмента (тыс.м$^3$/сут), $\Delta P$~ср. --- средний перепад (кгс/см$^2$). Тренд: $\uparrow$~рост, $\downarrow$~падение, $\rightarrow$~стабильно.}
+{\footnotesize\itshape \BLOCK{ if _lang == 'en' }$Q$~avg --- the segment's mean flow rate (10$^3$ m$^3$/day), $\Delta P$~avg --- the mean differential (kgf/cm$^2$). Trend: $\uparrow$~rise, $\downarrow$~fall, $\rightarrow$~stable.\BLOCK{ else }$Q$~ср. --- средний дебит сегмента (тыс.м$^3$/сут), $\Delta P$~ср. --- средний перепад (кгс/см$^2$). Тренд: $\uparrow$~рост, $\downarrow$~падение, $\rightarrow$~стабильно.\BLOCK{ endif }}
 \vspace{0.4em}
 \BLOCK{ endif }
 
@@ -2168,12 +2168,12 @@ $P_\text{лин}$, кгс/см$^2$   & \VAR{ob.b_pline.mean} & \VAR{ob.b_pline.m
 \VAR{cp.date}~($\Delta$~\VAR{cp.mag})\BLOCK{ if not loop.last };\ \BLOCK{ endif }
 %% endfor
 .\par}
-{\footnotesize\itshape Дата и относительная величина изменения дебита в точке перелома.}
+{\footnotesize\itshape \BLOCK{ if _lang == 'en' }Date and relative magnitude of the flow-rate change at the changepoint.\BLOCK{ else }Дата и относительная величина изменения дебита в точке перелома.\BLOCK{ endif }}
 \vspace{0.3em}
 \BLOCK{ endif }
 %# ── Общий «хвост» observation-блока: качество / флаги / диагностика / описание / заключение ──
 \BLOCK{ if ob.show_quality }
-{\footnotesize\itshape Качество данных: покрытие \VAR{ob.coverage_pct_fmt}\,\%, пропусков \VAR{ob.gap_count}, дней с данными \VAR{ob.days_with_data}.}
+{\footnotesize\itshape \BLOCK{ if _lang == 'en' }Data quality: coverage \VAR{ob.coverage_pct_fmt}\,\%, gaps \VAR{ob.gap_count}, days with data \VAR{ob.days_with_data}.\BLOCK{ else }Качество данных: покрытие \VAR{ob.coverage_pct_fmt}\,\%, пропусков \VAR{ob.gap_count}, дней с данными \VAR{ob.days_with_data}.\BLOCK{ endif }}
 \vspace{0.2em}
 \BLOCK{ endif }
 \BLOCK{ if ob.flags_list and ob.flags_list|length > 0 }

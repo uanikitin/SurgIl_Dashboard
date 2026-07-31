@@ -167,6 +167,28 @@ def _duration_hours(dt_from: datetime, dt_to: datetime) -> float:
     return max((dt_to - dt_from).total_seconds() / 3600.0, 0)
 
 
+def _is_current_adaptation_period_block(params: dict, d_from, d_to) -> bool:
+    """Зеркало wz5IsCurrentPeriodBlock (adaptation_wizard.html:11251).
+
+    Блок главы «Адаптация» относится к ТЕКУЩЕМУ периоду, если даты в params
+    совпадают с периодом адаптации (сравнение по дате, без времени —
+    первые 10 символов ISO). Блоки без обеих дат (legacy) и случай
+    «период не задан» — пропускаем (видны всегда).
+
+    Нужно, чтобы состав главы в PDF совпадал с HTML (инвариант PARITY).
+    """
+    if not d_from or not d_to:
+        return True
+    p = params or {}
+    b_from = str(p.get("date_from") or "")[:10]
+    b_to = str(p.get("date_to") or "")[:10]
+    if not b_from and not b_to:
+        return True
+    s_from = (d_from.isoformat() if hasattr(d_from, "isoformat") else str(d_from))[:10]
+    s_to = (d_to.isoformat() if hasattr(d_to, "isoformat") else str(d_to))[:10]
+    return b_from == s_from and b_to == s_to
+
+
 def _convert_chart_to_chart_data(chart: dict | None) -> list[dict] | None:
     """Конвертирует snapshot.chart (column-arrays) в chart_data (row-objects).
 
@@ -4260,7 +4282,11 @@ def collect_report_data(
                     "suffix_note":   p.get("suffix_note") or "",
                 })
             elif p.get("chapter") == "adaptation":
-                # Сегментный анализ для главы Адаптация
+                # Сегментный анализ для главы Адаптация.
+                # Изоляция периодов: в главу идут только блоки ТЕКУЩЕГО периода
+                # адаптации — как в HTML (wz5IsCurrentPeriodBlock).
+                if not _is_current_adaptation_period_block(p, adapt_from, adapt_to):
+                    continue
                 adaptation_blocks.append({
                     "block_id":      b.get("id"),
                     "well_id":       well.id,
@@ -4335,6 +4361,9 @@ def collect_report_data(
                     "suffix_note":   p.get("suffix_note") or "",
                 })
             elif p.get("chapter") == "adaptation":
+                # Изоляция периодов — см. wz5IsCurrentPeriodBlock в HTML.
+                if not _is_current_adaptation_period_block(p, adapt_from, adapt_to):
+                    continue
                 adaptation_blocks.append({
                     "block_id":      b.get("id"),
                     "well_id":       well.id,
@@ -4425,6 +4454,12 @@ def collect_report_data(
             _eff_target = (period_blocks
                            if p.get("chapter") == "period"
                            else adaptation_blocks)
+            # Изоляция периодов — только для главы «Адаптация» (как в HTML,
+            # wz5IsCurrentPeriodBlock). period_blocks изолируются отдельно,
+            # по params.period_report_id — их фильтровать здесь нельзя.
+            if (_eff_target is adaptation_blocks
+                    and not _is_current_adaptation_period_block(p, adapt_from, adapt_to)):
+                continue
             _eff_target.append({
                 "block_id":      b.get("id"),
                 "well_id":       well.id,
@@ -4481,6 +4516,9 @@ def collect_report_data(
             elif p.get("chapter") == "works":
                 works_blocks.append(block_data)
             else:
+                # Изоляция периодов — см. wz5IsCurrentPeriodBlock в HTML.
+                if not _is_current_adaptation_period_block(p, adapt_from, adapt_to):
+                    continue
                 adaptation_blocks.append(block_data)
 
     # ── Автогенерация chapter_intro, если пользователь не создал свой ──
@@ -4846,7 +4884,8 @@ def collect_report_data(
             observation_blocks_fmt.append(_format_param_correlation(ob))
         elif kind in ("observation_baseline", "observation_period", "observation_segment"):
             observation_blocks_fmt.append(
-                _format_observation_rfc_block(ob, render_charts=render_charts)
+                _format_observation_rfc_block(ob, render_charts=render_charts,
+                                              report_lang=report_lang)
             )
         else:
             # observation_analysis и другие
@@ -8035,7 +8074,8 @@ def _seg_brief_summary_lines(segs: list, lang: str = "ru") -> list[str]:
 _DIR_TEX = {"rising": r"$\uparrow$", "falling": r"$\downarrow$", "stable": r"$\rightarrow$"}
 
 
-def _format_observation_rfc_block(b: dict, *, render_charts: bool = True) -> dict:
+def _format_observation_rfc_block(b: dict, *, render_charts: bool = True,
+                                  report_lang: str = "ru") -> dict:
     """Готовит RFC-блоки наблюдения (observation_baseline/period/segment) под LaTeX §3.4.
 
     Зеркало chapter_render.js::_buildObservationBlockHtml — те же таблицы и строки,
@@ -8146,8 +8186,10 @@ def _format_observation_rfc_block(b: dict, *, render_charts: bool = True) -> dic
     comparisons = snap.get("comparisons") or {}
     cmp_b1 = comparisons.get("with_b1") or {}
     # Ключи дельт snapshot: p_tube_mean / p_line_mean / dp_mean / q_mean (каждый {abs, pct}).
+    _en = (report_lang == "en")
     _CMP_KEYS = [
-        ("p_tube_mean", r"$P_\text{уст}$"), ("p_line_mean", r"$P_\text{лин}$"),
+        ("p_tube_mean", r"$P_\text{wh}$" if _en else r"$P_\text{уст}$"),
+        ("p_line_mean", r"$P_\text{line}$" if _en else r"$P_\text{лин}$"),
         ("dp_mean", r"$\Delta P$"), ("q_mean", "$Q$"),
     ]
     out["cmp_b1_rows"] = []
@@ -8177,16 +8219,25 @@ def _format_observation_rfc_block(b: dict, *, render_charts: bool = True) -> dic
     # ── Диагностика (общая для period/segment) — коды verdict → читаемый текст ──
     # Шумовые вердикты (match/no_significant_change/stable/insufficient_data) скрываем,
     # показываем только содержательные расхождения/улучшения.
-    _VERDICT_RU = {
+    _VERDICT_RU = ({
+        "diverge": "divergence", "improvement": "improvement",
+        "partial_match": "partial match",
+    } if _en else {
         "diverge": "расхождение", "improvement": "улучшение",
         "partial_match": "частичное совпадение",
-    }
-    _DIAG_TGT_RU = {
+    })
+    _DIAG_TGT_RU = ({
+        "q_mean": "flow rate Q", "q": "flow rate Q", "p_tube_mean": "P wellhead",
+        "p_tube": "P wellhead", "p_line_mean": "P flowline", "p_line": "P flowline",
+        "dp_mean": "differential", "dp": "differential", "shutdown_pct": "downtime",
+        "cv_p_tube": "P stability",
+    } if _en else {
         "q_mean": "дебит Q", "q": "дебит Q", "p_tube_mean": "P устье", "p_tube": "P устье",
         "p_line_mean": "P шлейф", "p_line": "P шлейф", "dp_mean": "перепад",
         "dp": "перепад", "shutdown_pct": "простой", "cv_p_tube": "стабильность P",
-    }
-    _DIAG_CTX_RU = {"vs_b1": "относительно B1", "vs_customer": "относительно УзКорГаз"}
+    })
+    _DIAG_CTX_RU = ({"vs_b1": "relative to B1", "vs_customer": "relative to UzKorGaz"} if _en
+                    else {"vs_b1": "относительно B1", "vs_customer": "относительно УзКорГаз"})
     diag = snap.get("diagnostics") or []
     diag_lines = []
     if part_on("diagnostics"):

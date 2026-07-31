@@ -4949,7 +4949,8 @@ def collect_report_data(
         elif kind == "sensor_customer_comparison":
             # Сопоставление LoRa / УзКорГаз
             adaptation_blocks_fmt.append(
-                _format_sensor_customer_comparison(ab, render_charts=render_charts, chart_dir=chart_dir)
+                _format_sensor_customer_comparison(ab, render_charts=render_charts, chart_dir=chart_dir,
+                                                   report_lang=report_lang)
             )
         elif kind == "pressure_spectrum":
             adaptation_blocks_fmt.append(_format_pressure_spectrum(
@@ -9374,7 +9375,7 @@ def _format_period_block(
     if kind == "sensor_customer_comparison":
         return _format_sensor_customer_comparison(
             b, render_charts=render_charts, chart_dir=chart_dir,
-            report_profile=report_profile,
+            report_profile=report_profile, report_lang=report_lang,
         )
     if kind == "pressure_spectrum":
         return _format_pressure_spectrum(b, report_profile=report_profile,

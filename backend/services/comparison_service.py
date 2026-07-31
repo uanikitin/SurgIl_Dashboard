@@ -589,7 +589,7 @@ def _agreement_with_verdict(sensor_vals: list, customer_vals: list, label: str,
     }
 
 
-def _segment_trend(dates: list, vals: list, *, min_phase: int = 2) -> list[dict]:
+def _segment_trend(dates: list, vals: list, *, min_phase: int = 2, lang: str = "ru") -> list[dict]:
     """Разбивает ряд на фазы рост/падение/стабильно по сглаженной кривой.
 
     Лёгкое сглаживание (окно 3) + порог «стабильно» 6% размаха; короткие фазы
@@ -663,8 +663,8 @@ def _trend_character(dates: list, s_vals: list, c_vals: list,
     """
     import numpy as np
 
-    s_phases = _segment_trend(dates, s_vals)
-    c_phases = _segment_trend(dates, c_vals)
+    s_phases = _segment_trend(dates, s_vals, lang=lang)
+    c_phases = _segment_trend(dates, c_vals, lang=lang)
     s_seq = " → ".join(p["dir_ru"] for p in s_phases) if s_phases else "—"
     c_seq = " → ".join(p["dir_ru"] for p in c_phases) if c_phases else "—"
     base = {"label": label, "sensor_phases": s_phases, "customer_phases": c_phases,
@@ -732,30 +732,55 @@ def _trend_character(dates: list, s_vals: list, c_vals: list,
     # ── Класс совпадения по УСТОЙЧИВЫМ мерам (тренд + форма с лагом) ──
     strong_shape = shape_corr is not None and shape_corr >= 0.5
     mod_shape = shape_corr is not None and shape_corr >= 0.3
+    _en = (lang == "en")
     if overall_match and (strong_shape or (agreement_lag_pct or 0) >= 65):
-        match_level, head = "full", "Характер динамики в целом совпадает"
+        match_level = "full"
+        head = ("The character of the dynamics matches overall" if _en
+                else "Характер динамики в целом совпадает")
     elif overall_match or mod_shape or (agreement_lag_pct or 0) >= 55:
-        match_level, head = "partial", "Характер динамики совпадает частично"
+        match_level = "partial"
+        head = ("The character of the dynamics matches partially" if _en
+                else "Характер динамики совпадает частично")
     else:
-        match_level, head = "none", "Характер динамики расходится"
+        match_level = "none"
+        head = ("The character of the dynamics diverges" if _en
+                else "Характер динамики расходится")
 
     bits = []
     if overall_match:
-        bits.append(f"по общему тренду совпадают (оба — {DIRRU[od_s]})")
+        bits.append((f"the overall trends match (both — {DIRRU[od_s]})" if _en
+                     else f"по общему тренду совпадают (оба — {DIRRU[od_s]})"))
     elif od_s == 0 or od_c == 0:
-        bits.append(f"общий тренд: LoRa — {DIRRU[od_s]}, УзКорГаз — {DIRRU[od_c]}")
+        bits.append((f"overall trend: LoRa — {DIRRU[od_s]}, UzKorGaz — {DIRRU[od_c]}" if _en
+                     else f"общий тренд: LoRa — {DIRRU[od_s]}, УзКорГаз — {DIRRU[od_c]}"))
     else:
-        bits.append(f"общий тренд противоположен (LoRa — {DIRRU[od_s]}, УзКорГаз — {DIRRU[od_c]})")
+        bits.append((f"the overall trends are opposite (LoRa — {DIRRU[od_s]}, "
+                     f"UzKorGaz — {DIRRU[od_c]})") if _en else
+                    (f"общий тренд противоположен (LoRa — {DIRRU[od_s]}, "
+                     f"УзКорГаз — {DIRRU[od_c]})"))
     if shape_corr is not None:
-        form = "согласуется" if strong_shape else ("согласуется умеренно" if mod_shape else "слабо согласуется")
-        if best_lag:
-            bits.append(f"с учётом задержки ~{abs(best_lag)} дн форма {form} (r={shape_corr:.2f})")
+        if _en:
+            form = "agrees" if strong_shape else ("agrees moderately" if mod_shape
+                                                  else "agrees weakly")
         else:
-            bits.append(f"форма {form} (r={shape_corr:.2f})")
+            form = "согласуется" if strong_shape else ("согласуется умеренно" if mod_shape
+                                                       else "слабо согласуется")
+        if best_lag:
+            bits.append((f"allowing for a lag of ~{abs(best_lag)} d the shape {form} "
+                         f"(r={shape_corr:.2f})") if _en else
+                        (f"с учётом задержки ~{abs(best_lag)} дн форма {form} "
+                         f"(r={shape_corr:.2f})"))
+        else:
+            bits.append((f"the shape {form} (r={shape_corr:.2f})" if _en
+                         else f"форма {form} (r={shape_corr:.2f})"))
     if agreement_pct is not None:
-        bits.append(f"посуточно направления совпадают на {agreement_pct:.0f}% "
-                    f"(суточная дискретность сводок УзКорГаз снижает посуточное совпадение)")
-    verdict = f"{head}: LoRa — {s_seq}; УзКорГаз — {c_seq}; " + "; ".join(bits) + "."
+        bits.append((f"day-by-day the directions match in {agreement_pct:.0f}% of cases "
+                     f"(the daily granularity of UzKorGaz reports lowers the daily agreement)")
+                    if _en else
+                    (f"посуточно направления совпадают на {agreement_pct:.0f}% "
+                     f"(суточная дискретность сводок УзКорГаз снижает посуточное совпадение)"))
+    _src = "UzKorGaz" if _en else "УзКорГаз"
+    verdict = f"{head}: LoRa — {s_seq}; {_src} — {c_seq}; " + "; ".join(bits) + "."
 
     base.update(agreement_pct=agreement_pct, agreement_lag_pct=agreement_lag_pct,
                 best_lag=int(best_lag), shape_corr=shape_corr,
@@ -790,7 +815,7 @@ def _methodology_text(well_number: str, period_from: str, period_to: str,
 
 
 def _comparison_conclusion(summary: dict, trend_character: dict | None,
-                           analysis: dict | None) -> str:
+                           analysis: dict | None, lang: str = "ru") -> str:
     """Текстовое заключение с УЧЁТОМ ДВУХ сравнений: по величине (отклонение) и
     по соответствию (характер динамики + форма). Единый источник для build и
     enrich (старые блоки) — принцип «всё из анализа → в отчёт»."""
@@ -800,30 +825,46 @@ def _comparison_conclusion(summary: dict, trend_character: dict | None,
     days_matched = summary.get("days_matched") or 0
     days_total = summary.get("days_total") or 0
     if days_matched == 0:
-        return ("За выбранный период отсутствуют совпадающие данные "
-                "мониторинга LoRa и суточных сводок УзКорГаз.")
+        return (("For the selected period there are no matching LoRa monitoring data "
+                 "and UzKorGaz daily reports.") if lang == "en" else
+                ("За выбранный период отсутствуют совпадающие данные "
+                 "мониторинга LoRa и суточных сводок УзКорГаз."))
     parts = []
     q_ok = d_q_pct is not None and abs(d_q_pct) < 10
     dp_ok = d_dp_pct is not None and abs(d_dp_pct) < 10
     if q_ok and dp_ok:
-        parts.append("Данные мониторинга LoRa согласуются с суточными сводками УзКорГаз.")
+        parts.append("The LoRa monitoring data agree with the UzKorGaz daily reports."
+                     if lang == "en" else
+                     "Данные мониторинга LoRa согласуются с суточными сводками УзКорГаз.")
     elif q_ok or dp_ok:
-        parts.append(
-            "Данные частично согласуются: "
-            f"{'дебит в пределах нормы' if q_ok else 'расхождение по дебиту'}; "
-            f"{'ΔP в пределах нормы' if dp_ok else 'расхождение по ΔP'}.")
+        if lang == "en":
+            parts.append(
+                "The data agree partially: "
+                f"{'the flow rate is within tolerance' if q_ok else 'divergence in flow rate'}; "
+                f"{'ΔP is within tolerance' if dp_ok else 'divergence in ΔP'}.")
+        else:
+            parts.append(
+                "Данные частично согласуются: "
+                f"{'дебит в пределах нормы' if q_ok else 'расхождение по дебиту'}; "
+                f"{'ΔP в пределах нормы' if dp_ok else 'расхождение по ΔP'}.")
     else:
-        parts.append("Выявлено существенное расхождение между данными мониторинга "
-                     "LoRa и суточными сводками УзКорГаз.")
+        parts.append(("A significant divergence was found between the LoRa monitoring "
+                      "data and the UzKorGaz daily reports.") if lang == "en" else
+                     ("Выявлено существенное расхождение между данными мониторинга "
+                      "LoRa и суточными сводками УзКорГаз."))
     # Сравнение 1: по величине
     if d_q_pct is not None:
-        parts.append(f"Среднее отклонение дебита: {'+' if d_q_pct >= 0 else ''}{d_q_pct:.1f}%.")
+        parts.append((f"Average flow-rate deviation: {'+' if d_q_pct >= 0 else ''}{d_q_pct:.1f}%."
+                      if lang == "en" else
+                      f"Среднее отклонение дебита: {'+' if d_q_pct >= 0 else ''}{d_q_pct:.1f}%."))
     if d_dp_pct is not None:
-        parts.append(f"Среднее отклонение ΔP: {'+' if d_dp_pct >= 0 else ''}{d_dp_pct:.1f}%.")
+        parts.append((f"Average ΔP deviation: {'+' if d_dp_pct >= 0 else ''}{d_dp_pct:.1f}%."
+                      if lang == "en" else
+                      f"Среднее отклонение ΔP: {'+' if d_dp_pct >= 0 else ''}{d_dp_pct:.1f}%."))
     # Сравнение 2: соответствие (характер + форма)
     tc = trend_character or {}
     if tc.get("verdict"):
-        parts.append("Анализ соответствия: " + tc["verdict"])
+        parts.append(("Agreement analysis: " if lang == "en" else "Анализ соответствия: ") + tc["verdict"])
     aw = (analysis or {}).get("q_working") or {}
     if not aw.get("insufficient") and aw.get("pearson_r") is not None:
         r = aw["pearson_r"]
@@ -936,9 +977,10 @@ def enrich_scc_snapshot(snap: dict, lang: str = "ru") -> dict:
     t1, t2 = _dev_tolerances(snap.get("display"))
     snap["deviation_summary"] = _deviation_summary_from_daily(dd, t1, t2)
     # Обновляем conclusion старого формата (без анализа соответствия)
-    if "Анализ соответствия" not in (snap.get("conclusion") or "") and snap.get("summary"):
+    if (("Анализ соответствия" not in (snap.get("conclusion") or "")) or lang == "en") \
+            and snap.get("summary"):
         snap["conclusion"] = _comparison_conclusion(
-            snap.get("summary"), snap.get("trend_character"), snap.get("analysis"))
+            snap.get("summary"), snap.get("trend_character"), snap.get("analysis"), lang)
     # Миграция формулировок старых снапшотов: обезличенный «заказчик» → УзКорГаз
     # (только текст, числа/анализ не трогаем). ЗЕРКАЛО: _sccFixWording (chapter_render.js).
     def _fix_wording(txt):

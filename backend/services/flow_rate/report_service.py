@@ -59,12 +59,13 @@ def _compile_latex(tex_source: str, base_name: str) -> Path:
     tex_file.write_text(tex_source, encoding="utf-8")
 
     for pass_num in range(2):
+        # close_fds=False + без cwd= → posix_spawn (избегаем SIGSEGV при fork)
         result = subprocess.run(
             [_find_xelatex(), "-interaction=nonstopmode",
-             f"-output-directory={TEMP_DIR}", str(tex_file)],
+             f"-output-directory={TEMP_DIR}", str(tex_file.resolve())],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            cwd=str(TEMP_DIR),
+            close_fds=False,
         )
         if result.returncode != 0:
             stderr = result.stderr.decode("utf-8", errors="ignore")

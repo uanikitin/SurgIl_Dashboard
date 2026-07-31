@@ -473,7 +473,8 @@ def set_with_curves(db: Session, set_id: int) -> dict[str, Any] | None:
 #  Сопоставление данных LoRa и УзКорГаз (sensor_customer_comparison)
 # ═══════════════════════════════════════════════════════════════════
 
-def _agreement_with_verdict(sensor_vals: list, customer_vals: list, label: str) -> dict:
+def _agreement_with_verdict(sensor_vals: list, customer_vals: list, label: str,
+                            lang: str = "ru") -> dict:
     """Анализ согласия двух рядов: отклонение, тренды, смещение/разброс, задержка.
 
     Корреляция (Pearson) отвечает «совпадает ли форма», смещение (bias) — «есть ли
@@ -540,25 +541,36 @@ def _agreement_with_verdict(sensor_vals: list, customer_vals: list, label: str) 
                 best_corr, best_lag = cc, d
 
     # Текстовый вывод
+    _en = (lang == "en")
     if trend_match is None:
-        parts = ["один из рядов постоянный (тренды не сравнимы)"]
+        parts = ["one of the series is constant (trends not comparable)" if _en
+                 else "один из рядов постоянный (тренды не сравнимы)"]
     elif trend_match:
-        parts = ["тренды совпадают по направлению"]
+        parts = ["the trends match in direction" if _en
+                 else "тренды совпадают по направлению"]
     else:
-        parts = ["тренды расходятся по направлению"]
+        parts = ["the trends diverge in direction" if _en
+                 else "тренды расходятся по направлению"]
     if bias_pct is not None:
         if abs(bias_pct) < 10:
-            parts.append(f"смещение мало ({bias_pct:+.0f}%)")
+            parts.append((f"the bias is small ({bias_pct:+.0f}%)" if _en
+                          else f"смещение мало ({bias_pct:+.0f}%)"))
         else:
-            parts.append(f"систематическое смещение {bias_pct:+.0f}% (LoRa {'выше' if bias_pct > 0 else 'ниже'})")
+            if _en:
+                parts.append(f"systematic bias {bias_pct:+.0f}% "
+                             f"(LoRa {'higher' if bias_pct > 0 else 'lower'})")
+            else:
+                parts.append(f"систематическое смещение {bias_pct:+.0f}% "
+                             f"(LoRa {'выше' if bias_pct > 0 else 'ниже'})")
     if mape is not None:
-        parts.append(f"разброс {mape:.0f}% (MAPE)")
+        parts.append((f"spread {mape:.0f}% (MAPE)" if _en else f"разброс {mape:.0f}% (MAPE)"))
     if r is not None:
-        parts.append(f"совпадение формы r={r:.2f}")
+        parts.append((f"shape match r={r:.2f}" if _en else f"совпадение формы r={r:.2f}"))
     if best_lag:
-        parts.append(f"возможная задержка ~{abs(best_lag)} дн.")
+        parts.append((f"possible lag ~{abs(best_lag)} d." if _en
+                      else f"возможная задержка ~{abs(best_lag)} дн."))
     else:
-        parts.append("без задержки")
+        parts.append("no lag" if _en else "без задержки")
     verdict = f"{label}: " + "; ".join(parts) + "."
 
     return {
@@ -750,8 +762,20 @@ def _trend_character(dates: list, s_vals: list, c_vals: list,
     return base
 
 
-def _methodology_text(well_number: str, period_from: str, period_to: str) -> str:
+def _methodology_text(well_number: str, period_from: str, period_to: str,
+                      lang: str = "ru") -> str:
     """Текстовое описание методики сопоставления (единый источник HTML/PDF)."""
+    if lang == "en":
+        return (
+            f"The LoRa pressure-gauge data of well No.{well_number} were compared "
+            f"(automatic recording on a schedule: daytime 07:00–22:00 --- every 5 minutes, "
+            f"night --- every 30 minutes; the minute series is aggregated to daily values) "
+            f"with the UzKorGaz daily reports for the period {period_from} — {period_to}. "
+            f"IMPORTANT: the UzKorGaz data have daily granularity (one value per day), "
+            f"whereas LoRa is a frequent series. The difference in granularity and in the "
+            f"moments of averaging may cause discrepancies unrelated to the actual operating "
+            f"regime of the well."
+        )
     return (
         f"Сопоставлены данные манометров LoRa скважины №{well_number} "
         f"(автоматическая запись по расписанию: день 07:00–22:00 — каждые 5 минут, "
@@ -863,7 +887,7 @@ def _trend_characters_from_daily(daily_diff: list) -> list[dict]:
     return out
 
 
-def enrich_scc_snapshot(snap: dict) -> dict:
+def enrich_scc_snapshot(snap: dict, lang: str = "ru") -> dict:
     """Дополняет snapshot блока sensor_customer_comparison ПРОИЗВОДНЫМИ полями
     анализа (analysis / trend_character / methodology / deviation_summary +
     обновлённое conclusion), если их нет — для блоков, сохранённых до появления
@@ -881,11 +905,15 @@ def enrich_scc_snapshot(snap: dict) -> dict:
     c_qt = [r.get("customer_q_total") for r in dd]
     s_dp = [r.get("sensor_dp") for r in dd]
     c_dp = [r.get("customer_dp") for r in dd]
-    if not snap.get("analysis"):
+    _lbl = ({"qw": "Flow rate Q (operating)", "qt": "Flow rate Q (total)",
+             "dp": "Differential ΔP"} if lang == "en" else
+            {"qw": "Дебит Q (рабочий)", "qt": "Дебит Q (общий)", "dp": "Перепад ΔP"})
+    # lang="en": анализ пересобираем всегда — замороженный текст по-русски.
+    if not snap.get("analysis") or lang == "en":
         snap["analysis"] = {
-            "q_working": _agreement_with_verdict(s_q, c_q, "Дебит Q (рабочий)"),
-            "q_total":   _agreement_with_verdict(s_qt, c_qt, "Дебит Q (общий)"),
-            "dp":        _agreement_with_verdict(s_dp, c_dp, "Перепад ΔP"),
+            "q_working": _agreement_with_verdict(s_q, c_q, _lbl["qw"], lang),
+            "q_total":   _agreement_with_verdict(s_qt, c_qt, _lbl["qt"], lang),
+            "dp":        _agreement_with_verdict(s_dp, c_dp, _lbl["dp"], lang),
         }
     # Характер динамики по ТРЁМ показателям (Q раб / Q общ / ΔP)
     if not snap.get("trend_characters"):

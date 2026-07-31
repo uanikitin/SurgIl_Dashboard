@@ -3879,7 +3879,7 @@ def collect_report_data(
                 )
             elif kind == "sensor_customer_comparison":
                 observation_blocks_fmt.append(
-                    _format_sensor_customer_comparison(ob, render_charts=render_charts, chart_dir=None)
+                    _format_sensor_customer_comparison(ob, render_charts=render_charts, chart_dir=None, report_lang=report_lang)
                 )
             elif kind == "pressure_spectrum":
                 observation_blocks_fmt.append(_format_pressure_spectrum(
@@ -3905,7 +3905,7 @@ def collect_report_data(
                 )
             elif kind == "sensor_customer_comparison":
                 adaptation_blocks_fmt.append(
-                    _format_sensor_customer_comparison(ab, render_charts=render_charts, chart_dir=None)
+                    _format_sensor_customer_comparison(ab, render_charts=render_charts, chart_dir=None, report_lang=report_lang)
                 )
             elif kind == "pressure_spectrum":
                 adaptation_blocks_fmt.append(_format_pressure_spectrum(
@@ -4875,7 +4875,7 @@ def collect_report_data(
         elif kind == "sensor_customer_comparison":
             # Сопоставление LoRa / УзКорГаз для главы Наблюдение
             observation_blocks_fmt.append(
-                _format_sensor_customer_comparison(ob, render_charts=render_charts, chart_dir=chart_dir)
+                _format_sensor_customer_comparison(ob, render_charts=render_charts, chart_dir=chart_dir, report_lang=report_lang)
             )
         elif kind == "pressure_spectrum":
             observation_blocks_fmt.append(_format_pressure_spectrum(
@@ -5520,6 +5520,7 @@ def _format_sensor_customer_comparison(
     render_charts: bool = True,
     chart_dir: Path | None = None,
     report_profile: str = "full",
+    report_lang: str = "ru",
 ) -> dict:
     """Форматирует блок kind='sensor_customer_comparison' для LaTeX.
 
@@ -5540,7 +5541,7 @@ def _format_sensor_customer_comparison(
     # показывал тот же анализ, что HTML/модалка (принцип «всё из анализа → отчёт»).
     try:
         from backend.services.comparison_service import enrich_scc_snapshot
-        enrich_scc_snapshot(snap)
+        enrich_scc_snapshot(snap, report_lang)
     except Exception:
         pass
     params = b.get("params") or {}
@@ -5606,6 +5607,7 @@ def _format_sensor_customer_comparison(
     # Гейтинг новых секций по params.parts (default ON)
     _parts = params.get("parts") or {}
     _scc_on = lambda k: _parts.get(k) is not False  # noqa: E731
+    _en_scc = (report_lang == "en")
     # brief-профиль: гасим методику/посуточную таблицу/анализ согласия/заключение,
     # сводная таблица остаётся (см. TZ_brief_report.md §1.1a).
     _brief = report_profile == "brief"
@@ -5620,19 +5622,33 @@ def _format_sensor_customer_comparison(
 
     # Методика сопоставления (манометры LoRa ↔ суточные сводки УзКорГаз)
     methodology = snap.get("methodology") or ""
+    if _en_scc and methodology:
+        # Методика заморожена по-русски — пересобираем ту же фразу по-английски.
+        try:
+            from backend.services.comparison_service import _methodology_text
+            methodology = _methodology_text(str(snap.get("well_number") or ""),
+                                            str(snap.get("period_from") or ""),
+                                            str(snap.get("period_to") or ""), lang="en")
+        except Exception:
+            log.exception("methodology(en) failed")
     if methodology and _scc_on("methodology") and not _brief:
-        latex_lines.append(r"{\footnotesize \textbf{Методика:} %s\par}" % _tex_escape(methodology))
+        latex_lines.append(r"{\footnotesize \textbf{%s} %s\par}"
+                           % ("Method:" if _en_scc else "Методика:", _tex_escape(methodology)))
         latex_lines.append("")
 
     # Сводная таблица
     if summary_fmt.get("sensor_q_avg") and summary_fmt.get("customer_q_avg"):
-        latex_lines.append(r"{\scriptsize \textbf{Табл.~@@T1@@.} Сводка сравнения: медианы LoRa и УзКорГаз, отклонение.}")
+        latex_lines.append(r"{\scriptsize \textbf{Табл.~@@T1@@.} %s}"
+                           % ("Comparison summary: LoRa and UzKorGaz medians, deviation."
+                              if _en_scc else "Сводка сравнения: медианы LoRa и УзКорГаз, отклонение."))
         latex_lines.append(r"\vspace{0.2em}")
         latex_lines.append("")
         latex_lines.append(r"{\footnotesize")
         latex_lines.append(r"\begin{tabularx}{\textwidth}{|X|R{2.5cm}|R{2.5cm}|R{2cm}|}")
         latex_lines.append(r"\hline")
-        latex_lines.append(r"\textbf{Показатель} & \textbf{LoRa (датчик)} & \textbf{УзКорГаз} & \textbf{$\Delta$} \\")
+        latex_lines.append(r"\textbf{%s} & \textbf{%s} & \textbf{%s} & \textbf{$\Delta$} \\"
+                           % (("Indicator","LoRa (sensor)","UzKorGaz") if _en_scc
+                              else ("Показатель","LoRa (датчик)","УзКорГаз")))
         latex_lines.append(r"\hline")
         latex_lines.append(
             f"$Q$ рабочий средн., тыс.м$^3$/сут & {summary_fmt['sensor_q_avg']} & "
@@ -5658,7 +5674,9 @@ def _format_sensor_customer_comparison(
     # (brief: убрана — остаётся только сводная таблица, TZ_brief_report.md §1.1a)
     if daily_diff and not _brief:
         latex_lines.append(r"\vspace{0.3em}")
-        latex_lines.append(r"{\scriptsize \textbf{Табл.~@@T2@@.} Посуточное сравнение LoRa / УзКорГаз.}")
+        latex_lines.append(r"{\scriptsize \textbf{Табл.~@@T2@@.} %s}"
+                           % ("Daily comparison LoRa / UzKorGaz." if _en_scc
+                              else "Посуточное сравнение LoRa / УзКорГаз."))
         latex_lines.append(r"\vspace{0.15em}")
         latex_lines.append("")
         latex_lines.append(r"{\scriptsize")
@@ -5701,7 +5719,9 @@ def _format_sensor_customer_comparison(
             except (TypeError, ValueError):
                 return "—"
         latex_lines.append(r"\vspace{0.3em}")
-        latex_lines.append(r"{\footnotesize \textbf{Анализ согласия LoRa / УзКорГаз.}\par")
+        latex_lines.append(r"{\footnotesize \textbf{%s}\par"
+                           % ("Agreement analysis LoRa / UzKorGaz." if _en_scc
+                              else "Анализ согласия LoRa / УзКорГаз."))
         for a in a_rows:
             latex_lines.append(r"\smallskip $\bullet$~" + _tex_escape(str(a.get("verdict") or "")) + r"\par")
         latex_lines.append("}")
@@ -5709,7 +5729,9 @@ def _format_sensor_customer_comparison(
         latex_lines.append(r"{\scriptsize")
         latex_lines.append(r"\begin{tabularx}{\textwidth}{|X|R{2.2cm}|R{2.4cm}|R{1.8cm}|R{2cm}|R{1.8cm}|}")
         latex_lines.append(r"\hline")
-        latex_lines.append(r"\textbf{Показатель} & \textbf{Смещение,\%} & \textbf{Разброс MAPE,\%} & \textbf{Форма $r$} & \textbf{Тренд} & \textbf{Задержка,дн} \\")
+        latex_lines.append(r"\textbf{%s} & \textbf{%s} & \textbf{%s} & \textbf{%s} & \textbf{%s} & \textbf{%s} \\"
+                           % (("Indicator","Bias,\%","Spread MAPE,\%","Shape $r$","Trend","Lag,d") if _en_scc
+                              else ("Показатель","Смещение,\%","Разброс MAPE,\%","Форма $r$","Тренд","Задержка,дн")))
         latex_lines.append(r"\hline")
         for a in a_rows:
             tm = "---" if a.get("trend_match") is None else ("совпад." if a.get("trend_match") else "расход.")

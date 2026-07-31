@@ -190,10 +190,13 @@ def _compile_latex(tex_source: str, base_name: str) -> Path:
     def _run_pass() -> tuple[int, str, str]:
         with open(out_file, "wb") as _o, open(err_file, "wb") as _e:
             try:
+                # close_fds=False + без cwd= → posix_spawn вместо fork+exec
+                # (fork в многопоточном сервере с PROJ/sqlite даёт SIGSEGV)
                 rc = subprocess.call(
                     [xelatex_bin, "-interaction=nonstopmode",
                      f"-output-directory={abs_temp}", tex_abs],
                     stdout=_o, stderr=_e, timeout=XELATEX_TIMEOUT_S,
+                    close_fds=False,
                 )
             except subprocess.TimeoutExpired:
                 log.error("xelatex не уложился в %s с — процесс убит (%s)",

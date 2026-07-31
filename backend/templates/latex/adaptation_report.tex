@@ -1040,7 +1040,7 @@ $R^2$ = \VAR{sb.extended_metrics.trend_r2_fmt}
 {\footnotesize
 \textbf{\BLOCK{ if _lang == 'en' }Well:\BLOCK{ else }Скважина:\BLOCK{ endif }} \VAR{rb.well_number} \quad
 \textbf{Период:} \VAR{rb.period_from}~--~\VAR{rb.period_to} (\VAR{rb.period_days}~дн.) \quad
-\textbf{\BLOCK{ if _lang == 'en' }Choke:\BLOCK{ else }Штуцер:\BLOCK{ endif }} \VAR{rb.choke_mm_fmt}~мм \quad
+\textbf{\BLOCK{ if _lang == 'en' }Choke:\BLOCK{ else }Штуцер:\BLOCK{ endif }} \VAR{rb.choke_mm_fmt}~\BLOCK{ if _lang == 'en' }mm\BLOCK{ else }мм\BLOCK{ endif } \quad
 \textbf{Режим:} \VAR{rb.mode_label} \quad
 \textbf{Окон в истории:} \VAR{rb.history_windows}
 
@@ -1928,7 +1928,7 @@ $\Delta\,\%$ --- то же относительно базы. Положител
 \BLOCK{ elif ob.kind == 'observation_baseline' }
 \BLOCK{ set _c3.sub = _c3.sub + 1 }\subsection*{3.\VAR{_c3.sub}. \VAR{ob.title}}
 \BLOCK{ if ob.prefix_note }{\footnotesize\itshape \VAR{ob.prefix_note}\par}\vspace{0.2em}\BLOCK{ endif }
-{\footnotesize \textbf{Период:} \VAR{ob.date_from}~--~\VAR{ob.date_to} (\VAR{ob.days}~сут.). Источник --- данные датчиков давления (UniTool). Базовый период наблюдения (B1) --- эталон для сравнения последующих периодов.}
+{\footnotesize \textbf{Период:} \VAR{ob.date_from}~--~\VAR{ob.date_to} \BLOCK{ if _lang == 'en' }(\VAR{ob.days}~days).\BLOCK{ else }(\VAR{ob.days}~сут.).\BLOCK{ endif } Источник --- данные датчиков давления (UniTool). Базовый период наблюдения (B1) --- эталон для сравнения последующих периодов.}
 
 \vspace{0.4em}
 {\footnotesize\textbf{\BLOCK{ if _lang == 'en' }Key indicators for the period\BLOCK{ else }Ключевые показатели за период\BLOCK{ endif }}}
@@ -2016,7 +2016,7 @@ $P_\text{лин}$, кгс/см$^2$   & \VAR{ob.b_pline.mean} & \VAR{ob.b_pline.m
 \BLOCK{ elif ob.kind == 'observation_period' }
 \BLOCK{ set _c3.sub = _c3.sub + 1 }\subsection*{3.\VAR{_c3.sub}. \VAR{ob.title}}
 \BLOCK{ if ob.prefix_note }{\footnotesize\itshape \VAR{ob.prefix_note}\par}\vspace{0.2em}\BLOCK{ endif }
-{\footnotesize \textbf{Период:} \VAR{ob.date_from}~--~\VAR{ob.date_to} (\VAR{ob.days}~сут.). Источник --- данные датчиков давления (UniTool).}
+{\footnotesize \textbf{Период:} \VAR{ob.date_from}~--~\VAR{ob.date_to} \BLOCK{ if _lang == 'en' }(\VAR{ob.days}~days).\BLOCK{ else }(\VAR{ob.days}~сут.).\BLOCK{ endif } Источник --- данные датчиков давления (UniTool).}
 
 \vspace{0.4em}
 {\footnotesize\textbf{\BLOCK{ if _lang == 'en' }Key indicators for the period\BLOCK{ else }Ключевые показатели за период\BLOCK{ endif }}}
@@ -2128,7 +2128,7 @@ $P_\text{лин}$, кгс/см$^2$   & \VAR{ob.b_pline.mean} & \VAR{ob.b_pline.m
 \BLOCK{ elif ob.kind == 'observation_segment' }
 \BLOCK{ set _c3.sub = _c3.sub + 1 }\subsection*{3.\VAR{_c3.sub}. \VAR{ob.title}}
 \BLOCK{ if ob.prefix_note }{\footnotesize\itshape \VAR{ob.prefix_note}\par}\vspace{0.2em}\BLOCK{ endif }
-{\footnotesize \textbf{Период:} \VAR{ob.date_from}~--~\VAR{ob.date_to} (\VAR{ob.days}~сут.). Источник --- данные датчиков давления (UniTool). Сегментный анализ выделяет участки относительно стабильного режима и точки перелома дебита.}
+{\footnotesize \textbf{Период:} \VAR{ob.date_from}~--~\VAR{ob.date_to} \BLOCK{ if _lang == 'en' }(\VAR{ob.days}~days).\BLOCK{ else }(\VAR{ob.days}~сут.).\BLOCK{ endif } Источник --- данные датчиков давления (UniTool). Сегментный анализ выделяет участки относительно стабильного режима и точки перелома дебита.}
 
 \vspace{0.4em}
 \BLOCK{ set k_seg = 'prev-' ~ ob.block_id ~ '-obs-seg' }
@@ -2212,13 +2212,13 @@ $P_\text{лин}$, кгс/см$^2$   & \VAR{ob.b_pline.mean} & \VAR{ob.b_pline.m
 \textbf{\textcolor{blue!70!black}{Утверждённый baseline наблюдения (B2).}} \\
 \BLOCK{ endif }
 \textbf{Период:} \VAR{ob.date_from}~--~\VAR{ob.date_to}
-(\VAR{ob.days}~сут.).
+\BLOCK{ if _lang == 'en' }(\VAR{ob.days}~days).\BLOCK{ else }(\VAR{ob.days}~сут.).\BLOCK{ endif }
 }
 
 \vspace{0.2em}
-{\footnotesize За указанный период по минутным данным датчиков давления (UniTool)
+{\footnotesize \BLOCK{ if _lang == 'en' }For the period in question, the actual operating regime of the well was analysed from the minute pressure-sensor data (UniTool). Below are the key regime indicators, their summary tables and dynamics charts over time.\BLOCK{ else }За указанный период по минутным данным датчиков давления (UniTool)
 выполнен анализ фактического режима работы скважины. Ниже приведены ключевые
-показатели режима, их сводные таблицы и графики динамики во времени.}
+показатели режима, их сводные таблицы и графики динамики во времени.\BLOCK{ endif }}
 
 \BLOCK{ if ob.description_paragraphs and ob.description_paragraphs|length > 0 }
 \vspace{0.3em}
@@ -2305,10 +2305,10 @@ $P_\text{лин}$, кгс/см$^2$   & \VAR{ob.b_pline.mean} & \VAR{ob.b_pline.m
 \end{tabularx}
 }
 \vspace{0.2em}
-{\footnotesize\itshape Период анализа --- \VAR{ob.days}~сут. КИВ показывает долю рабочего
+{\footnotesize\itshape \BLOCK{ if _lang == 'en' }Analysis period --- \VAR{ob.days}~days. RBD shows the share of the well's operating time; downtime is the total time of shutdowns. Blowdowns and reagent injections --- the number of events for the period. The metrics are calculated from the minute sensor data (UniTool), the same pipeline as the well page.\BLOCK{ else }Период анализа --- \VAR{ob.days}~сут. КИВ показывает долю рабочего
 времени скважины; простой --- суммарное время остановок. Продувки и вбросы реагента ---
 число событий за период. Метрики рассчитаны по минутным данным датчиков (UniTool),
-тот же pipeline, что и страница скважины.}
+тот же pipeline, что и страница скважины.\BLOCK{ endif }}
 
 %# Графики: сначала Plotly (тот же график, что в HTML — chapter_render.js),
 %# фолбэк на matplotlib. Ключи совпадают с id Plotly-дивов из chapter_render.js.

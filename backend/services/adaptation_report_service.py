@@ -2785,7 +2785,10 @@ def _build_observation_intro(
 
     for serial, label, csv_col, installed_at, _removed_at in rows:
         position = "tube" if csv_col == "Ptr" else "line"
-        position_label = "устье" if position == "tube" else "шлейф"
+        if lang == "en":
+            position_label = "wellhead" if position == "tube" else "flowline"
+        else:
+            position_label = "устье" if position == "tube" else "шлейф"
         sensors.append({
             "serial": serial,
             "label": label,
@@ -4831,9 +4834,9 @@ def collect_report_data(
         """Текстовая подпись 'Штуцер N мм' для периода: смена в течение
         — диапазон, иначе одно значение."""
         if not choke_history:
-            return f"{choke_mm} мм" if choke_mm else "—"
+            return (f"{choke_mm} mm" if report_lang == "en" else f"{choke_mm} мм") if choke_mm else "—"
         if d_from is None or d_to is None:
-            return f"{choke_mm} мм" if choke_mm else "—"
+            return (f"{choke_mm} mm" if report_lang == "en" else f"{choke_mm} мм") if choke_mm else "—"
         df = d_from.date() if isinstance(d_from, datetime) else d_from
         dt = d_to.date() if isinstance(d_to, datetime) else d_to
         # Какие записи актуальны на любой момент периода — берём ту,
@@ -4845,17 +4848,17 @@ def collect_report_data(
                 if hd <= dt:
                     active.append((hd, h["choke_mm"]))
         if not active:
-            return f"{choke_mm} мм" if choke_mm else "—"
+            return (f"{choke_mm} mm" if report_lang == "en" else f"{choke_mm} мм") if choke_mm else "—"
         # Уникальные значения внутри периода
         relevant = [v for d, v in active if d <= dt]
         # Берём те что покрывают период (не меньше начала)
         in_period = [(d, v) for d, v in active if df <= d <= dt]
         if not in_period:
             # Изменений в течение периода нет — берём последнее до df
-            return f"{relevant[-1]:g} мм"
+            return f"{relevant[-1]:g} mm" if report_lang == "en" else f"{relevant[-1]:g} мм"
         unique_vals = sorted({v for _, v in active})
         if len(unique_vals) == 1:
-            return f"{unique_vals[0]:g} мм"
+            return f"{unique_vals[0]:g} mm" if report_lang == "en" else f"{unique_vals[0]:g} мм"
         # Был хотя бы 1 переход в периоде
         return f"{relevant[0]:g} → {relevant[-1]:g} мм (смена)"
 

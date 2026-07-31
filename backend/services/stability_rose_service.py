@@ -85,6 +85,66 @@ DESCRIPTIONS: dict[str, str] = {
               "борьбы с жидкостью.",
 }
 
+# Английские зеркала подписей и описаний (ключи те же 7 осей).
+LABELS_EN: dict[str, str] = {
+    "trend":  "Gas flow rate decline",
+    "rough":  "Flow rate irregularity",
+    "cyc":    "Wellhead pressure fluctuations",
+    "dp":     "Differential pressure decline (ΔP)",
+    "uplift": "Flow rate gain after shutdown",
+    "freq":   "Shutdown frequency",
+    "purge":  "Signs of blowdowns",
+}
+
+LABELS_SHORT_EN: dict[str, str] = {
+    "trend":  "Flow rate\ndecline",
+    "rough":  "Flow rate\nirregularity",
+    "cyc":    "Wellhead P\nfluctuations",
+    "dp":     "ΔP\ndecline",
+    "uplift": "Q gain after\nshutdown",
+    "freq":   "Shutdown\nfrequency",
+    "purge":  "Signs of\nblowdowns",
+}
+
+DESCRIPTIONS_EN: dict[str, str] = {
+    "trend":  "A steady downward flow-rate trend over the period (robust Theil–Sen "
+              "slope). May indicate liquid accumulation in the wellbore or reservoir "
+              "depletion. The higher the value, the stronger the decline.",
+    "rough":  "Scatter of the flow rate around the trend (jerky rather than smooth "
+              "behaviour). High irregularity is typical of unstable operation and "
+              "liquid loading.",
+    "cyc":    "Variability of wellhead pressure — «accumulation–unloading» cycles. "
+              "Cyclic fluctuations are typical of periodic liquid accumulation and "
+              "unloading.",
+    "dp":     "A decline in differential pressure ΔP = (wellhead pressure − flowline "
+              "pressure) with STABLE flowline pressure. If the differential falls on "
+              "the wellhead side rather than because of rising line pressure, this MAY "
+              "point to processes in the well itself (presumably liquid accumulation). "
+              "The conclusion is cautious: a ΔP decline may also have other causes "
+              "(regime change, choke, reservoir condition).",
+    "uplift": "Flow-rate gain after a shutdown/blowdown. If the flow rate rose "
+              "noticeably after a shutdown, this MAY indirectly indicate liquid "
+              "unloading during the blowdown (a possible sign of water encroachment). "
+              "To be interpreted tentatively: other factors can also produce a gain "
+              "(regime redistribution, reservoir pressure build-up).",
+    "freq":   "Number of downtime episodes over 30 days. More frequent shutdowns "
+              "indirectly indicate unstable operation and blowdowns.",
+    "purge":  "Frequent SHORT shutdowns (threshold ~5 h) as opposed to rare long ones "
+              "(= equipment failure). Short frequent shutdowns indicate a blowdown "
+              "regime for handling liquid.",
+}
+
+
+def labels(lang: str = "ru") -> dict[str, str]:
+    """Подписи осей на языке отчёта."""
+    return LABELS_EN if lang == "en" else LABELS
+
+
+def descriptions(lang: str = "ru") -> dict[str, str]:
+    """Описания параметров на языке отчёта."""
+    return DESCRIPTIONS_EN if lang == "en" else DESCRIPTIONS
+
+
 # ═══════════════════════════════════════════════════════════════════
 #  Калибровка (P95 по well_daily, 2026-06-24) — см. Приложение C.6/C.9
 # ═══════════════════════════════════════════════════════════════════

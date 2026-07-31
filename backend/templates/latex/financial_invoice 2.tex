@@ -1,0 +1,177 @@
+\documentclass[11pt]{article}
+\usepackage{fontspec}
+\IfFontExistsTF{Times New Roman}{\setmainfont{Times New Roman}}{\setmainfont{Liberation Serif}}
+\usepackage[russian,english]{babel}
+\usepackage{geometry}
+\geometry{a4paper, landscape, top=1.4cm, bottom=1.4cm, left=1.5cm, right=1.5cm}
+
+\usepackage{longtable, array, booktabs, multirow}
+\usepackage{ragged2e}
+\usepackage{fancyhdr}
+
+% Колонки с вертикальным центрированием (m) — нужно для \multirow названий групп
+\newcolumntype{C}[1]{>{\centering\arraybackslash\fontsize{9.5pt}{11pt}\selectfont}m{#1}}
+\newcolumntype{L}[1]{>{\RaggedRight\arraybackslash\fontsize{9.5pt}{11pt}\selectfont}m{#1}}
+\newcolumntype{R}[1]{>{\RaggedLeft\arraybackslash\fontsize{9.5pt}{11pt}\selectfont}m{#1}}
+\setlength{\tabcolsep}{4pt}
+
+% ВАЖНО: спек колонок ниже дублируется в longtable и в строке «Всего» — держать
+% синхронно. Макросом не вынести: array не разворачивает \newcommand в аргументе
+% преамбулы таблицы (даёт 1-колоночную таблицу).
+
+% Номер + дата СФ — определяются в одном месте (шапка + колонтитул).
+% invoice_label уже содержит «СФ-01/2026» (строится в generate_invoice_pdf).
+\newcommand{\invtitle}{№ \VAR{invoice_label|tex} от \VAR{act_date|tex}}
+
+% Строка «Всего» ставится вплотную под таблицей (без большого отступа longtable)
+\setlength{\LTpost}{0pt}
+
+% Колонтитул на всех страницах: номер+дата СФ слева, номер страницы справа
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot[L]{\footnotesize Счёт-фактура \invtitle}
+\fancyfoot[R]{\footnotesize стр. \thepage}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0.4pt}
+
+\begin{document}
+
+% ==========================================================
+% Шапка — по центру СТРАНИЦЫ
+% ==========================================================
+\begin{center}
+{\large СЧЁТ-ФАКТУРА / INVOICE}\\[2pt]
+\invtitle\\[2pt]
+согласно Контракту № \VAR{contract_ref|tex} / to Contract № \VAR{contract_ref|tex}\\[2pt]
+на оказание услуг по оптимизации эксплуатации газовых скважин с применением твёрдых
+пенообразующих реагентов на скважинах месторождения Сургил
+\end{center}
+
+\vspace{0.6em}
+
+% Реквизиты сторон — две колонки
+\noindent
+\begin{minipage}[t]{0.49\textwidth}
+\fontsize{10pt}{12pt}\selectfont
+ИСПОЛНИТЕЛЬ / CONTRACTOR:\\
+«UNITOOL» LLC\\
+TIN 309222928\\
+Kungrad district, Republic of Karakalpakstan,\\
+Kungrad region, Azatliq MFY, G'a'rezsizlik street, house 11\\
+Bank details:\\
+В/а: 20208000905483697001\\
+in OPERU JSCB «Kapitalbank»\\
+Bank code: 00974\\
+TIN: 203591761 \quad OKPO: 17763371 \quad OKED: 64190
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}
+\fontsize{10pt}{12pt}\selectfont
+ЗАКАЗЧИК / CLIENT:\\
+JV «Uz-Kor Gas Chemical» LLC\\
+Republic of Uzbekistan, Republic of Karakalpakstan, Nukus city, Karatau,\\
+G'arezsizlik MFY, To'rtko'l guzari street, building 121\\
+Address of Tashkent office: 100128, Zulfiyakhonim str. 112\\
+Tel/fax: +998-78-129-29-00. E-mail: info@uz-kor.com\\
+Bank details:\\
+B/a: 20214000904704378001 in CJSC «KDB Bank Uzbekistan» Tashkent\\
+Bank code: 00842 \quad OKONH: 11232 \quad TIN: 300 829 145
+\end{minipage}
+
+\vspace{0.8em}
+
+\noindent\textbf{Перечень работ выполненных в отчетный период / List of works performed during the reporting period}
+
+\vspace{0.3em}
+
+% ==========================================================
+% Таблица работ. Реализована ДВУМЯ longtable, разделёнными \newpage:
+%   T1 — все группы, кроме последней;
+%   T2 — последняя группа + «Всего», затем блок подписей.
+% Зачем: подписи высокие (≈пол-страницы), поэтому почти всегда не влезают рядом с
+% таблицей. Форсированный \newpage перед последней группой гарантирует, что на
+% странице с подписями есть: шапка НОМЕРОВ колонок (\endfirsthead T2) + строки
+% ДАННЫХ последней группы + «Всего». Если групп всего одна — T1 нет, \newpage нет.
+\BLOCK{ set head_groups = fin_groups[:-1] }
+\BLOCK{ set last_group = fin_groups[-1] }
+\BLOCK{ if head_groups }
+\begin{longtable}{|C{0.7cm}|C{5.2cm}|C{1.5cm}|C{2.9cm}|C{1.7cm}|C{1.0cm}|R{2.4cm}|R{2.6cm}|R{2.4cm}|R{2.6cm}|}
+\hline
+\textbf{№} & \textbf{Наименование работ / Name of work} & \textbf{№ скважины/ well No} &
+\textbf{Период / Period} & \textbf{Единица / unit} & \textbf{К-во/ quantity} &
+\textbf{Цена за ед/ Price per unit} & \textbf{Стоимость работ/ Cost of work} &
+\textbf{НДС/VAT 12\%} & \textbf{Стоимость работ с учетом НДС/ Cost work with excise tax and VAT}\\
+\hline
+1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 10\\
+\hline
+\endfirsthead
+\hline
+1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 10\\
+\hline
+\endhead
+\BLOCK{ for g in head_groups }
+\BLOCK{ if not loop.first }\specialrule{1.1pt}{0pt}{0pt}\BLOCK{ endif }
+\BLOCK{ for r in g.rows }
+\BLOCK{ if loop.first }\VAR{r.n} & \multirow{\VAR{g.rows|length}}{5.0cm}{\centering \VAR{g.title|tex}}\BLOCK{ else }\VAR{r.n} & \BLOCK{ endif } & \VAR{r.well|tex} & \VAR{r.period|tex} & \VAR{ r.unit|replace('скв ', '')|tex } & \VAR{r.qty} & \VAR{r.price|tex} & \VAR{r.amount|tex} & \VAR{r.vat|tex} & \VAR{r.total|tex}\BLOCK{ if not loop.last }\\*
+\cline{1-1}\cline{3-10}
+\BLOCK{ else }\\
+\BLOCK{ endif }
+\BLOCK{ endfor }
+\BLOCK{ endfor }
+\hline
+\end{longtable}
+\newpage
+\BLOCK{ endif }
+% ===== T2: последняя группа + «Всего» + подписи =====
+\begin{longtable}{|C{0.7cm}|C{5.2cm}|C{1.5cm}|C{2.9cm}|C{1.7cm}|C{1.0cm}|R{2.4cm}|R{2.6cm}|R{2.4cm}|R{2.6cm}|}
+\hline
+\BLOCK{ if not head_groups }\textbf{№} & \textbf{Наименование работ / Name of work} & \textbf{№ скважины/ well No} &
+\textbf{Период / Period} & \textbf{Единица / unit} & \textbf{К-во/ quantity} &
+\textbf{Цена за ед/ Price per unit} & \textbf{Стоимость работ/ Cost of work} &
+\textbf{НДС/VAT 12\%} & \textbf{Стоимость работ с учетом НДС/ Cost work with excise tax and VAT}\\
+\hline
+\BLOCK{ endif }1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 10\\
+\hline
+\endfirsthead
+\hline
+1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 10\\
+\hline
+\endhead
+\BLOCK{ set g = last_group }
+\BLOCK{ for r in g.rows }
+\BLOCK{ if loop.first }\VAR{r.n} & \multirow{\VAR{g.rows|length}}{5.0cm}{\centering \VAR{g.title|tex}}\BLOCK{ else }\VAR{r.n} & \BLOCK{ endif } & \VAR{r.well|tex} & \VAR{r.period|tex} & \VAR{ r.unit|replace('скв ', '')|tex } & \VAR{r.qty} & \VAR{r.price|tex} & \VAR{r.amount|tex} & \VAR{r.vat|tex} & \VAR{r.total|tex}\BLOCK{ if not loop.last }\\*
+\cline{1-1}\cline{3-10}
+\BLOCK{ else }\\*
+\BLOCK{ endif }
+\BLOCK{ endfor }
+\specialrule{1.1pt}{0pt}{0pt}
+\multicolumn{7}{|r|}{\textbf{Всего/Total}} & \textbf{\VAR{total_amount|tex}} & \textbf{\VAR{total_vat|tex}} & \textbf{\VAR{total_with_vat|tex}}\\
+\hline
+\end{longtable}
+
+\vspace{1.4em}
+\begin{center}\textbf{ПОДПИСИ СТОРОН / SIGNATURES OF THE PARTIES}\end{center}
+
+\vspace{0.6em}
+\noindent
+\begin{minipage}[t]{0.49\textwidth}
+\begin{center}
+The Contractor (Исполнитель)\\[2.4em]
+\BLOCK{ for s in sign_contractor }
+\rule{7cm}{0.4pt}\\
+\VAR{s.name_ru|tex} (\VAR{s.name_en|tex})\\
+\VAR{s.position_ru|tex} / \VAR{s.position_en|tex}\\[2.4em]
+\BLOCK{ endfor }
+\end{center}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}
+\begin{center}
+The Customer (Заказчик)\\[2.4em]
+\BLOCK{ for s in sign_customer }
+\rule{7cm}{0.4pt}\\
+\VAR{s.name_ru|tex} (\VAR{s.name_en|tex})\\
+\VAR{s.position_ru|tex} / \VAR{s.position_en|tex}\\[2.4em]
+\BLOCK{ endfor }
+\end{center}
+\end{minipage}
+
+\end{document}

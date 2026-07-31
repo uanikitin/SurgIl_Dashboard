@@ -265,6 +265,11 @@ _TITLE_PARTS = {
     "Отчёт": "Report",
     "сравнение": "comparison",
     "Данные заказчика": "Customer data",
+    "Анализ периода": "Period analysis",
+    "Анализ нестабильности": "Instability analysis",
+    "Анализ данных": "Data analysis",
+    "скв.": "well",
+    "ПАВ": "surfactant",
 }
 
 

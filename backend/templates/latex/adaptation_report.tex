@@ -399,7 +399,7 @@ using surfactants\BLOCK{ else }Проведение работ по оптими
 \includepdf[pages=-,pagecommand={\thispagestyle{fancy}}]{\VAR{cached_chapter_pdfs.customer_data}}
 \clearpage
 \BLOCK{ else }
-\section*{2. Анализ исходных данных (по данным сводок УзКорГаз)}
+\section*{2. \BLOCK{ if _lang == 'en' }Analysis of source data (from UzKorGaz daily reports)\BLOCK{ else }Анализ исходных данных (по данным сводок УзКорГаз)\BLOCK{ endif }}
 
 % Раздел 1 главы — общий текст-вступление (chapter_intro блоки).
 % Пользовательский редактируемый текст. Если оператор не задал — секция не печатается.
@@ -429,9 +429,9 @@ using surfactants\BLOCK{ else }Проведение работ по оптими
 \BLOCK{ if it._kind == 'period_analysis' or it._kind == 'baseline' }
 %% set p = it
 \BLOCK{ if p.is_baseline }
-\subsection*{2.\VAR{_sub_idx}. Базовый период B1: \VAR{p.period_from}~--~\VAR{p.period_to}}
+\subsection*{2.\VAR{_sub_idx}. \BLOCK{ if _lang == 'en' }Baseline period B1:\BLOCK{ else }Базовый период B1:\BLOCK{ endif } \VAR{p.period_from}~--~\VAR{p.period_to}}
 \BLOCK{ else }
-\subsection*{2.\VAR{_sub_idx}. Период \VAR{p.period_from}~--~\VAR{p.period_to}}
+\subsection*{2.\VAR{_sub_idx}. \BLOCK{ if _lang == 'en' }Period\BLOCK{ else }Период\BLOCK{ endif } \VAR{p.period_from}~--~\VAR{p.period_to}}
 \BLOCK{ endif }
 
 % ── Описательный текст утверждённого B1 (ТЗ §3 раздел 4) ──
@@ -469,38 +469,38 @@ using surfactants\BLOCK{ else }Проведение работ по оптими
 \vspace{0.3em}
 \BLOCK{ endif }
 
-% ─── ПЛИТКИ «Ключевые показатели за период» ──────────────────
+% ─── ПЛИТКИ «\BLOCK{ if _lang == 'en' }Key indicators for the period\BLOCK{ else }Ключевые показатели за период\BLOCK{ endif }» ──────────────────
 % (WYSIWYG с HTML-превью: 5 отдельных плиток в строке — Q общий / Q рабочий /
 % ΔP / P устье+шлейф / Простой. Каждая плитка = fcolorbox с собственной
 % рамкой + minipage внутри. Включается parts.key_metrics.)
 \BLOCK{ if p.parts.key_metrics }
 \vspace{0.3em}
-{\footnotesize\textbf{Ключевые показатели за период}}
+{\footnotesize\textbf{\BLOCK{ if _lang == 'en' }Key indicators for the period\BLOCK{ else }Ключевые показатели за период\BLOCK{ endif }}}
 \vspace{0.2em}
 
 \setlength{\fboxsep}{4pt}%
 \setlength{\fboxrule}{0.6pt}%
 \noindent%
-\kmTile{Q ОБЩИЙ}%
-  {\BLOCK{ if p.q_total_avg     is not none }\VAR{'%.2f'|format(p.q_total_avg)}\BLOCK{ else }---\BLOCK{ endif }~{\tiny\color{tilesub}ср.}}%
-  {\BLOCK{ if p.q_total_median  is not none }\VAR{'%.2f'|format(p.q_total_median)}\BLOCK{ else }---\BLOCK{ endif }~{\tiny\color{tilesub}мед.}}%
-  {тыс.м$^3$/сут}{}\hfill%
-\kmTile{Q РАБОЧИЙ}%
-  {\BLOCK{ if p.q_working_avg    is not none }\VAR{'%.2f'|format(p.q_working_avg)}\BLOCK{ else }---\BLOCK{ endif }~{\tiny\color{tilesub}ср.}}%
-  {\BLOCK{ if p.q_working_median is not none }\VAR{'%.2f'|format(p.q_working_median)}\BLOCK{ else }---\BLOCK{ endif }~{\tiny\color{tilesub}мед.}}%
-  {тыс.м$^3$/сут}{}\hfill%
+\kmTile{\BLOCK{ if _lang == 'en' }TOTAL Q\BLOCK{ else }Q ОБЩИЙ\BLOCK{ endif }}%
+  {\BLOCK{ if p.q_total_avg     is not none }\VAR{'%.2f'|format(p.q_total_avg)}\BLOCK{ else }---\BLOCK{ endif }~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }avg\BLOCK{ else }ср.\BLOCK{ endif }}}%
+  {\BLOCK{ if p.q_total_median  is not none }\VAR{'%.2f'|format(p.q_total_median)}\BLOCK{ else }---\BLOCK{ endif }~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }med\BLOCK{ else }мед.\BLOCK{ endif }}}%
+  {\BLOCK{ if _lang == 'en' }10$^3$ m$^3$/day\BLOCK{ else }тыс.м$^3$/сут\BLOCK{ endif }}{}\hfill%
+\kmTile{\BLOCK{ if _lang == 'en' }OPERATING Q\BLOCK{ else }Q РАБОЧИЙ\BLOCK{ endif }}%
+  {\BLOCK{ if p.q_working_avg    is not none }\VAR{'%.2f'|format(p.q_working_avg)}\BLOCK{ else }---\BLOCK{ endif }~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }avg\BLOCK{ else }ср.\BLOCK{ endif }}}%
+  {\BLOCK{ if p.q_working_median is not none }\VAR{'%.2f'|format(p.q_working_median)}\BLOCK{ else }---\BLOCK{ endif }~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }med\BLOCK{ else }мед.\BLOCK{ endif }}}%
+  {\BLOCK{ if _lang == 'en' }10$^3$ m$^3$/day\BLOCK{ else }тыс.м$^3$/сут\BLOCK{ endif }}{}\hfill%
 \kmTile{$\Delta$P}%
-  {\BLOCK{ if p.dp_avg    is not none }\VAR{'%.2f'|format(p.dp_avg)}\BLOCK{ else }---\BLOCK{ endif }~{\tiny\color{tilesub}ср.}}%
-  {\BLOCK{ if p.dp_median is not none }\VAR{'%.2f'|format(p.dp_median)}\BLOCK{ else }---\BLOCK{ endif }~{\tiny\color{tilesub}мед.}}%
-  {кгс/см$^2$}{}\hfill%
-\kmTile{P УСТЬЕ / ШЛЕЙФ}%
-  {\BLOCK{ if p.p_wellhead_median is not none }\VAR{'%.2f'|format(p.p_wellhead_median)}\BLOCK{ else }---\BLOCK{ endif }~{\tiny\color{tilesub}мед. устье}}%
-  {\BLOCK{ if p.p_flowline_median is not none }\VAR{'%.2f'|format(p.p_flowline_median)}\BLOCK{ else }---\BLOCK{ endif }~{\tiny\color{tilesub}мед. шлейф}}%
-  {кгс/см$^2$}{}\hfill%
-\kmTile{ПРОСТОЙ}%
-  {\BLOCK{ if p.shutdown_min_total is not none }\VAR{p.shutdown_min_total}\BLOCK{ else }0\BLOCK{ endif }~{\tiny\color{tilesub}мин всего}}%
-  {\BLOCK{ if p.shutdown_min_total }\VAR{'%.1f'|format(p.shutdown_min_total / 60.0)}\BLOCK{ else }0\BLOCK{ endif }~{\tiny\color{tilesub}часов}}%
-  {\VAR{p.shutdown_days_count or 0}~дн. с простоем}{}%
+  {\BLOCK{ if p.dp_avg    is not none }\VAR{'%.2f'|format(p.dp_avg)}\BLOCK{ else }---\BLOCK{ endif }~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }avg\BLOCK{ else }ср.\BLOCK{ endif }}}%
+  {\BLOCK{ if p.dp_median is not none }\VAR{'%.2f'|format(p.dp_median)}\BLOCK{ else }---\BLOCK{ endif }~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }med\BLOCK{ else }мед.\BLOCK{ endif }}}%
+  {\BLOCK{ if _lang == 'en' }kgf/cm$^2$\BLOCK{ else }кгс/см$^2$\BLOCK{ endif }}{}\hfill%
+\kmTile{\BLOCK{ if _lang == 'en' }P WELLHEAD / FLOWLINE\BLOCK{ else }P УСТЬЕ / ШЛЕЙФ\BLOCK{ endif }}%
+  {\BLOCK{ if p.p_wellhead_median is not none }\VAR{'%.2f'|format(p.p_wellhead_median)}\BLOCK{ else }---\BLOCK{ endif }~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }med wellhead\BLOCK{ else }мед. устье\BLOCK{ endif }}}%
+  {\BLOCK{ if p.p_flowline_median is not none }\VAR{'%.2f'|format(p.p_flowline_median)}\BLOCK{ else }---\BLOCK{ endif }~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }med flowline\BLOCK{ else }мед. шлейф\BLOCK{ endif }}}%
+  {\BLOCK{ if _lang == 'en' }kgf/cm$^2$\BLOCK{ else }кгс/см$^2$\BLOCK{ endif }}{}\hfill%
+\kmTile{\BLOCK{ if _lang == 'en' }DOWNTIME\BLOCK{ else }ПРОСТОЙ\BLOCK{ endif }}%
+  {\BLOCK{ if p.shutdown_min_total is not none }\VAR{p.shutdown_min_total}\BLOCK{ else }0\BLOCK{ endif }~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }min total\BLOCK{ else }мин всего\BLOCK{ endif }}}%
+  {\BLOCK{ if p.shutdown_min_total }\VAR{'%.1f'|format(p.shutdown_min_total / 60.0)}\BLOCK{ else }0\BLOCK{ endif }~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }hours\BLOCK{ else }часов\BLOCK{ endif }}}%
+  {\VAR{p.shutdown_days_count or 0}~\BLOCK{ if _lang == 'en' }days with downtime\BLOCK{ else }дн. с простоем\BLOCK{ endif }}{}%
 \vspace{0.4em}
 \BLOCK{ endif }
 
@@ -510,7 +510,7 @@ using surfactants\BLOCK{ else }Проведение работ по оптими
 % фильтруют их перед построением сетки.)
 \BLOCK{ if p.chart_grid_rows and p.chart_grid_rows|length > 0 }
 \vspace{0.3em}
-{\footnotesize\textbf{Графики динамики показателей}}
+{\footnotesize\textbf{\BLOCK{ if _lang == 'en' }Indicator dynamics charts\BLOCK{ else }Графики динамики показателей\BLOCK{ endif }}}
 \vspace{0.15em}
 
 %% set _outer = loop
@@ -540,17 +540,17 @@ using surfactants\BLOCK{ else }Проведение работ по оптими
 %% endfor
 \BLOCK{ endif }
 
-% ─── Описательная статистика за период ───
+% ─── \BLOCK{ if _lang == 'en' }Descriptive statistics for the period\BLOCK{ else }Описательная статистика за период\BLOCK{ endif } ───
 \BLOCK{ if p.parts.describe_table and p.describe and p.describe|length > 0 }
 \vspace{0.5em}
-{\scriptsize \textbf{\VAR{_TAB}~2.\VAR{loop.index}.1.} Описательная статистика за период (\VAR{p.days_count or 0}~сут.).}
+{\scriptsize \textbf{\VAR{_TAB}~2.\VAR{loop.index}.1.} \BLOCK{ if _lang == 'en' }Descriptive statistics for the period\BLOCK{ else }Описательная статистика за период\BLOCK{ endif } (\VAR{p.days_count or 0}~\BLOCK{ if _lang == 'en' }days\BLOCK{ else }сут.\BLOCK{ endif }).}
 \vspace{0.2em}
 
 {\scriptsize
 \begin{tabularx}{\textwidth}{|X|R{0.9cm}|R{1.6cm}|R{1.4cm}|R{1.4cm}|R{1.6cm}|R{1.4cm}|}
 \hline
-\textbf{Параметр} & \textbf{N} & \textbf{Среднее} & \textbf{СКО} &
-\textbf{Мин} & \textbf{Медиана} & \textbf{Макс} \\
+\textbf{\BLOCK{ if _lang == 'en' }Parameter\BLOCK{ else }Параметр\BLOCK{ endif }} & \textbf{N} & \textbf{\BLOCK{ if _lang == 'en' }Mean\BLOCK{ else }Среднее\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }SD\BLOCK{ else }СКО\BLOCK{ endif }} &
+\textbf{\BLOCK{ if _lang == 'en' }Min\BLOCK{ else }Мин\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }Median\BLOCK{ else }Медиана\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }Max\BLOCK{ else }Макс\BLOCK{ endif }} \\
 \hline
 %% for r in p.describe
 \VAR{r.label} & \VAR{r.n}
@@ -565,25 +565,25 @@ using surfactants\BLOCK{ else }Проведение работ по оптими
 }
 
 \vspace{0.1em}
-{\scriptsize \textit{Пояснения:} \textbf{N} --- число суточных записей с непустым значением;
+{\scriptsize \BLOCK{ if _lang == 'en' }\textit{Notes:} \textbf{N} --- the number of daily records with a non-empty value; \textbf{SD} --- standard deviation (spread around the mean). The median is more robust to outliers than the mean.\BLOCK{ else }\textit{Пояснения:} \textbf{N} --- число суточных записей с непустым значением;
 \textbf{СКО} --- среднеквадратичное отклонение (разброс относительно среднего).
-Медиана устойчивее к выбросам, чем среднее.}
+Медиана устойчивее к выбросам, чем среднее.\BLOCK{ endif }}
 \BLOCK{ endif }
 
-% ─── Помесячная агрегация и тренды ───
+% ─── \BLOCK{ if _lang == 'en' }Monthly aggregation and trends\BLOCK{ else }Помесячная агрегация и тренды\BLOCK{ endif } ───
 \BLOCK{ if p.parts.monthly_table and p.months and p.months|length > 0 }
 \vspace{0.4em}
-{\scriptsize \textbf{\VAR{_TAB}~2.\VAR{loop.index}.2.} Помесячная агрегация и тренды.}
+{\scriptsize \textbf{\VAR{_TAB}~2.\VAR{loop.index}.2.} \BLOCK{ if _lang == 'en' }Monthly aggregation and trends\BLOCK{ else }Помесячная агрегация и тренды\BLOCK{ endif }.}
 \vspace{0.2em}
 
 {\scriptsize
 \begin{tabularx}{\textwidth}{|X|R{0.8cm}|R{1.2cm}|R{1.2cm}|R{1.2cm}|R{1.2cm}|R{1.0cm}|R{1.0cm}|R{1.4cm}|R{1.4cm}|}
 \hline
-\textbf{Месяц} & \textbf{Дней}
-& \textbf{Q общ. ср.} & \textbf{Q общ. мед.}
-& \textbf{Q раб. ср.} & \textbf{Q раб. мед.}
-& \textbf{ΔP ср.} & \textbf{ΔP мед.}
-& \textbf{Тренд Q} & \textbf{Тренд ΔP} \\
+\textbf{\BLOCK{ if _lang == 'en' }Month\BLOCK{ else }Месяц\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }Days\BLOCK{ else }Дней\BLOCK{ endif }}
+& \textbf{\BLOCK{ if _lang == 'en' }Q tot. avg\BLOCK{ else }Q общ. ср.\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }Q tot. med\BLOCK{ else }Q общ. мед.\BLOCK{ endif }}
+& \textbf{\BLOCK{ if _lang == 'en' }Q oper. avg\BLOCK{ else }Q раб. ср.\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }Q oper. med\BLOCK{ else }Q раб. мед.\BLOCK{ endif }}
+& \textbf{\BLOCK{ if _lang == 'en' }ΔP avg\BLOCK{ else }ΔP ср.\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }ΔP med\BLOCK{ else }ΔP мед.\BLOCK{ endif }}
+& \textbf{\BLOCK{ if _lang == 'en' }Q trend\BLOCK{ else }Тренд Q\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }ΔP trend\BLOCK{ else }Тренд ΔP\BLOCK{ endif }} \\
 \hline
 %% for m in p.months
 \VAR{m.month_label} & \VAR{m.days}
@@ -601,18 +601,18 @@ using surfactants\BLOCK{ else }Проведение работ по оптими
 }
 
 \vspace{0.1em}
-{\scriptsize \textit{Пояснения:} тренды --- наклон линейной регрессии за месяц
+{\scriptsize \BLOCK{ if _lang == 'en' }\textit{Notes:} trends are the slope of the linear regression for the month (\textbf{Q trend} --- gain in 10³ m³/day per day; \textbf{ΔP trend} --- gain in kgf/cm² per day). A positive value means growth over the month, a negative one means decline.\BLOCK{ else }\textit{Пояснения:} тренды --- наклон линейной регрессии за месяц
 (\textbf{Тренд Q} --- прирост тыс.м³/сут за день; \textbf{Тренд ΔP} --- прирост кгс/см² за день).
-Положительное значение --- рост за месяц, отрицательное --- снижение.}
+Положительное значение --- рост за месяц, отрицательное --- снижение.\BLOCK{ endif }}
 \BLOCK{ endif }
 
-% ─── Развёрнутое описание изменений по месяцам ──────────────
+% ─── \BLOCK{ if _lang == 'en' }Detailed description of monthly changes\BLOCK{ else }Развёрнутое описание изменений по месяцам\BLOCK{ endif } ──────────────
 % (WYSIWYG c HTML-превью: на каждый месяц — синий блок UzKorGaz
 % + (если есть данные) оранжевый блок UniTool с оценкой расхождения.
 % Источник: analysis.month_descriptions_blocks из snapshot.)
 \BLOCK{ if p.parts.monthly_descriptions and p.month_descriptions_blocks and p.month_descriptions_blocks|length > 0 }
 \vspace{0.3em}
-{\footnotesize\textbf{Развёрнутое описание изменений по месяцам}}
+{\footnotesize\textbf{\BLOCK{ if _lang == 'en' }Detailed description of monthly changes\BLOCK{ else }Развёрнутое описание изменений по месяцам\BLOCK{ endif }}}
 \vspace{0.15em}
 
 \definecolor{uzkorbg}{HTML}{DBEAFE}%
@@ -646,7 +646,7 @@ using surfactants\BLOCK{ else }Проведение работ по оптими
 % (Источник: snapshot блока → build_overlap_blocks)
 \BLOCK{ if p.parts.overlap_text and p.overlap_blocks and p.overlap_blocks|length > 0 }
 \vspace{0.4em}
-{\footnotesize\textbf{Анализ периода: UzKorGaz и UniTool}}
+{\footnotesize\textbf{\BLOCK{ if _lang == 'en' }Period analysis: UzKorGaz and UniTool\BLOCK{ else }Анализ периода: UzKorGaz и UniTool\BLOCK{ endif }}}
 \vspace{0.1em}
 
 %% for ob in p.overlap_blocks
@@ -811,7 +811,7 @@ using surfactants\BLOCK{ else }Проведение работ по оптими
 
 % ── segments_table: таблица сегментов (11 колонок) ──
 \BLOCK{ if sb.parts.segments_table and sb.segments_rows|length > 0 }
-{\scriptsize \textbf{\VAR{_TAB}~2.\VAR{_sub_idx}.1.} Параметры сегментов.}
+{\scriptsize \textbf{\VAR{_TAB}~2.\VAR{_sub_idx}.1.} \BLOCK{ if _lang == 'en' }Segment parameters.\BLOCK{ else }Параметры сегментов.\BLOCK{ endif }}
 \vspace{0.2em}
 
 {\scriptsize
@@ -841,7 +841,7 @@ using surfactants\BLOCK{ else }Проведение работ по оптими
 % ── descriptions: HTML §6.4 rich + snap.descriptions[] ──
 \BLOCK{ if sb.parts.descriptions }
 \BLOCK{ if sb.rich_segment_describes|length > 0 }
-{\scriptsize \textbf{Описание сегментов:}\par}
+{\scriptsize \textbf{\BLOCK{ if _lang == 'en' }Segment descriptions:\BLOCK{ else }Описание сегментов:\BLOCK{ endif }}\par}
 \vspace{0.1em}
 {\footnotesize \raggedright
 \begin{itemize}\setlength\itemsep{0.25em}
@@ -1040,7 +1040,7 @@ $R^2$ = \VAR{sb.extended_metrics.trend_r2_fmt}
 {\footnotesize
 \textbf{Скважина:} \VAR{rb.well_number} \quad
 \textbf{Период:} \VAR{rb.period_from}~--~\VAR{rb.period_to} (\VAR{rb.period_days}~дн.) \quad
-\textbf{Штуцер:} \VAR{rb.choke_mm_fmt}~мм \quad
+\textbf{\BLOCK{ if _lang == 'en' }Choke:\BLOCK{ else }Штуцер:\BLOCK{ endif }} \VAR{rb.choke_mm_fmt}~мм \quad
 \textbf{Режим:} \VAR{rb.mode_label} \quad
 \textbf{Окон в истории:} \VAR{rb.history_windows}
 
@@ -1154,16 +1154,16 @@ $\triangleright$ \VAR{w}\\
 
 {\footnotesize
 \textbf{Скважина:} \VAR{sb.well_number} \quad
-\textbf{На дату:} \VAR{sb.anchor} \quad
-\textbf{Штуцер:} \VAR{sb.choke_mm_fmt}~мм \quad
-\textbf{Источник:} \VAR{sb.source_label}
+\textbf{\BLOCK{ if _lang == 'en' }As of:\BLOCK{ else }На дату:\BLOCK{ endif }} \VAR{sb.anchor} \quad
+\textbf{\BLOCK{ if _lang == 'en' }Choke:\BLOCK{ else }Штуцер:\BLOCK{ endif }} \VAR{sb.choke_mm_fmt}~\BLOCK{ if _lang == 'en' }mm\BLOCK{ else }мм\BLOCK{ endif } \quad
+\textbf{\BLOCK{ if _lang == 'en' }Source:\BLOCK{ else }Источник:\BLOCK{ endif }} \VAR{sb.source_label}
 
-\textbf{Индекс нестабильности:} I = \VAR{sb.index_I_fmt}~/~100 \quad
-\textbf{Стабильна:} \VAR{sb.L_star}~дн. \quad
-\textbf{Вывод:} \VAR{sb.level_label}
+\textbf{\BLOCK{ if _lang == 'en' }Instability index:\BLOCK{ else }Индекс нестабильности:\BLOCK{ endif }} I = \VAR{sb.index_I_fmt}~/~100 \quad
+\textbf{\BLOCK{ if _lang == 'en' }Stable:\BLOCK{ else }Стабильна:\BLOCK{ endif }} \VAR{sb.L_star}~\BLOCK{ if _lang == 'en' }days\BLOCK{ else }дн.\BLOCK{ endif } \quad
+\textbf{\BLOCK{ if _lang == 'en' }Conclusion:\BLOCK{ else }Вывод:\BLOCK{ endif }} \VAR{sb.level_label}
 
-{\scriptsize Окна назад: динамика \VAR{sb.win_trend}~сут, простои \VAR{sb.win_downtime}~сут,
-отклик дебита после остановки --- вся история.}
+{\scriptsize \BLOCK{ if _lang == 'en' }Look-back windows: dynamics \VAR{sb.win_trend}~days, downtime \VAR{sb.win_downtime}~days, flow-rate response after shutdown --- entire history.\BLOCK{ else }Окна назад: динамика \VAR{sb.win_trend}~сут, простои \VAR{sb.win_downtime}~сут,
+отклик дебита после остановки --- вся история.\BLOCK{ endif }}
 \BLOCK{ if sb.parts.description and sb.comment }
 
 {\itshape \VAR{sb.comment}\par}
@@ -1182,8 +1182,8 @@ $\triangleright$ \VAR{w}\\
 \includegraphics[width=0.78\textwidth,keepaspectratio]{\VAR{plotly_charts[k_sr]}}
 \end{center}
 \vspace{0.1em}
-{\scriptsize \textbf{\VAR{_FIG}~2.\VAR{_sub_idx}.1.} Роза нестабильности (7 параметров;
-центр = стабильно, красный лепесток наружу за порог 50 = тревога).}
+{\scriptsize \textbf{\VAR{_FIG}~2.\VAR{_sub_idx}.1.} \BLOCK{ if _lang == 'en' }Instability rose (7 parameters; centre = stable, a red petal outwards beyond the threshold of 50 = alarm).\BLOCK{ else }Роза нестабильности (7 параметров;
+центр = стабильно, красный лепесток наружу за порог 50 = тревога).\BLOCK{ endif }}
 
 \vspace{0.4em}
 \BLOCK{ endif }
@@ -1191,19 +1191,19 @@ $\triangleright$ \VAR{w}\\
 \begin{center}
 \includegraphics[width=0.92\textwidth,keepaspectratio]{\VAR{plotly_charts[k_sb]}}
 \end{center}
-{\scriptsize \textbf{\VAR{_FIG}~2.\VAR{_sub_idx}.2.} Вклад каждого параметра в индекс I
-(вклад = вес × значение лепестка).}
+{\scriptsize \textbf{\VAR{_FIG}~2.\VAR{_sub_idx}.2.} \BLOCK{ if _lang == 'en' }Contribution of each parameter to the index I (contribution = weight × petal value).\BLOCK{ else }Вклад каждого параметра в индекс I
+(вклад = вес × значение лепестка).\BLOCK{ endif }}
 \BLOCK{ endif }
 
 \BLOCK{ if sb.parts.metrics_table }
 \vspace{0.5em}
-{\scriptsize \textbf{\VAR{_TAB}~2.\VAR{_sub_idx}.1.} Параметры нестабильности, веса и вклады.}
+{\scriptsize \textbf{\VAR{_TAB}~2.\VAR{_sub_idx}.1.} \BLOCK{ if _lang == 'en' }Instability parameters, weights and contributions.\BLOCK{ else }Параметры нестабильности, веса и вклады.\BLOCK{ endif }}
 \vspace{0.2em}
 
 {\scriptsize
 \begin{tabularx}{\textwidth}{|X|R{2.0cm}|R{1.2cm}|R{1.4cm}|l|}
 \hline
-\textbf{Параметр} & \textbf{Значение} & \textbf{Вес} & \textbf{Вклад} & \textbf{Зона} \\
+\textbf{\BLOCK{ if _lang == 'en' }Parameter\BLOCK{ else }Параметр\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }Value\BLOCK{ else }Значение\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }Weight\BLOCK{ else }Вес\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }Contribution\BLOCK{ else }Вклад\BLOCK{ endif }} & \textbf{\BLOCK{ if _lang == 'en' }Zone\BLOCK{ else }Зона\BLOCK{ endif }} \\
 \hline
 %% for mr in sb.metric_rows
 \VAR{mr.label} & \VAR{mr.value_fmt} & \VAR{mr.weight_fmt} & \VAR{mr.actual_fmt} & \VAR{mr.zone} \\
@@ -1215,15 +1215,15 @@ $\triangleright$ \VAR{w}\\
 
 \vspace{0.2em}
 {\scriptsize
-\textit{Как читать:} каждый параметр --- отклонение режима от идеального стабильного
+\BLOCK{ if _lang == 'en' }\textit{How to read:} each parameter is the deviation of the regime from an ideal stable one (0 = calm, 100 = maximum instability). A green petal inwards --- calm, a red one outwards beyond the threshold of 50 --- alarm. I is the weighted sum; L* is the length of the current stable period.\BLOCK{ else }\textit{Как читать:} каждый параметр --- отклонение режима от идеального стабильного
 (0 = спокоен, 100 = максимум нестабильности). Зелёный лепесток внутрь --- спокоен,
 красный наружу за порог 50 --- тревога. I --- взвешенная сумма; L* --- длина текущего
-стабильного периода.}
+стабильного периода.\BLOCK{ endif }}
 
 % ── Пер-параметрные пояснения (parity с HTML descrHtml) ──
 \BLOCK{ if sb.parts.descriptions and sb.descr_rows and sb.descr_rows|length > 0 }
 \vspace{0.3em}
-{\scriptsize \textbf{Описание параметров:}\par
+{\scriptsize \textbf{\BLOCK{ if _lang == 'en' }Parameter descriptions:\BLOCK{ else }Описание параметров:\BLOCK{ endif }}\par
 %% for dr in sb.descr_rows
 \textbf{\VAR{dr.label}.} \VAR{dr.text}\par
 %% endfor
@@ -1237,7 +1237,7 @@ $\triangleright$ \VAR{w}\\
 % ── Рекомендации (ТПАВ): редактируемый текст; пусто в режиме оценки ПАВ. parity с HTML recHtml ──
 \BLOCK{ if sb.parts.recommendation and sb.recommendation_tex }
 \vspace{0.3em}
-{\footnotesize \textbf{Рекомендации:}\par \VAR{sb.recommendation_tex}\par}
+{\footnotesize \textbf{\BLOCK{ if _lang == 'en' }Recommendations:\BLOCK{ else }Рекомендации:\BLOCK{ endif }}\par \VAR{sb.recommendation_tex}\par}
 \BLOCK{ endif }
 
 \BLOCK{ if sb.parts.suffix_note and sb.suffix_note_tex }
@@ -1310,7 +1310,7 @@ $\triangleright$ \VAR{w}\\
 {\footnotesize
 \textbf{Период наблюдения:} \VAR{observation.date_from}~---~\VAR{observation.date_to} (\VAR{observation.duration_days}~сут.).
 \BLOCK{ if observation.choke_label }
-\quad \textbf{Штуцер:} \VAR{observation.choke_label}.
+\quad \textbf{\BLOCK{ if _lang == 'en' }Choke:\BLOCK{ else }Штуцер:\BLOCK{ endif }} \VAR{observation.choke_label}.
 \BLOCK{ endif }
 \BLOCK{ if observation.description }
 
@@ -1446,7 +1446,7 @@ $C_3 = 286{,}95$~--- эмпирические константы.
 
 \vspace{0.4em}
 
-{\footnotesize\textbf{Ключевые показатели за период B2}}
+{\footnotesize\textbf{\BLOCK{ if _lang == 'en' }Key indicators for the period\BLOCK{ else }Ключевые показатели за период\BLOCK{ endif } B2}}
 
 \vspace{0.3em}
 % Плитки метрик (как в §3.3.1 «Анализ наблюдения») — единый стиль kmTile.
@@ -1454,24 +1454,24 @@ $C_3 = 286{,}95$~--- эмпирические константы.
 \setlength{\fboxsep}{4pt}\setlength{\fboxrule}{0.6pt}%
 \noindent%
 \kmTile{Q ФАКТИЧЕСКИЙ}%
-  {\VAR{b2_tile.q_total_avg_fmt}~{\tiny\color{tilesub}ср.}}%
-  {\VAR{b2_tile.q_total_median_fmt}~{\tiny\color{tilesub}мед.}}%
-  {тыс.м$^3$/сут}{}\hfill%
+  {\VAR{b2_tile.q_total_avg_fmt}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }avg\BLOCK{ else }ср.\BLOCK{ endif }}}%
+  {\VAR{b2_tile.q_total_median_fmt}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }med\BLOCK{ else }мед.\BLOCK{ endif }}}%
+  {\BLOCK{ if _lang == 'en' }10$^3$ m$^3$/day\BLOCK{ else }тыс.м$^3$/сут\BLOCK{ endif }}{}\hfill%
 \kmTile{$\Delta$P}%
-  {\VAR{b2_tile.dp_avg_fmt}~{\tiny\color{tilesub}ср.}}%
-  {\VAR{b2_tile.dp_median_fmt}~{\tiny\color{tilesub}мед.}}%
-  {кгс/см$^2$}{}\hfill%
-\kmTile{P УСТЬЕ / ШЛЕЙФ}%
+  {\VAR{b2_tile.dp_avg_fmt}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }avg\BLOCK{ else }ср.\BLOCK{ endif }}}%
+  {\VAR{b2_tile.dp_median_fmt}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }med\BLOCK{ else }мед.\BLOCK{ endif }}}%
+  {\BLOCK{ if _lang == 'en' }kgf/cm$^2$\BLOCK{ else }кгс/см$^2$\BLOCK{ endif }}{}\hfill%
+\kmTile{\BLOCK{ if _lang == 'en' }P WELLHEAD / FLOWLINE\BLOCK{ else }P УСТЬЕ / ШЛЕЙФ\BLOCK{ endif }}%
   {\VAR{b2_tile.p_wellhead_median_fmt}~{\tiny\color{tilesub}устье}}%
   {\VAR{b2_tile.p_flowline_median_fmt}~{\tiny\color{tilesub}шлейф}}%
-  {кгс/см$^2$}{}\hfill%
-\kmTile{ПРОСТОЙ}%
+  {\BLOCK{ if _lang == 'en' }kgf/cm$^2$\BLOCK{ else }кгс/см$^2$\BLOCK{ endif }}{}\hfill%
+\kmTile{\BLOCK{ if _lang == 'en' }DOWNTIME\BLOCK{ else }ПРОСТОЙ\BLOCK{ endif }}%
   {\VAR{b2_tile.shutdown_min_total}~{\tiny\color{tilesub}мин}}%
-  {\VAR{b2_tile.shutdown_hours_fmt}~{\tiny\color{tilesub}часов}}%
+  {\VAR{b2_tile.shutdown_hours_fmt}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }hours\BLOCK{ else }часов\BLOCK{ endif }}}%
   {}{}%
 \vspace{0.6em}
 
-{\scriptsize\itshape \VAR{_TAB}~3.2. Ключевые показатели за период B2: ср. --- среднее, мед. --- медиана; простой --- суммарное время остановок.}
+{\scriptsize\itshape \VAR{_TAB}~3.2. \BLOCK{ if _lang == 'en' }Key indicators for the period\BLOCK{ else }Ключевые показатели за период\BLOCK{ endif } B2: ср. --- среднее, мед. --- медиана; простой --- суммарное время остановок.}
 \vspace{0.4em}
 
 % ── 3 графика плитки: Plotly (как §3.3) или matplotlib-фолбэк ──
@@ -1862,17 +1862,17 @@ $\Delta\,\%$ --- то же относительно базы. Положител
 {\footnotesize \textbf{Период:} \VAR{ob.date_from}~--~\VAR{ob.date_to} (\VAR{ob.days}~сут.). Источник --- данные датчиков давления (UniTool). Базовый период наблюдения (B1) --- эталон для сравнения последующих периодов.}
 
 \vspace{0.4em}
-{\footnotesize\textbf{Ключевые показатели за период}}
+{\footnotesize\textbf{\BLOCK{ if _lang == 'en' }Key indicators for the period\BLOCK{ else }Ключевые показатели за период\BLOCK{ endif }}}
 
 \vspace{0.3em}
 \setlength{\kmTileWidth}{0.176\textwidth}%
 \setlength{\fboxsep}{4pt}\setlength{\fboxrule}{0.6pt}%
 \noindent%
-\kmTile{Q}{\VAR{ob.b_q.mean}~{\tiny\color{tilesub}ср.}}{\VAR{ob.b_q.median}~{\tiny\color{tilesub}мед.}}{тыс.м$^3$/сут}{}\hfill%
-\kmTile{$\Delta$P}{\VAR{ob.b_dp.mean}~{\tiny\color{tilesub}ср.}}{\VAR{ob.b_dp.median}~{\tiny\color{tilesub}мед.}}{кгс/см$^2$}{}\hfill%
-\kmTile{P УСТЬЕ}{\VAR{ob.b_ptube.mean}~{\tiny\color{tilesub}ср.}}{\VAR{ob.b_ptube.median}~{\tiny\color{tilesub}мед.}}{кгс/см$^2$}{}\hfill%
-\kmTile{P ШЛЕЙФ}{\VAR{ob.b_pline.mean}~{\tiny\color{tilesub}ср.}}{\VAR{ob.b_pline.median}~{\tiny\color{tilesub}мед.}}{кгс/см$^2$}{}\hfill%
-\kmTile{ПРОСТОЙ}{\VAR{ob.downtime_hours_fmt}~{\tiny\color{tilesub}ч}}{\VAR{ob.downtime_pct_fmt}\,\%~{\tiny\color{tilesub}периода}}{КИВ}{}%
+\kmTile{Q}{\VAR{ob.b_q.mean}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }avg\BLOCK{ else }ср.\BLOCK{ endif }}}{\VAR{ob.b_q.median}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }med\BLOCK{ else }мед.\BLOCK{ endif }}}{\BLOCK{ if _lang == 'en' }10$^3$ m$^3$/day\BLOCK{ else }тыс.м$^3$/сут\BLOCK{ endif }}{}\hfill%
+\kmTile{$\Delta$P}{\VAR{ob.b_dp.mean}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }avg\BLOCK{ else }ср.\BLOCK{ endif }}}{\VAR{ob.b_dp.median}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }med\BLOCK{ else }мед.\BLOCK{ endif }}}{\BLOCK{ if _lang == 'en' }kgf/cm$^2$\BLOCK{ else }кгс/см$^2$\BLOCK{ endif }}{}\hfill%
+\kmTile{P УСТЬЕ}{\VAR{ob.b_ptube.mean}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }avg\BLOCK{ else }ср.\BLOCK{ endif }}}{\VAR{ob.b_ptube.median}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }med\BLOCK{ else }мед.\BLOCK{ endif }}}{\BLOCK{ if _lang == 'en' }kgf/cm$^2$\BLOCK{ else }кгс/см$^2$\BLOCK{ endif }}{}\hfill%
+\kmTile{P ШЛЕЙФ}{\VAR{ob.b_pline.mean}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }avg\BLOCK{ else }ср.\BLOCK{ endif }}}{\VAR{ob.b_pline.median}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }med\BLOCK{ else }мед.\BLOCK{ endif }}}{\BLOCK{ if _lang == 'en' }kgf/cm$^2$\BLOCK{ else }кгс/см$^2$\BLOCK{ endif }}{}\hfill%
+\kmTile{\BLOCK{ if _lang == 'en' }DOWNTIME\BLOCK{ else }ПРОСТОЙ\BLOCK{ endif }}{\VAR{ob.downtime_hours_fmt}~{\tiny\color{tilesub}ч}}{\VAR{ob.downtime_pct_fmt}\,\%~{\tiny\color{tilesub}периода}}{КИВ}{}%
 
 \vspace{0.7em}
 \BLOCK{ if ob.show_metrics_baseline }
@@ -1950,17 +1950,17 @@ $P_\text{лин}$, кгс/см$^2$   & \VAR{ob.b_pline.mean} & \VAR{ob.b_pline.m
 {\footnotesize \textbf{Период:} \VAR{ob.date_from}~--~\VAR{ob.date_to} (\VAR{ob.days}~сут.). Источник --- данные датчиков давления (UniTool).}
 
 \vspace{0.4em}
-{\footnotesize\textbf{Ключевые показатели за период}}
+{\footnotesize\textbf{\BLOCK{ if _lang == 'en' }Key indicators for the period\BLOCK{ else }Ключевые показатели за период\BLOCK{ endif }}}
 
 \vspace{0.3em}
 \setlength{\kmTileWidth}{0.176\textwidth}%
 \setlength{\fboxsep}{4pt}\setlength{\fboxrule}{0.6pt}%
 \noindent%
-\kmTile{Q}{\VAR{ob.p_q_mean_fmt}~{\tiny\color{tilesub}ср.}}{\VAR{ob.p_q_med_fmt}~{\tiny\color{tilesub}мед.}}{тыс.м$^3$/сут}{}\hfill%
-\kmTile{$\Delta$P}{\VAR{ob.p_dp_mean_fmt}~{\tiny\color{tilesub}ср.}}{\VAR{ob.p_dp_med_fmt}~{\tiny\color{tilesub}мед.}}{кгс/см$^2$}{}\hfill%
-\kmTile{P УСТЬЕ}{\VAR{ob.p_ptube_med_fmt}~{\tiny\color{tilesub}мед.}}{}{кгс/см$^2$}{}\hfill%
-\kmTile{P ШЛЕЙФ}{\VAR{ob.p_pline_med_fmt}~{\tiny\color{tilesub}мед.}}{}{кгс/см$^2$}{}\hfill%
-\kmTile{ПРОСТОЙ}{\VAR{ob.p_downtime_hours_fmt}~{\tiny\color{tilesub}ч}}{\VAR{ob.p_downtime_pct_fmt}\,\%~{\tiny\color{tilesub}периода}}{}{}%
+\kmTile{Q}{\VAR{ob.p_q_mean_fmt}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }avg\BLOCK{ else }ср.\BLOCK{ endif }}}{\VAR{ob.p_q_med_fmt}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }med\BLOCK{ else }мед.\BLOCK{ endif }}}{\BLOCK{ if _lang == 'en' }10$^3$ m$^3$/day\BLOCK{ else }тыс.м$^3$/сут\BLOCK{ endif }}{}\hfill%
+\kmTile{$\Delta$P}{\VAR{ob.p_dp_mean_fmt}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }avg\BLOCK{ else }ср.\BLOCK{ endif }}}{\VAR{ob.p_dp_med_fmt}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }med\BLOCK{ else }мед.\BLOCK{ endif }}}{\BLOCK{ if _lang == 'en' }kgf/cm$^2$\BLOCK{ else }кгс/см$^2$\BLOCK{ endif }}{}\hfill%
+\kmTile{P УСТЬЕ}{\VAR{ob.p_ptube_med_fmt}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }med\BLOCK{ else }мед.\BLOCK{ endif }}}{}{\BLOCK{ if _lang == 'en' }kgf/cm$^2$\BLOCK{ else }кгс/см$^2$\BLOCK{ endif }}{}\hfill%
+\kmTile{P ШЛЕЙФ}{\VAR{ob.p_pline_med_fmt}~{\tiny\color{tilesub}\BLOCK{ if _lang == 'en' }med\BLOCK{ else }мед.\BLOCK{ endif }}}{}{\BLOCK{ if _lang == 'en' }kgf/cm$^2$\BLOCK{ else }кгс/см$^2$\BLOCK{ endif }}{}\hfill%
+\kmTile{\BLOCK{ if _lang == 'en' }DOWNTIME\BLOCK{ else }ПРОСТОЙ\BLOCK{ endif }}{\VAR{ob.p_downtime_hours_fmt}~{\tiny\color{tilesub}ч}}{\VAR{ob.p_downtime_pct_fmt}\,\%~{\tiny\color{tilesub}периода}}{}{}%
 
 \vspace{0.7em}
 \BLOCK{ if ob.show_metrics_period }
@@ -2164,7 +2164,7 @@ $\Delta P$, кгс/см$^2$         & \VAR{ob.p_dp_mean_fmt} & \VAR{ob.p_dp_med_
 
 %# ── Метрики: плитки (как в Адаптации) + полная таблица + рабочее время/продувки ──
 \vspace{0.2em}
-{\footnotesize\textbf{Ключевые показатели за период}}
+{\footnotesize\textbf{\BLOCK{ if _lang == 'en' }Key indicators for the period\BLOCK{ else }Ключевые показатели за период\BLOCK{ endif }}}
 \vspace{0.3em}
 
 % 8 плиток в 2 ряда (как в HTML metrics_tiles): Q факт./Q медиана/ΔP ср./ΔP мед.

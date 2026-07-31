@@ -2611,7 +2611,7 @@ def _safe_num(v) -> float | None:
         return None
 
 
-def _build_chart_captions(analysis: dict) -> dict[str, str]:
+def _build_chart_captions(analysis: dict, lang: str = "ru") -> dict[str, str]:
     """Короткие динамические подписи к 4 графикам §2 PDF-отчёта.
 
     Возвращает dict {pressures, dp, flow_dt, monthly} → строка-предложение
@@ -2619,50 +2619,74 @@ def _build_chart_captions(analysis: dict) -> dict[str, str]:
     LaTeX-команд: дополнительное экранирование происходит в роутере.
     """
     out: dict[str, str] = {}
+    _en = (lang == "en")
 
     # Pressures
     pieces: list[str] = []
     if analysis.get("p_wellhead_median") is not None:
-        pieces.append(f"P устья мед. {analysis['p_wellhead_median']:.1f}")
+        pieces.append((f"Wellhead P med. {analysis['p_wellhead_median']:.1f}" if _en
+                       else f"P устья мед. {analysis['p_wellhead_median']:.1f}"))
     if analysis.get("p_flowline_median") is not None:
-        pieces.append(f"P шлейфа мед. {analysis['p_flowline_median']:.1f}")
+        pieces.append((f"Flowline P med. {analysis['p_flowline_median']:.1f}" if _en
+                       else f"P шлейфа мед. {analysis['p_flowline_median']:.1f}"))
     if pieces:
         out["pressures"] = (
-            "Динамика устьевого, затрубного, линейного и статического давлений "
-            "по суткам. " + ", ".join(pieces) + " кгс/см²."
+            ("Daily dynamics of wellhead, annulus, flowline and static pressures. "
+             if _en else
+             "Динамика устьевого, затрубного, линейного и статического давлений по суткам. ")
+            + ", ".join(pieces) + (" kgf/cm²." if _en else " кгс/см².")
         )
 
     # ΔP
     if analysis.get("dp_median") is not None:
         dp_med = analysis["dp_median"]; dp_avg = analysis.get("dp_avg")
         avg_part = (f", ср. {dp_avg:.2f}" if dp_avg is not None else "")
-        out["dp"] = (
-            f"Перепад давления по суткам (устье минус линия). "
-            f"Мед. {dp_med:.2f}{avg_part} кгс/см². "
-            f"Рост перепада — признак улучшения работы скважины "
-            f"(рост дебита, более стабильный режим)."
-        )
+        if _en:
+            avg_part_en = (f", avg {dp_avg:.2f}" if dp_avg is not None else "")
+            out["dp"] = (
+                f"Daily differential pressure (wellhead minus line). "
+                f"Med. {dp_med:.2f}{avg_part_en} kgf/cm². "
+                f"A rising differential is a sign of improved well performance "
+                f"(higher flow rate, a more stable regime)."
+            )
+        else:
+            out["dp"] = (
+                f"Перепад давления по суткам (устье минус линия). "
+                f"Мед. {dp_med:.2f}{avg_part} кгс/см². "
+                f"Рост перепада — признак улучшения работы скважины "
+                f"(рост дебита, более стабильный режим)."
+            )
 
     # Flow + downtime (с помесячными пунктирными линиями тренда Q)
     pieces = []
     if analysis.get("q_total_avg") is not None:
-        pieces.append(f"среднее Q общий {analysis['q_total_avg']:.1f}")
+        pieces.append((f"average total Q {analysis['q_total_avg']:.1f}" if _en
+                       else f"среднее Q общий {analysis['q_total_avg']:.1f}"))
     if analysis.get("q_working_avg") is not None:
-        pieces.append(f"среднее Q рабочий {analysis['q_working_avg']:.1f}")
+        pieces.append((f"average operating Q {analysis['q_working_avg']:.1f}" if _en
+                       else f"среднее Q рабочий {analysis['q_working_avg']:.1f}"))
     sd_total = analysis.get("shutdown_min_total") or 0
     sd_days = analysis.get("shutdown_days_count") or 0
     if pieces:
         cap = (
-            "Линиями — Q общий и рабочий (левая ось), барами — простой "
-            "в мин/сут (правая ось). Пунктир — линия линейной регрессии "
-            "(тренд) ПО КАЖДОМУ КАЛЕНДАРНОМУ МЕСЯЦУ отдельно; число рядом с линией — "
-            "наклон, тыс.м³/сут за день. " + ", ".join(pieces) + " тыс.м³/сут."
+            ("Lines — total and operating Q (left axis), bars — downtime in min/day "
+             "(right axis). Dashed — the linear regression line (trend) FOR EACH "
+             "CALENDAR MONTH separately; the number next to the line is the slope, "
+             "10³ m³/day per day. " if _en else
+             "Линиями — Q общий и рабочий (левая ось), барами — простой "
+             "в мин/сут (правая ось). Пунктир — линия линейной регрессии "
+             "(тренд) ПО КАЖДОМУ КАЛЕНДАРНОМУ МЕСЯЦУ отдельно; число рядом с линией — "
+             "наклон, тыс.м³/сут за день. ")
+            + ", ".join(pieces) + (" 10³ m³/day." if _en else " тыс.м³/сут.")
         )
         if sd_total > 0:
-            cap += (f" Простой суммарно {sd_total:.0f} мин "
-                    f"(~{sd_total/60:.1f} ч за {sd_days} сут.).")
+            cap += ((f" Total downtime {sd_total:.0f} min "
+                     f"(~{sd_total/60:.1f} h over {sd_days} days).") if _en else
+                    (f" Простой суммарно {sd_total:.0f} мин "
+                     f"(~{sd_total/60:.1f} ч за {sd_days} сут.)."))
         else:
-            cap += " Простоев за период не зафиксировано."
+            cap += (" No downtime was recorded during the period." if _en
+                    else " Простоев за период не зафиксировано.")
         # Помесячные тренды Q общ. — короткая сводка (если months есть)
         months = analysis.get("months") or []
         per_month = []
@@ -2672,17 +2696,22 @@ def _build_chart_captions(analysis: dict) -> dict[str, str]:
             if slope is not None and label:
                 per_month.append(f"{label} {slope:+.2f}")
         if per_month:
-            cap += " Помесячный наклон Q общ.: " + "; ".join(per_month) + "."
+            cap += ((" Monthly slope of total Q: " if _en
+                     else " Помесячный наклон Q общ.: ") + "; ".join(per_month) + ".")
         out["flow_dt"] = cap
 
     # Monthly bars
     months = analysis.get("months") or []
     if months:
         out["monthly"] = (
-            f"Помесячные значения Q общ. и Q раб. (среднее и медиана) — "
-            f"{len(months)} мес. в выборке. Медиана устойчивее к выбросам "
-            f"и простоям, поэтому даёт более «спокойную» оценку режима, "
-            f"чем среднее."
+            (f"Monthly values of total and operating Q (mean and median) — "
+             f"{len(months)} months in the sample. The median is more robust to "
+             f"outliers and downtime, so it gives a «calmer» estimate of the regime "
+             f"than the mean." ) if _en else
+            (f"Помесячные значения Q общ. и Q раб. (среднее и медиана) — "
+             f"{len(months)} мес. в выборке. Медиана устойчивее к выбросам "
+             f"и простоям, поэтому даёт более «спокойную» оценку режима, "
+             f"чем среднее.")
         )
 
     return out
@@ -3192,6 +3221,18 @@ def _enrich_period_with_customer_data(
     # describe — из snapshot если есть, иначе пересчитываем
     if snap.get("describe"):
         analysis["describe"] = snap["describe"]
+        # Подписи строк заморожены по-русски; для EN подменяем по ключу param
+        # (числа из снапшота не трогаем).
+        if report_lang == "en":
+            try:
+                from backend.services.customer_daily_service import _param_labels
+                _pl = _param_labels("en")
+                analysis["describe"] = [
+                    dict(r, label=_pl.get(r.get("param"), r.get("label")))
+                    for r in (snap["describe"] or [])
+                ]
+            except Exception:
+                log.exception("describe labels(en) failed")
     else:
         try:
             analysis["describe"] = describe_well_period(df, lang=report_lang) or []
@@ -3202,6 +3243,15 @@ def _enrich_period_with_customer_data(
     # monthly + monthly_desc — из snapshot если есть, иначе пересчитываем
     if snap.get("monthly"):
         analysis["months"] = snap["monthly"]
+        if report_lang == "en":
+            try:
+                from backend.services.customer_daily_service import _month_label
+                analysis["months"] = [
+                    dict(m, month_label=_month_label(m.get("month_label") or "", "en"))
+                    for m in (snap["monthly"] or [])
+                ]
+            except Exception:
+                log.exception("month labels(en) failed")
         # Текст в снапшоте заморожен по-русски. Для EN пересобираем ТЕКСТ из тех
         # же замороженных чисел (snapshot-only не нарушается: пересчёта из сырых
         # данных нет) — иначе английский отчёт содержит русские абзацы.
@@ -3246,7 +3296,7 @@ def _enrich_period_with_customer_data(
 
     # Динамические подписи графиков (короткие, с числами для PDF-caption).
     try:
-        analysis["chart_captions"] = _build_chart_captions(analysis)
+        analysis["chart_captions"] = _build_chart_captions(analysis, report_lang)
     except Exception:
         log.exception("chart captions build failed")
         analysis["chart_captions"] = {}
@@ -3301,12 +3351,12 @@ def _enrich_period_with_customer_data(
     # (по 1-2 графика в ряду). Зависит от parts.* и chart_paths.
     analysis["chart_grid_rows"] = _build_chart_grid_rows(
         analysis.get("parts") or {}, chart_paths,
-        analysis.get("chart_captions") or {},
+        analysis.get("chart_captions") or {}, report_lang,
     )
 
 
 def _build_chart_grid_rows(
-    parts: dict, chart_paths: dict, chart_captions: dict,
+    parts: dict, chart_paths: dict, chart_captions: dict, lang: str = "ru",
 ) -> list[list[dict]]:
     """Готовит адаптивную сетку графиков для LaTeX-шаблона.
 
@@ -3324,12 +3374,17 @@ def _build_chart_grid_rows(
     Этим решается проблема «дырки в 2×2 при отключении графика»:
     раскладка адаптируется под количество включённых.
     """
-    labels = {
+    labels = ({
+        "pressures": "Pressures, kgf/cm²",
+        "dp":        "Differential pressure, kgf/cm²",
+        "flow_dt":   "Flow rates and downtime",
+        "monthly":   "By month: Q",
+    } if lang == "en" else {
         "pressures": "Давления, кгс/см²",
         "dp":        "Перепад давления, кгс/см²",
         "flow_dt":   "Дебиты и простой",
         "monthly":   "Помесячно: Q",
-    }
+    })
     part_keys = {
         "pressures": "pressures_chart",
         "dp":        "dp_chart",
@@ -4582,7 +4637,7 @@ def collect_report_data(
                     )
                 # Роза НЕСТАБИЛЬНОСТИ (графики через Plotly, как в гл. Адаптация).
                 stability_blocks_fmt = [
-                    _format_stability_block(sb)
+                    _format_stability_block(sb, report_lang)
                     for sb in stability_blocks_input
                 ]
                 # PLAN B — Сегментный анализ: отдельный подраздел.
@@ -6268,6 +6323,19 @@ def _format_baseline_tile(
 # Дефолтный текст блока «Рекомендации (ТПАВ)» для анализа нестабильности.
 # ЗЕРКАЛО: backend/static/js/chapter_render.js (STABILITY_RECOMMENDATION_DEFAULT) и
 # backend/templates/customer_daily.html (префилл textarea). Менять — во всех трёх.
+STABILITY_RECOMMENDATION_DEFAULT_EN = (
+    "Based on the assessment of the instability criteria, the well is recommended for "
+    "monitoring in order to determine the feasibility of optimisation works.\n"
+    "To do so it is necessary to:\n"
+    "1. Install an SMOD monitoring system recording wellhead parameters — wellhead "
+    "(tubing) pressure and line pressure downstream of the choke (flowline).\n"
+    "2. Perform a detailed analysis and comparison of the data obtained: assess the key "
+    "flow-rate parameters taking into account the actual operating time of the well.\n"
+    "3. Based on the comparison of actual data, take a final decision on the feasibility "
+    "of adaptation works using surfactant technology for this well."
+)
+
+
 STABILITY_RECOMMENDATION_DEFAULT = (
     "По результатам оценки критериев нестабильности скважина рекомендуется к постановке "
     "на наблюдение для сбора фактических данных о режимах работы.\n\n"
@@ -6282,7 +6350,7 @@ STABILITY_RECOMMENDATION_DEFAULT = (
 )
 
 
-def _format_stability_block(b: dict) -> dict:
+def _format_stability_block(b: dict, report_lang: str = "ru") -> dict:
     """Готовит блок kind='stability_rose' под LaTeX. Графики — через Plotly
     (plotly_png_service снимает диви prev-{id}-strose / -strosebar), matplotlib
     НЕ используется. Снимок: см. stability_rose_service.compute_stability_rose.
@@ -6293,7 +6361,15 @@ def _format_stability_block(b: dict) -> dict:
     block_id = b.get("block_id") or "x"
 
     AX = ("trend", "rough", "cyc", "dp", "uplift", "freq", "purge")
+    # Подписи и описания в снапшоте заморожены по-русски; для EN берём зеркала
+    # из stability_rose_service по тем же 7 ключам осей (пересчёта данных нет).
     labels = snap.get("labels") or {}
+    if report_lang == "en":
+        try:
+            from backend.services import stability_rose_service as _srs
+            labels = _srs.labels("en")
+        except Exception:
+            log.exception("stability labels(en) failed")
     petals = snap.get("petals") or {}
     weights = snap.get("weights") or {}
     contrib = snap.get("contributions") or {}
@@ -6301,8 +6377,12 @@ def _format_stability_block(b: dict) -> dict:
     metric_rows = []
     for k in AX:
         v = petals.get(k)
-        zone = ("нет данных" if v is None
-                else "спокоен" if v < 33 else "внимание" if v < 66 else "тревога")
+        if report_lang == "en":
+            zone = ("no data" if v is None
+                    else "calm" if v < 33 else "attention" if v < 66 else "alarm")
+        else:
+            zone = ("нет данных" if v is None
+                    else "спокоен" if v < 33 else "внимание" if v < 66 else "тревога")
         metric_rows.append({
             "label":      _tex_escape(str(labels.get(k, k))),
             "value_fmt":  "—" if v is None else f"{float(v):.0f}",
@@ -6321,7 +6401,9 @@ def _format_stability_block(b: dict) -> dict:
     # Рекомендации (ТПАВ): редактируемый текст (params.recommendation), при пустом —
     # дефолт. Только для режима нестабильности (кандидат), не для оценки ПАВ.
     # Parity с chapter_render.js (recHtml в ветке stability_rose).
-    _rec_raw = str(p.get("recommendation") or "").strip() or STABILITY_RECOMMENDATION_DEFAULT
+    _rec_default = (STABILITY_RECOMMENDATION_DEFAULT_EN if report_lang == "en"
+                    else STABILITY_RECOMMENDATION_DEFAULT)
+    _rec_raw = str(p.get("recommendation") or "").strip() or _rec_default
     if snap.get("analysis_mode") == "effectiveness":
         recommendation_tex = ""
     else:
@@ -6337,41 +6419,68 @@ def _format_stability_block(b: dict) -> dict:
 
     # Пер-параметрные пояснения (parity с HTML descrHtml в chapter_render.js).
     descr = snap.get("descriptions") or {}
+    if report_lang == "en":
+        try:
+            from backend.services import stability_rose_service as _srs
+            descr = {k: v for k, v in _srs.descriptions("en").items() if descr.get(k)}
+        except Exception:
+            log.exception("stability descriptions(en) failed")
     descr_rows = [
         {"label": _tex_escape(str(labels.get(k, k))), "text": _tex_escape(str(descr.get(k) or ""))}
         for k in AX if descr.get(k)
     ]
 
     # Переходной/вводный блок «Назначение и метод» (parity с methodHtml в HTML).
-    _src_lbl = "LoRa (минутные)" if snap.get("source") == "lora" else "УзКорГаз (суточные)"
+    _en = (report_lang == "en")
+    _src_lbl = (("LoRa (minute)" if _en else "LoRa (минутные)") if snap.get("source") == "lora"
+                else ("UzKorGaz (daily)" if _en else "УзКорГаз (суточные)"))
     _wt = int(w.get("trend_days") or 30)
     _wd = int(w.get("downtime_days") or 90)
-    method_note_tex = (
-        r"\textbf{Назначение и метод.} Для анализа стабильности работы скважины и оценки "
-        r"кандидата на проведение работ по оптимизации с применением \textbf{ТПАВ} "
-        r"проводился анализ данных \textbf{" + _tex_escape(_src_lbl) + r"} по суточным "
-        r"дебитам на дату \textbf{" + _tex_escape(str(snap.get("anchor") or "—")) + r"}. "
-        r"Метод основан на выявлении признаков нестабильной работы скважины (накопление и "
-        r"периодический вынос жидкости) по фиксированным окнам наблюдения: динамика дебита "
-        r"и давлений --- \textbf{" + str(_wt) + r"}~сут, простои и продувки --- \textbf{"
-        + str(_wd) + r"}~сут, отклик дебита после остановки --- вся доступная история. "
-        r"Окна фиксированы намеренно --- чтобы результат был воспроизводим и сравним между "
-        r"скважинами и датами. По каждому из 7 параметров рассчитывается отклонение от "
-        r"стабильного режима (0 --- спокоен, 100 --- максимум нестабильности); их "
-        r"взвешенная сумма даёт индекс нестабильности \textbf{I} (0--100), а \textbf{L*} "
-        r"--- число суток устойчивой работы к указанной дате. Чем больше красных лепестков "
-        r"наружу --- тем выше вероятность, что скважина является кандидатом на обводнение "
-        r"и обработку ТПАВ."
-    )
+    if _en:
+        method_note_tex = (
+            r"\textbf{Purpose and method.} To analyse the stability of well operation and "
+            r"to assess a candidate for optimisation works using \textbf{surfactants}, "
+            r"the \textbf{" + _tex_escape(_src_lbl) + r"} data on daily flow rates as of "
+            r"\textbf{" + _tex_escape(str(snap.get("anchor") or "---")) + r"} were analysed. "
+            r"The method is based on detecting signs of unstable well operation (accumulation "
+            r"and periodic unloading of liquid) over fixed observation windows: flow-rate and "
+            r"pressure dynamics --- \textbf{" + str(_wt) + r"}~days, downtime and blowdowns "
+            r"--- \textbf{" + str(_wd) + r"}~days, flow-rate response after a shutdown --- "
+            r"the entire available history. The windows are fixed deliberately, so that the "
+            r"result is reproducible and comparable across wells and dates. For each of the 7 "
+            r"parameters the deviation from a stable regime is calculated (0 --- calm, 100 --- "
+            r"maximum instability); their weighted sum gives the instability index "
+            r"\textbf{I} (0--100), and \textbf{L*} is the number of days of stable operation "
+            r"up to the specified date. The more red petals point outwards, the higher the "
+            r"probability that the well is a candidate for water encroachment and surfactant "
+            r"treatment."
+        )
+    else:
+        method_note_tex = (
+            r"\textbf{Назначение и метод.} Для анализа стабильности работы скважины и оценки "
+            r"кандидата на проведение работ по оптимизации с применением \textbf{ТПАВ} "
+            r"проводился анализ данных \textbf{" + _tex_escape(_src_lbl) + r"} по суточным "
+            r"дебитам на дату \textbf{" + _tex_escape(str(snap.get("anchor") or "—")) + r"}. "
+            r"Метод основан на выявлении признаков нестабильной работы скважины (накопление и "
+            r"периодический вынос жидкости) по фиксированным окнам наблюдения: динамика дебита "
+            r"и давлений --- \textbf{" + str(_wt) + r"}~сут, простои и продувки --- \textbf{"
+            + str(_wd) + r"}~сут, отклик дебита после остановки --- вся доступная история. "
+            r"Окна фиксированы намеренно --- чтобы результат был воспроизводим и сравним между "
+            r"скважинами и датами. По каждому из 7 параметров рассчитывается отклонение от "
+            r"стабильного режима (0 --- спокоен, 100 --- максимум нестабильности); их "
+            r"взвешенная сумма даёт индекс нестабильности \textbf{I} (0--100), а \textbf{L*} "
+            r"--- число суток устойчивой работы к указанной дате. Чем больше красных лепестков "
+            r"наружу --- тем выше вероятность, что скважина является кандидатом на обводнение "
+            r"и обработку ТПАВ."
+        )
 
     return {
         "block_id":        b.get("block_id"),
-        "title":           _tex_escape(str(b.get("title") or "")),
+        "title":           _tex_escape(_title_en(str(b.get("title") or ""), report_lang)),
         "comment":         _tex_escape(str(b.get("comment") or "")),
         "well_number":     _tex_escape(str(snap.get("well_number") or "")),
         "anchor":          _tex_escape(str(snap.get("anchor") or "")),
-        "source_label":    _tex_escape("LoRa (минутные)" if snap.get("source") == "lora"
-                                       else "УзКорГаз (суточные)"),
+        "source_label":    _tex_escape(_src_lbl),
         "index_I_fmt":     f"{float(snap.get('index_I') or 0.0):.1f}",
         "L_star":          int(snap.get("L_star") or 0),
         "level_label":     _tex_escape(str(level_label)),
@@ -7158,7 +7267,7 @@ def _format_segment_block(
     return {
         "block_id":       block_id,
         "kind":           "segment_analysis",
-        "title":          _tex_escape(str(b.get("title") or "Сегментный анализ")),
+        "title":          _tex_escape(_title_en(str(b.get("title") or "Сегментный анализ"), report_lang)),
         "well_number":    _tex_escape(str(snap.get("well_number") or "")),
         "date_from":      _tex_escape(str(snap.get("date_from") or "")),
         "date_to":        _tex_escape(str(snap.get("date_to") or "")),

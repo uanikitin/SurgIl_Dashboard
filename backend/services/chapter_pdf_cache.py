@@ -190,9 +190,22 @@ def _well_dir(well_id: int) -> Path:
     return CACHE_ROOT / str(well_id)
 
 
-def chapter_paths(well_id: int, chapter: str) -> tuple[Path, Path]:
+def chapter_paths(well_id: int, chapter: str, profile: str = "full",
+                  brief_segments: bool = True, lang: str = "ru") -> tuple[Path, Path]:
+    """Путь кэша главы. Суффиксы profile/lang — КРИТИЧНЫ.
+
+    Без них полный, краткий RU и краткий EN пишут в ОДИН файл `<chapter>.pdf`,
+    а params_sig у них разный → каждая следующая сборка считает кэш невалидным
+    и пересобирает всё заново. Сборка трёх документов подряд превращалась в три
+    холодных прохода (~400 с каждый вместо 15 с). Схема суффиксов — как в
+    period_paths: для ("full", "ru") имя прежнее, накопленный кэш не теряется."""
     d = _well_dir(well_id)
-    return d / f"{chapter}.pdf", d / f"{chapter}.json"
+    key = chapter if profile == "full" else f"{chapter}_{profile}"
+    if profile != "full" and not brief_segments:
+        key += "_noseg"
+    if lang != "ru":
+        key += f"_{lang}"
+    return d / f"{key}.pdf", d / f"{key}.json"
 
 
 def period_paths(well_id: int, report_id: int, profile: str = "full",
@@ -259,8 +272,10 @@ def _read_meta(meta_path: Path) -> dict | None:
         return None
 
 
-def is_chapter_cache_valid(db: Session, well_id: int, chapter: str, req: dict) -> bool:
-    pdf_path, meta_path = chapter_paths(well_id, chapter)
+def is_chapter_cache_valid(db: Session, well_id: int, chapter: str, req: dict,
+                           profile: str = "full", brief_segments: bool = True,
+                           lang: str = "ru") -> bool:
+    pdf_path, meta_path = chapter_paths(well_id, chapter, profile, brief_segments, lang)
     if not pdf_path.exists() or not meta_path.exists():
         return False
     meta = _read_meta(meta_path)
@@ -284,8 +299,10 @@ def is_chapter_cache_valid(db: Session, well_id: int, chapter: str, req: dict) -
     return True
 
 
-def save_chapter_pdf(db: Session, well_id: int, chapter: str, src_pdf_path: Path, req: dict) -> None:
-    pdf_path, meta_path = chapter_paths(well_id, chapter)
+def save_chapter_pdf(db: Session, well_id: int, chapter: str, src_pdf_path: Path, req: dict,
+                     profile: str = "full", brief_segments: bool = True,
+                     lang: str = "ru") -> None:
+    pdf_path, meta_path = chapter_paths(well_id, chapter, profile, brief_segments, lang)
     pdf_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_pdf = pdf_path.with_suffix(".pdf.tmp")
     shutil.copyfile(src_pdf_path, tmp_pdf)
@@ -307,8 +324,9 @@ def save_chapter_pdf(db: Session, well_id: int, chapter: str, src_pdf_path: Path
     tmp_meta.replace(meta_path)
 
 
-def get_chapter_pdf_path(well_id: int, chapter: str) -> Path | None:
-    pdf_path, _ = chapter_paths(well_id, chapter)
+def get_chapter_pdf_path(well_id: int, chapter: str, profile: str = "full",
+                         brief_segments: bool = True, lang: str = "ru") -> Path | None:
+    pdf_path, _ = chapter_paths(well_id, chapter, profile, brief_segments, lang)
     return pdf_path if pdf_path.exists() else None
 
 

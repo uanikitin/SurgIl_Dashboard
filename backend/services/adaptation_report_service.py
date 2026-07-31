@@ -3056,6 +3056,7 @@ def _enrich_period_with_customer_data(
     analysis: dict, render_charts: bool, p_idx: int,
     block_snapshot: dict | None = None,
     chart_dir: Path | None = None,
+    report_lang: str = "ru",
 ) -> None:
     """Дополняет analysis-словарь данными со страницы /customer-daily.
 
@@ -3193,7 +3194,7 @@ def _enrich_period_with_customer_data(
         analysis["describe"] = snap["describe"]
     else:
         try:
-            analysis["describe"] = describe_well_period(df) or []
+            analysis["describe"] = describe_well_period(df, lang=report_lang) or []
         except Exception:
             log.exception("describe_well_period failed")
             analysis["describe"] = []
@@ -3201,12 +3202,23 @@ def _enrich_period_with_customer_data(
     # monthly + monthly_desc — из snapshot если есть, иначе пересчитываем
     if snap.get("monthly"):
         analysis["months"] = snap["monthly"]
-        analysis["month_descriptions"] = snap.get("monthly_desc") or []
+        # Текст в снапшоте заморожен по-русски. Для EN пересобираем ТЕКСТ из тех
+        # же замороженных чисел (snapshot-only не нарушается: пересчёта из сырых
+        # данных нет) — иначе английский отчёт содержит русские абзацы.
+        if report_lang == "en":
+            try:
+                analysis["month_descriptions"] = monthly_description(
+                    snap["monthly"], lang="en") or []
+            except Exception:
+                log.exception("monthly_description(en) failed")
+                analysis["month_descriptions"] = snap.get("monthly_desc") or []
+        else:
+            analysis["month_descriptions"] = snap.get("monthly_desc") or []
     else:
         try:
             months = monthly_stats(df) or []
             analysis["months"] = months
-            analysis["month_descriptions"] = monthly_description(months) or []
+            analysis["month_descriptions"] = monthly_description(months, lang=report_lang) or []
         except Exception:
             log.exception("monthly_stats / description failed")
             analysis.setdefault("months", [])
@@ -3215,7 +3227,7 @@ def _enrich_period_with_customer_data(
     # Динамическая сводка периода (1–2 предложения с ключевыми числами).
     try:
         analysis["period_summary"] = period_summary_text(
-            analysis, analysis.get("months") or [],
+            analysis, analysis.get("months") or [], lang=report_lang,
         )
     except Exception:
         log.exception("period_summary_text failed")
@@ -4110,6 +4122,16 @@ def collect_report_data(
             # params.text — содержимое.
             from backend.services.daily_report_service import _tex_escape
             intro_text = str(p.get("text") or "").strip()
+            # Сохранённое вступление заморожено по-русски. Если это АВТОтекст
+            # (совпадает с генератором), для EN подставляем его английский
+            # вариант. Текст, написанный оператором вручную, не трогаем.
+            if intro_text and report_lang == "en":
+                try:
+                    from backend.services.customer_daily_service import chapter_intro_text
+                    if intro_text == chapter_intro_text(well.number, lang="ru"):
+                        intro_text = chapter_intro_text(well.number, lang="en")
+                except Exception:
+                    log.exception("chapter_intro_text(en) failed")
             if intro_text:
                 chapter_intros_input.append({
                     "text":     intro_text,
@@ -4411,7 +4433,7 @@ def collect_report_data(
         try:
             from backend.services.customer_daily_service import chapter_intro_text
             from backend.services.daily_report_service import _tex_escape
-            auto_intro = chapter_intro_text(well.number)
+            auto_intro = chapter_intro_text(well.number, lang=report_lang)
             chapter_intros_input.append({
                 "text":       auto_intro,
                 "text_tex":   _tex_escape(auto_intro),
@@ -4533,7 +4555,7 @@ def collect_report_data(
                 _enrich_period_with_customer_data(
                     db, well, pf, pt, analysis, render_charts, p_idx,
                     block_snapshot=p.get("data_snapshot") or None,
-                    chart_dir=chart_dir,
+                    chart_dir=chart_dir, report_lang=report_lang,
                 )
 
                 periods_data.append(analysis)

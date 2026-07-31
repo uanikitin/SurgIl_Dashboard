@@ -1810,7 +1810,9 @@ def _finalize_pdf_response(
                                      report_no=period_report_no, profile=report_profile,
                                      brief_segments=brief_segments, lang=report_lang)
             elif only_chapter != "period":
-                _cpc.save_chapter_pdf(db, well_id, only_chapter, pdf_path, cache_req or {})
+                _cpc.save_chapter_pdf(db, well_id, only_chapter, pdf_path, cache_req or {},
+                                      profile=report_profile,
+                                      brief_segments=brief_segments, lang=report_lang)
         except Exception:
             log.exception("chapter_pdf_cache save failed for well %s chapter %s", well_id, only_chapter)
 
@@ -1954,7 +1956,10 @@ def _build_full_report_cached(
                 log.exception("works block check failed for well %s", well_id)
         try:
             valid = (not force_rebuild
-                     and _cpc.is_chapter_cache_valid(db, well_id, _chapter, _cache_req))
+                     and _cpc.is_chapter_cache_valid(db, well_id, _chapter, _cache_req,
+                                                     profile=report_profile,
+                                                     brief_segments=brief_segments,
+                                                     lang=report_lang))
         except Exception:
             log.exception("is_chapter_cache_valid failed for well %s chapter %s", well_id, _chapter)
             valid = False
@@ -1983,7 +1988,8 @@ def _build_full_report_cached(
                 chapters_rebuilt.append(_chapter)
         else:
             chapters_from_cache.append(_chapter)
-        _p = _cpc.get_chapter_pdf_path(well_id, _chapter)
+        _p = _cpc.get_chapter_pdf_path(well_id, _chapter, profile=report_profile,
+                                       brief_segments=brief_segments, lang=report_lang)
         if _p:
             cached_chapter_pdfs[_chapter] = str(_p)
 

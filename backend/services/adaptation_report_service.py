@@ -5717,11 +5717,18 @@ def _format_sensor_customer_comparison(
         latex_lines.append(r"{\scriptsize")
         latex_lines.append(r"\begin{tabularx}{\textwidth}{|c|*{9}{>{\RaggedLeft\arraybackslash}X|}}")
         latex_lines.append(r"\hline")
-        latex_lines.append(
-            r"\textbf{Дата} & \textbf{$Q_{раб}$ LoRa} & \textbf{$Q_{раб}$ УзКГ} & \textbf{$\Delta Q_{раб}$} & "
-            r"\textbf{$Q_{общ}$ LoRa} & \textbf{$Q_{общ}$ УзКГ} & \textbf{$\Delta Q_{общ}$} & "
-            r"\textbf{$\Delta P$ LoRa} & \textbf{$\Delta P$ УзКГ} & \textbf{$\Delta\Delta P$} \\"
-        )
+        if _en_scc:
+            latex_lines.append(
+                r"\textbf{Date} & \textbf{$Q_{op}$ LoRa} & \textbf{$Q_{op}$ UzKG} & \textbf{$\Delta Q_{op}$} & "
+                r"\textbf{$Q_{tot}$ LoRa} & \textbf{$Q_{tot}$ UzKG} & \textbf{$\Delta Q_{tot}$} & "
+                r"\textbf{$\Delta P$ LoRa} & \textbf{$\Delta P$ UzKG} & \textbf{$\Delta\Delta P$} \\"
+            )
+        else:
+            latex_lines.append(
+                r"\textbf{Дата} & \textbf{$Q_{раб}$ LoRa} & \textbf{$Q_{раб}$ УзКГ} & \textbf{$\Delta Q_{раб}$} & "
+                r"\textbf{$Q_{общ}$ LoRa} & \textbf{$Q_{общ}$ УзКГ} & \textbf{$\Delta Q_{общ}$} & "
+                r"\textbf{$\Delta P$ LoRa} & \textbf{$\Delta P$ УзКГ} & \textbf{$\Delta\Delta P$} \\"
+            )
         latex_lines.append(r"\hline")
         for row in daily_diff:
             latex_lines.append(
@@ -5735,12 +5742,20 @@ def _format_sensor_customer_comparison(
             latex_lines.append(r"\hline")
         latex_lines.append(r"\end{tabularx}}")
         latex_lines.append("")
-        latex_lines.append(
-            r"{\footnotesize\itshape Колонки: $Q_{раб}$ --- рабочий дебит (без простоев), "
-            r"$Q_{общ}$ --- общий дебит за сутки; LoRa --- наши датчики, УзКГ --- сводки "
-            r"УзКорГаз; $\Delta$ --- разница (LoRa $-$ УзКГ); $\Delta P$ --- перепад давления. "
-            r"Значения по дням за период сопоставления.}"
-        )
+        if _en_scc:
+            latex_lines.append(
+                r"{\footnotesize\itshape Columns: $Q_{op}$ --- operating flow rate (excluding "
+                r"downtime), $Q_{tot}$ --- total daily flow rate; LoRa --- our sensors, UzKG --- "
+                r"UzKorGaz reports; $\Delta$ --- difference (LoRa $-$ UzKG); $\Delta P$ --- "
+                r"differential pressure. Values by day over the comparison period.}"
+            )
+        else:
+            latex_lines.append(
+                r"{\footnotesize\itshape Колонки: $Q_{раб}$ --- рабочий дебит (без простоев), "
+                r"$Q_{общ}$ --- общий дебит за сутки; LoRa --- наши датчики, УзКГ --- сводки "
+                r"УзКорГаз; $\Delta$ --- разница (LoRa $-$ УзКГ); $\Delta P$ --- перепад давления. "
+                r"Значения по дням за период сопоставления.}"
+            )
         latex_lines.append("")
 
     # ── Анализ согласия (отклонение, тренды, смещение/разброс, задержка) ──
@@ -5769,7 +5784,8 @@ def _format_sensor_customer_comparison(
                               else ("Показатель","Смещение,\%","Разброс MAPE,\%","Форма $r$","Тренд","Задержка,дн")))
         latex_lines.append(r"\hline")
         for a in a_rows:
-            tm = "---" if a.get("trend_match") is None else ("совпад." if a.get("trend_match") else "расход.")
+            _tm_yes, _tm_no = ("match", "diverge") if _en_scc else ("совпад.", "расход.")
+            tm = "---" if a.get("trend_match") is None else (_tm_yes if a.get("trend_match") else _tm_no)
             rr = "—" if a.get("pearson_r") is None else _fa(a.get("pearson_r"), 2)
             latex_lines.append(
                 f"{_tex_escape(str(a.get('label')))} & {_fa(a.get('bias_pct'))} & {_fa(a.get('mape'))} & "

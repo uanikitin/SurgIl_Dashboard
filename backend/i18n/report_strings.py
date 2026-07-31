@@ -292,6 +292,8 @@ def title_en(title: str, lang: str = "ru") -> str:
     if lang != "en" or not title:
         return title
     out = title
+    # единицы длительности внутри заголовка: «(16 сут.)» → «(16 days)»
+    out = out.replace(" сут.)", " days)").replace(" сут)", " days)")
     for ru, en in sorted(_TITLE_PARTS.items(), key=lambda kv: -len(kv[0])):
         if ru in out:
             out = out.replace(ru, en)

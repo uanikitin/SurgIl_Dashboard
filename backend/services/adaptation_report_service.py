@@ -6895,6 +6895,20 @@ def _format_extended_metrics(em: dict | None, report_lang: str = "ru") -> dict:
     tm = em.get("transition_matrix") or {}
     ts = em.get("top_segments") or []
     concl = em.get("conclusion_text") or ""
+    # Заключение заморожено в снапшоте по-русски. Для EN пересобираем ЕГО ЖЕ
+    # из тех же замороженных метрик (пересчёта из сырых данных нет).
+    if report_lang == "en" and concl:
+        try:
+            from backend.services.segment_analysis_module import _generate_conclusion
+            _c_en = _generate_conclusion(
+                str(em.get("well") or ""), em.get("date_from"), em.get("date_to"),
+                em, int((em.get("mode_distribution") or {}).get("segments_count")
+                        or em.get("segments_count") or 0),
+                lang="en")
+            if _c_en:
+                concl = _c_en
+        except Exception:
+            log.exception("segment conclusion(en) failed")
 
     # Stability Score цвет → LaTeX color name
     color_map = {
@@ -6920,19 +6934,19 @@ def _format_extended_metrics(em: dict | None, report_lang: str = "ru") -> dict:
 
     mode_rows = [
         {
-            "type_tex": r"$\nearrow$ Рост",
+            "type_tex": r"$\nearrow$ " + _L("Рост", report_lang),
             "days": str(md.get("rise_days", 0)),
             "pct": _pct(md.get("rise_pct")),
             "count": str(md.get("rise_count", 0)),
         },
         {
-            "type_tex": r"$\rightarrow$ Стабильный",
+            "type_tex": r"$\rightarrow$ " + _L("Стабильный", report_lang),
             "days": str(md.get("stable_days", 0)),
             "pct": _pct(md.get("stable_pct")),
             "count": str(md.get("stable_count", 0)),
         },
         {
-            "type_tex": r"$\searrow$ Снижение",
+            "type_tex": r"$\searrow$ " + _L("Снижение", report_lang),
             "days": str(md.get("decline_days", 0)),
             "pct": _pct(md.get("decline_pct")),
             "count": str(md.get("decline_count", 0)),

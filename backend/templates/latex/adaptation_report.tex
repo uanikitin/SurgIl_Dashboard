@@ -802,9 +802,9 @@ using surfactants\BLOCK{ else }Проведение работ по оптими
 \begin{center}
 \includegraphics[width=\textwidth]{\VAR{sb.chart_q_path}}
 \end{center}
-{\scriptsize \textbf{\VAR{_FIG}~2.\VAR{_sub_idx}.1.} Сегментный анализ: суточный $Q$
+{\scriptsize \textbf{\VAR{_FIG}~2.\VAR{_sub_idx}.1.} \BLOCK{ if _lang == 'en' }Segment analysis: daily $Q$ with trends (slope$\times$x+intercept), changepoints and downtime clusters. Bottom panel --- downtime duration by day.\BLOCK{ else }Сегментный анализ: суточный $Q$
 с трендами (slope$\times$x+intercept), переломами и кластерами простоев.
-Нижняя панель --- длительность простоев по дням.}
+Нижняя панель --- длительность простоев по дням.\BLOCK{ endif }}
 
 \vspace{0.4em}
 \BLOCK{ endif }

@@ -3359,6 +3359,7 @@ def _generate_conclusion(
     d_to,
     extended_metrics: dict,
     segments_count: int,
+    lang: str = "ru",
 ) -> str:
     """Автогенерация текста заключения.
 
@@ -3393,23 +3394,35 @@ def _generate_conclusion(
 
     # Основной текст
     lines = []
+    _en = (lang == "en")
+    def _tr(v):
+        """Интерпретации («стабильный», «устойчивый») заморожены по-русски."""
+        if not _en or not v:
+            return v
+        from backend.i18n.report_strings import L as _L
+        return _L(str(v), "en")
     lines.append(
-        f"За период {date_from_str}–{date_to_str} ({days_count} сут) "
-        f"выполнен сегментный анализ скважины {well}."
+        (f"Segment analysis of well {well} was performed for the period "
+         f"{date_from_str}–{date_to_str} ({days_count} days).") if _en else
+        (f"За период {date_from_str}–{date_to_str} ({days_count} сут) "
+         f"выполнен сегментный анализ скважины {well}.")
     )
     lines.append("")
 
     # Общий тренд
-    trend_interp = ps.get("trend_interpretation", "неопределён")
+    trend_interp = _tr(ps.get("trend_interpretation", "неопределён"))
     slope_ols = ps.get("trend_slope_ols")
     r2 = ps.get("trend_r2")
     if slope_ols is not None and r2 is not None:
         lines.append(
-            f"Общий тренд периода: {trend_interp} "
-            f"(slope = {slope_ols:+.4f} тыс.м³/сут/сут, R² = {r2:.2f})."
+            (f"Overall trend of the period: {trend_interp} "
+             f"(slope = {slope_ols:+.4f} 10³ m³/day/day, R² = {r2:.2f}).") if _en else
+            (f"Общий тренд периода: {trend_interp} "
+             f"(slope = {slope_ols:+.4f} тыс.м³/сут/сут, R² = {r2:.2f}).")
         )
     else:
-        lines.append(f"Общий тренд периода: {trend_interp}.")
+        lines.append((f"Overall trend of the period: {trend_interp}." if _en
+                      else f"Общий тренд периода: {trend_interp}."))
     lines.append("")
 
     # Структура режима
@@ -3418,40 +3431,50 @@ def _generate_conclusion(
     decline_pct = mode_dist.get("decline_pct", 0.0)
     avg_fmt = mode_dist.get("avg_segment_fmt", "")
     lines.append(
-        f"Структура режима: {rise_pct:.0f}% времени в росте, "
-        f"{stable_pct:.0f}% — стабильный, {decline_pct:.0f}% — снижение."
+        (f"Regime structure: {rise_pct:.0f}% of the time rising, "
+         f"{stable_pct:.0f}% — stable, {decline_pct:.0f}% — declining.") if _en else
+        (f"Структура режима: {rise_pct:.0f}% времени в росте, "
+         f"{stable_pct:.0f}% — стабильный, {decline_pct:.0f}% — снижение.")
     )
     lines.append(
-        f"Всего выделено {segments_count} сегментов, "
-        f"средняя длительность — {avg_fmt}."
+        (f"{segments_count} segments were identified in total, "
+         f"average duration — {avg_fmt}.") if _en else
+        (f"Всего выделено {segments_count} сегментов, "
+         f"средняя длительность — {avg_fmt}.")
     )
     lines.append("")
 
     # Частота смены режима
     k_per_month = ps.get("mode_changes_per_month", 0.0)
-    freq_interp = ps.get("mode_frequency_interpretation", "")
+    freq_interp = _tr(ps.get("mode_frequency_interpretation", ""))
     lines.append(
-        f"Частота смены режима: K = {k_per_month:.1f} смен/мес ({freq_interp})."
+        (f"Regime change frequency: K = {k_per_month:.1f} changes/month ({freq_interp})."
+         if _en else
+         f"Частота смены режима: K = {k_per_month:.1f} смен/мес ({freq_interp}).")
     )
     lines.append("")
 
     # Recovery Index
     ri = ps.get("recovery_index")
-    ri_interp = ps.get("ri_interpretation", "")
+    ri_interp = _tr(ps.get("ri_interpretation", ""))
     if ri is not None:
         lines.append(f"Recovery Index: RI = {ri:.2f} ({ri_interp}).")
         lines.append("")
 
     # Stability Score
     score = ps.get("stability_score")
-    score_interp = ps.get("stability_interpretation", "")
+    score_interp = _tr(ps.get("stability_interpretation", ""))
     if score is not None:
-        lines.append(f"Стабильность работы: Stability Score = {score}/100 ({score_interp}).")
+        lines.append(
+            (f"Operational stability: Stability Score = {score}/100 ({score_interp})."
+             if _en else
+             f"Стабильность работы: Stability Score = {score}/100 ({score_interp}).")
+        )
         lines.append("")
 
     # ТОП-3 сегмента
     if top_segs:
-        lines.append("Лучшие периоды работы:")
+        lines.append("Best operating periods:" if _en else "Лучшие периоды работы:")
         for i, seg in enumerate(top_segs, 1):
             dur = seg.get('hours_fmt') or f"{seg.get('hours', 0):.0f} ч"
             lines.append(

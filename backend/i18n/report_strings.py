@@ -278,6 +278,8 @@ _TITLE_PARTS = {
     "Анализ периода": "Period analysis",
     "Анализ нестабильности": "Instability analysis",
     "Анализ наблюдения": "Observation analysis",
+    "Сопоставление LoRa/УзКорГаз": "LoRa/UzKorGaz comparison",
+    "Сопоставление LoRa / УзКорГаз": "LoRa / UzKorGaz comparison",
     "Наблюдение за период": "Observation for the period",
     "Анализ данных": "Data analysis",
     "скв.": "well",

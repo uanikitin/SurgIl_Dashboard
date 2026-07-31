@@ -5642,7 +5642,7 @@ def _format_sensor_customer_comparison(
 
     latex_lines = []
     latex_lines.append(r"{\footnotesize")
-    latex_lines.append(f"\\textbf{{Период:}} {period_from}~--~{period_to}")
+    latex_lines.append(f"\\textbf{{{'Period:' if _en_scc else 'Период:'}}} {period_from}~--~{period_to}")
     if comment.strip():
         latex_lines.append(f"\\par {_tex_escape(comment)}")
     latex_lines.append("}")
@@ -5666,9 +5666,10 @@ def _format_sensor_customer_comparison(
 
     # Сводная таблица
     if summary_fmt.get("sensor_q_avg") and summary_fmt.get("customer_q_avg"):
-        latex_lines.append(r"{\scriptsize \textbf{Табл.~@@T1@@.} %s}"
-                           % ("Comparison summary: LoRa and UzKorGaz medians, deviation."
-                              if _en_scc else "Сводка сравнения: медианы LoRa и УзКорГаз, отклонение."))
+        latex_lines.append(r"{\scriptsize \textbf{%s~@@T1@@.} %s}"
+                           % (("Table", "Comparison summary: LoRa and UzKorGaz medians, deviation.")
+                              if _en_scc else
+                              ("Табл.", "Сводка сравнения: медианы LoRa и УзКорГаз, отклонение.")))
         latex_lines.append(r"\vspace{0.2em}")
         latex_lines.append("")
         latex_lines.append(r"{\footnotesize")
@@ -5679,19 +5680,25 @@ def _format_sensor_customer_comparison(
                               else ("Показатель","LoRa (датчик)","УзКорГаз")))
         latex_lines.append(r"\hline")
         latex_lines.append(
-            f"$Q$ рабочий средн., тыс.м$^3$/сут & {summary_fmt['sensor_q_avg']} & "
+            (f"$Q$ operating avg., 10$^3$ m$^3$/day & " if _en_scc
+             else f"$Q$ рабочий средн., тыс.м$^3$/сут & ")
+            + f"{summary_fmt['sensor_q_avg']} & "
             f"{summary_fmt['customer_q_avg']} & {summary_fmt['delta_q_pct']} \\\\"
         )
         latex_lines.append(r"\hline")
         if summary_fmt.get("sensor_q_total_avg") and summary_fmt.get("sensor_q_total_avg") != "—":
             latex_lines.append(
-                f"$Q$ общий средн., тыс.м$^3$/сут & {summary_fmt['sensor_q_total_avg']} & "
+                (f"$Q$ total avg., 10$^3$ m$^3$/day & " if _en_scc
+                 else f"$Q$ общий средн., тыс.м$^3$/сут & ")
+                + f"{summary_fmt['sensor_q_total_avg']} & "
                 f"{summary_fmt['customer_q_total_avg']} & {summary_fmt['delta_q_total_pct']} \\\\"
             )
             latex_lines.append(r"\hline")
         if summary_fmt.get("sensor_dp_avg"):
             latex_lines.append(
-                f"$\\Delta P$ средн., кгс/см$^2$ & {summary_fmt['sensor_dp_avg']} & "
+                (f"$\\Delta P$ avg., kgf/cm$^2$ & " if _en_scc
+                 else f"$\\Delta P$ средн., кгс/см$^2$ & ")
+                + f"{summary_fmt['sensor_dp_avg']} & "
                 f"{summary_fmt['customer_dp_avg']} & {summary_fmt['delta_dp_pct']} \\\\"
             )
             latex_lines.append(r"\hline")
@@ -5702,9 +5709,9 @@ def _format_sensor_customer_comparison(
     # (brief: убрана — остаётся только сводная таблица, TZ_brief_report.md §1.1a)
     if daily_diff and not _brief:
         latex_lines.append(r"\vspace{0.3em}")
-        latex_lines.append(r"{\scriptsize \textbf{Табл.~@@T2@@.} %s}"
-                           % ("Daily comparison LoRa / UzKorGaz." if _en_scc
-                              else "Посуточное сравнение LoRa / УзКорГаз."))
+        latex_lines.append(r"{\scriptsize \textbf{%s~@@T2@@.} %s}"
+                           % (("Table", "Daily comparison LoRa / UzKorGaz.") if _en_scc
+                              else ("Табл.", "Посуточное сравнение LoRa / УзКорГаз.")))
         latex_lines.append(r"\vspace{0.15em}")
         latex_lines.append("")
         latex_lines.append(r"{\scriptsize")

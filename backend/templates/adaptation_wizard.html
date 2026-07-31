@@ -12530,24 +12530,28 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
         + `Генерация PDF (${j.title}) — ${i + 1} из ${jobs.length}...`
         + (done.length ? `<br><span style="font-size:0.82rem; color:#6b7280;">Готово: ${done.join(', ')}</span>` : '')
         + '</div>';
+      const jobT0 = Date.now();
       const res = await _wzFetchPdf(built.body, j.profile, j.lang);
       if (!res.ok) {
         box.innerHTML = `<div class="wz-error">${j.title}: ${res.error}</div>`;
         return;
       }
+      // Скачиваем КАЖДЫЙ документ — включая полный. Раньше полный уходил
+      // только в превью и файлом не сохранялся: выглядело как «полный не
+      // собрался», хотя он был собран.
+      _wzDownloadBlob(res.blob, j.name);
       if (i === 0) {
-        // Полный показываем в превью; кратких это не касается — их скачиваем.
         const url = URL.createObjectURL(res.blob);
         box.innerHTML = `<iframe class="wz-pdf-iframe" src="${url}"></iframe>`;
         _wzShowCacheInfo(res.headers);
-      } else {
-        _wzDownloadBlob(res.blob, j.name);
       }
-      done.push(j.title);
+      done.push(j.title + ' (' + Math.round((Date.now() - jobT0) / 1000) + ' с)');
     }
-    if (jobs.length > 1) {
-      const info = $('wz-generate-info');
-      if (info) info.textContent = 'Краткие отчёты скачаны: RU и EN. В превью — полный.';
+    const info = $('wz-generate-info');
+    if (info) {
+      info.textContent = (jobs.length > 1)
+        ? ('Скачано файлов: ' + jobs.length + ' — ' + done.join(', ') + '. В превью — полный.')
+        : ('Готово: ' + done.join(', ') + '.');
     }
   }
 

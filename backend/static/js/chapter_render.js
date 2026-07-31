@@ -184,6 +184,16 @@
       'анализ причин низкой эффективности и рассмотреть возможность временной приостановки ' +
       'работ по данной скважине с сохранением наблюдения за её эксплуатационными ' +
       'показателями. Окончательное решение принимается ответственным специалистом.' },
+    // Факт ниже базы по ОБОИМ показателям. Формулировка намеренно обтекаемая,
+    // отрицательный «дополнительный объём» не выводится вовсе.
+    not_confirmed: { title: 'Эффективность не подтверждена', text:
+      'По результатам {stage} не получено достаточных оснований для подтверждения ' +
+      'эффективности технологии в текущих условиях эксплуатации. Среднесуточный дебит ' +
+      'за {stage_gen} не превысил уровень, зафиксированный на этапе наблюдения, ' +
+      'вследствие чего ожидаемый технологический эффект в рамках рассматриваемого ' +
+      'периода не подтверждён. Полученные результаты свидетельствуют о необходимости ' +
+      'дополнительного анализа факторов, влияющих на работу скважины, и уточнения ' +
+      'дальнейшей стратегии проведения работ.' },
     nodata: { title: 'Недостаточно данных', text:
       'Имеющихся данных недостаточно для достоверной оценки эффективности технологии. ' +
       'Рекомендуется продолжить наблюдение и выполнить повторную оценку после накопления ' +
@@ -282,6 +292,20 @@
   // предзаполнения («подправить текст») — window.effComputeVerdict.
   // ЗЕРКАЛО: _eff_compute_verdict (adaptation_report_service.py). Менять — в обоих.
   // Возвращает {key, title, text, extra, custom}.
+  // ЗЕРКАЛО _eff_below_baseline (adaptation_report_service.py): факт ниже базы
+  // И по среднему, И по медиане. Только тогда допустимо «дебит не превысил базу».
+  function _effBelowBaseline(snap) {
+    const obs = (snap || {}).observation || {}, ad = (snap || {}).adaptation || {};
+    const pairs = [[ad.flow_avg, obs.flow_avg], [ad.flow_median, obs.flow_median]];
+    const known = pairs.filter(([a, b]) => a != null && b != null);
+    return known.length === 2 && known.every(([a, b]) => a <= b);
+  }
+
+  const EFF_STAGE_WORDS = {
+    adapt:  { nom: 'этапа адаптации',   gen: 'период адаптации' },
+    period: { nom: 'отчётного периода', gen: 'отчётный период' },
+  };
+
   function _effComputeVerdict(snap, p) {
     snap = snap || {}; p = p || {};
     const opt = snap.optimal || {}, obs = snap.observation || {}, ad = snap.adaptation || {};
@@ -296,9 +320,15 @@
       ? (opt.flow_median - obs.flow_median) : null;
     const dqR = (ad.flow_median != null && obs.flow_median != null)
       ? (ad.flow_median - obs.flow_median) : null;
-    const key = (p.eff_verdict && p.eff_verdict !== 'auto' && EFF_EXPERT_VERDICTS[p.eff_verdict])
+    const _below = _effBelowBaseline(snap);
+    let key = (p.eff_verdict && p.eff_verdict !== 'auto' && EFF_EXPERT_VERDICTS[p.eff_verdict])
       ? p.eff_verdict
-      : _effAutoVerdict(dq, thr, dqMin, _effDeclineVsAdapt(snap), declineThr, isPeriod, dqR, tol);
+      : (_below
+         ? 'not_confirmed'
+         : _effAutoVerdict(dq, thr, dqMin, _effDeclineVsAdapt(snap), declineThr, isPeriod, dqR, tol));
+    // Оператор выбрал «недостаточная эффективность» и факт ниже базы — та же
+    // категория, но обтекаемая формулировка (ЗЕРКАЛО _eff_compute_verdict).
+    if (key === 'insufficient' && _below) key = 'not_confirmed';
     const V = EFF_EXPERT_VERDICTS[key] || {};
     let title = V.title || '', text = V.text || '', extra = '';
     if (key === 'borderline') {
@@ -313,6 +343,9 @@
       if (choke != null && !isNaN(choke) && choke < chokeMax && dqR != null && dqR > 0) {
         extra = _effFillText(V.extra || '', { choke: _effG(choke) });
       }
+    } else if (key === 'not_confirmed') {
+      const w = EFF_STAGE_WORDS[isPeriod ? 'period' : 'adapt'];
+      text = _effFillText(text, { stage: w.nom, stage_gen: w.gen });
     } else if (key === 'potential') {
       text = _effFillText(text, {
         dq_opt: fmt(dq),
@@ -4907,10 +4940,13 @@
         const dl = [_mmDelta('наблюдения (B2)', obs.flow_avg, obs.flow_median)];
         const dlc = dl.filter(Boolean);
         if (dlc.length) body += ` Изменение относительно ${dlc.join('; относительно ')}.`;
-        // Дополнительная добыча за период (по среднему, как раньше).
+        // Дополнительная добыча — ТОЛЬКО положительная. «Дополнительно получено
+        // ≈ -164 тыс.м³» бессмысленно: дополнительной добычи нет (требование заказчика).
         if (adDays && padAvg != null && bqAvg != null) {
           const extra = (padAvg - bqAvg) * adDays;
-          body += ` Относительно режима наблюдения за этот период дополнительно получено ≈ ${fmt(extra, 1)} тыс.м³.`;
+          if (extra > 0) {
+            body += ` Относительно режима наблюдения за этот период дополнительно получено ≈ ${fmt(extra, 1)} тыс.м³.`;
+          }
         }
       }
       vparts.push({ lead: 'Фактический результат', body });
@@ -4950,7 +4986,7 @@
       }
     } else if (dq != null) {
       const pctO = bq ? (dq / bq * 100) : null;
-      vparts.push({ lead: 'Оптимальное окно', body: `R★ — окно наилучшей фактической работы скважины в ходе адаптации (реально достигнутый максимум, не прогноз). В этом окне среднесуточный дебит составил ${fmt(oq)} тыс.м³/сут — на ${fmtSgn(dq)} тыс.м³/сут${pctO != null ? ` (${fmtSgn(pctO, 1)}%)` : ''} выше наблюдения; это показывает устойчиво достижимый уровень режима${dq >= EFF_DQ_GOOD ? '. Технологический эффект значительный — рекомендуется продолжить работы' : ''}.` });
+      vparts.push({ lead: 'Оптимальное окно', body: `R★ — окно наилучшей фактической работы скважины в ходе адаптации (реально достигнутый максимум, не прогноз). В этом окне среднесуточный дебит составил ${fmt(oq)} тыс.м³/сут — на ${fmtSgn(dq)} тыс.м³/сут${pctO != null ? ` (${fmtSgn(pctO, 1)}%)` : ''} выше наблюдения; это показывает устойчиво достижимый уровень режима${(dq >= EFF_DQ_GOOD && !_effBelowBaseline(snap)) ? '. Технологический эффект значительный — рекомендуется продолжить работы' : ''}.` });
     }
     const recommend = (p.recommendation || '').trim();
     // Разделяем дельты: отдельно vs Наблюдение (B2), vs Заказчик (B1), vs Адаптация (ист.)

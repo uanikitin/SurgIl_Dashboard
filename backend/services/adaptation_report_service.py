@@ -8333,6 +8333,14 @@ EFF_CHOKE_MAX = 10.0  # мм: штуцер меньше — к borderline доб
 # Предварительное экспертное заключение об эффективности работ (рекомендательное).
 # ЗЕРКАЛО: backend/static/js/chapter_render.js (EFF_EXPERT_VERDICTS / EFF_EXTERNAL_NOTE /
 # _effAutoVerdict). Менять — в обоих местах (инвариант PARITY HTML/PDF).
+# Названия этапа для подстановки в текст «эффективность не подтверждена».
+EFF_STAGE_WORDS = {
+    "ru": {"adapt":  {"nom": "этапа адаптации", "gen": "период адаптации"},
+           "period": {"nom": "отчётного периода", "gen": "отчётный период"}},
+    "en": {"adapt":  {"nom": "the adaptation stage", "gen": "the adaptation period"},
+           "period": {"nom": "the reporting period", "gen": "the reporting period"}},
+}
+
 EFF_EXPERT_VERDICTS = {
     "effective": {"title": "Работы эффективны", "text": (
         "Работы демонстрируют устойчивую положительную эффективность. Полученный "
@@ -8352,6 +8360,17 @@ EFF_EXPERT_VERDICTS = {
         "анализ причин низкой эффективности и рассмотреть возможность временной приостановки "
         "работ по данной скважине с сохранением наблюдения за её эксплуатационными "
         "показателями. Окончательное решение принимается ответственным специалистом.")},
+    # Факт ниже базы по ОБОИМ показателям (среднее и медиана). Формулировка
+    # намеренно обтекаемая: утверждать «экономически нецелесообразно» по одному
+    # периоду нельзя, а отрицательный «дополнительный объём» не выводим вовсе.
+    "not_confirmed": {"title": "Эффективность не подтверждена", "text": (
+        "По результатам {stage} не получено достаточных оснований для подтверждения "
+        "эффективности технологии в текущих условиях эксплуатации. Среднесуточный дебит "
+        "за {stage_gen} не превысил уровень, зафиксированный на этапе наблюдения, "
+        "вследствие чего ожидаемый технологический эффект в рамках рассматриваемого "
+        "периода не подтверждён. Полученные результаты свидетельствуют о необходимости "
+        "дополнительного анализа факторов, влияющих на работу скважины, и уточнения "
+        "дальнейшей стратегии проведения работ.")},
     "nodata": {"title": "Недостаточно данных", "text": (
         "Имеющихся данных недостаточно для достоверной оценки эффективности технологии. "
         "Рекомендуется продолжить наблюдение и выполнить повторную оценку после накопления "
@@ -8429,6 +8448,14 @@ EFF_EXPERT_VERDICTS_EN = {
         "of the causes of low effectiveness and consider a temporary suspension of "
         "operations on this well while continuing to monitor its operating indicators. "
         "The final decision is made by the responsible specialist.")},
+    "not_confirmed": {"title": "Effectiveness not confirmed", "text": (
+        "The results of {stage} do not provide sufficient grounds to confirm the "
+        "effectiveness of the technology under the current operating conditions. The "
+        "average daily flow rate over {stage_gen} did not exceed the level recorded during "
+        "the observation stage, therefore the expected technological effect has not been "
+        "confirmed within the period under review. The results indicate the need for "
+        "additional analysis of the factors affecting well performance and for refining "
+        "the further strategy of the works.")},
     "nodata": {"title": "Insufficient data", "text": (
         "The available data are insufficient for a reliable assessment of the technology's "
         "effectiveness. It is recommended to continue monitoring and repeat the assessment "
@@ -8627,6 +8654,21 @@ def _eff_date(raw) -> str:
     return f"{parts[2]}-{parts[1]}-{parts[0]}" if len(parts) == 3 else (s or "—")
 
 
+def _eff_below_baseline(snap: dict) -> bool:
+    """Факт этапа ниже базы (наблюдения) И по среднему, И по медиане.
+
+    Только при этом условии допустима формулировка «дебит не превысил уровень
+    наблюдения» — если превышение есть, но меньше порога, она была бы неверной.
+    ЗЕРКАЛО: _effBelowBaseline (chapter_render.js)."""
+    snap = snap or {}
+    obs = snap.get("observation") or {}
+    ad = snap.get("adaptation") or {}
+    pairs = [(ad.get("flow_avg"), obs.get("flow_avg")),
+             (ad.get("flow_median"), obs.get("flow_median"))]
+    known = [(a, b) for a, b in pairs if a is not None and b is not None]
+    return bool(known) and len(known) == 2 and all(a <= b for a, b in known)
+
+
 def _eff_auto_verdict(dq, eff_dq_good: float, eff_dq_min: float,
                       decline_pct=None, eff_decline_thr: float = 20.0,
                       is_period: bool = False, dq_r=None,
@@ -8705,9 +8747,21 @@ def _eff_compute_verdict(snap: dict, p: dict, lang: str = "ru") -> dict:
             if (ad.get("flow_median") is not None
                 and obs.get("flow_median") is not None) else None)
     ovr = p.get("eff_verdict")
-    key = (ovr if (ovr and ovr != "auto" and ovr in EFF_EXPERT_VERDICTS)
-           else _eff_auto_verdict(dq, thr, dq_min, _eff_decline_vs_adapt(snap),
-                                  decline_thr, is_period, dq_r, tol))
+    _below = _eff_below_baseline(snap)
+    if ovr and ovr != "auto" and ovr in EFF_EXPERT_VERDICTS:
+        key = ovr                      # ручной выбор оператора — приоритет
+        # Единственное исключение: оператор выбрал «недостаточная эффективность»
+        # И факт действительно ниже базы. Категория та же, меняется только
+        # формулировка — на обтекаемую (требование заказчика).
+        if key == "insufficient" and _below:
+            key = "not_confirmed"
+    elif _below:
+        # Дебит не превысил базу ни по среднему, ни по медиане: любые выводы
+        # об эффективности и рекомендации «продолжить» здесь неуместны.
+        key = "not_confirmed"
+    else:
+        key = _eff_auto_verdict(dq, thr, dq_min, _eff_decline_vs_adapt(snap),
+                                decline_thr, is_period, dq_r, tol)
     _verdicts_src = EFF_EXPERT_VERDICTS_EN if lang == "en" else EFF_EXPERT_VERDICTS
     V = _verdicts_src.get(key) or {}
     title = V.get("title", "")
@@ -8726,6 +8780,13 @@ def _eff_compute_verdict(snap: dict, p: dict, lang: str = "ru") -> dict:
         if (choke is not None and choke < choke_max
                 and dq_r is not None and dq_r > 0):
             extra = _eff_fill_text(V.get("extra", ""), {"choke": _eff_g(choke)})
+    elif key == "not_confirmed":
+        text = _eff_fill_text(text, {
+            "stage": (EFF_STAGE_WORDS[lang if lang == "en" else "ru"]
+                      ["period" if is_period else "adapt"]["nom"]),
+            "stage_gen": (EFF_STAGE_WORDS[lang if lang == "en" else "ru"]
+                          ["period" if is_period else "adapt"]["gen"]),
+        })
     elif key == "potential":
         text = _eff_fill_text(text, {
             "dq_opt": _fmt_num(dq),
@@ -9247,9 +9308,13 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None,
                 if dlc:
                     body += EV["change_prefix"] + EV["change_join"].join(dlc) + EV["change_suffix"]
                 # Дополнительная добыча за период (по среднему, как раньше).
+                # Только ПОЛОЖИТЕЛЬНЫЙ дополнительный объём. Фраза «дополнительно
+                # получено ≈ -164 тыс.м³» бессмысленна: дополнительной добычи нет,
+                # и выводить её как отрицательное число нельзя (требование заказчика).
                 if ad_days and pad_avg is not None and bq_avg is not None:
                     extra = (pad_avg - bq_avg) * ad_days
-                    body += _eff_fill_text(EV["extra_prod"], {"v": _f(extra, 1)})
+                    if extra > 0:
+                        body += _eff_fill_text(EV["extra_prod"], {"v": _f(extra, 1)})
             verdict_parts.append({"lead": EFF_L["fact_result"], "body": body})
         # 2. Переходные режимы — только для адаптации (для периода не выводим)
         if not is_period:
@@ -9292,7 +9357,11 @@ def _format_adaptation_block(b: dict, *, render_charts: bool = True, db=None,
         elif dq is not None:
             pct_o = (dq / bq * 100) if bq else None
             pct_part = _eff_fill_text(EV["opt_pct_part"], {"pct": _sgn(pct_o, 1)}) if pct_o is not None else ""
-            tail = EV["opt_adapt_good_tail"] if dq >= eff_dq_good else EV["opt_adapt_plain_tail"]
+            # Если факт ниже базы — рекомендация «продолжить работы» противоречит
+            # заключению «эффективность не подтверждена»; оставляем нейтральный хвост.
+            tail = (EV["opt_adapt_good_tail"]
+                    if (dq >= eff_dq_good and not _eff_below_baseline(snap))
+                    else EV["opt_adapt_plain_tail"])
             obody = _eff_fill_text(EV["opt_adapt"], {
                 "oq": _f(oq), "dsgn": _sgn(dq), "pct_part": pct_part, "tail": tail})
             verdict_parts.append({"lead": EFF_L["optimal_window"], "body": obody})

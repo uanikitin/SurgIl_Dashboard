@@ -641,13 +641,14 @@ def _segment_trend(dates: list, vals: list, *, min_phase: int = 2) -> list[dict]
             merged[-1]["i1"] = ph["i1"]
         else:
             merged.append(ph)
-    DIRRU = {1: "рост", -1: "падение", 0: "стабильно"}
+    DIRRU = ({1: "rise", -1: "fall", 0: "stable"} if lang == "en"
+             else {1: "рост", -1: "падение", 0: "стабильно"})
     return [{"dir": ph["dir"], "dir_ru": DIRRU[ph["dir"]],
              "from": ds[ph["i0"]], "to": ds[ph["i1"]]} for ph in merged]
 
 
 def _trend_character(dates: list, s_vals: list, c_vals: list,
-                     label: str = "Дебит Q (рабочий)") -> dict:
+                     label: str = "Дебит Q (рабочий)", lang: str = "ru") -> dict:
     """Сравнение ХАРАКТЕРА динамики LoRa и УзКорГаз — ОБЪЕКТИВНО, по нескольким
     устойчивым мерам (одна посуточная доля совпадения шумна и занижает оценку при
     задержке/разной дискретности):
@@ -687,7 +688,8 @@ def _trend_character(dates: list, s_vals: list, c_vals: list,
     sm_s, sm_c = _smooth(sa), _smooth(ca)
     rng_s = float(sm_s.max() - sm_s.min()) or 1.0
     rng_c = float(sm_c.max() - sm_c.min()) or 1.0
-    DIRRU = {1: "рост", -1: "падение", 0: "без выраженного тренда"}
+    DIRRU = ({1: "rise", -1: "fall", 0: "no pronounced trend"} if lang == "en"
+             else {1: "рост", -1: "падение", 0: "без выраженного тренда"})
 
     # 1) Общий тренд: суммарное изменение тренда против размаха
     x = np.arange(n)
@@ -870,20 +872,23 @@ def _deviation_summary_from_daily(daily_diff: list, t1: float = 15.0, t2: float 
             f"({wdate}, LoRa {'выше' if worst > 0 else 'ниже'} УзКорГаз).")
 
 
-def _trend_characters_from_daily(daily_diff: list) -> list[dict]:
+def _trend_characters_from_daily(daily_diff: list, lang: str = "ru") -> list[dict]:
     """Объективный характер динамики для ТРЁХ показателей: Q рабочий, Q общий, ΔP."""
     dates = [r.get("date") for r in daily_diff]
+    _L3 = ({"qw": "Flow rate Q (operating)", "qt": "Flow rate Q (total)",
+            "dp": "Differential ΔP"} if lang == "en" else
+           {"qw": "Дебит Q (рабочий)", "qt": "Дебит Q (общий)", "dp": "Перепад ΔP"})
     series = [
-        ("Дебит Q (рабочий)", "sensor_q", "customer_q"),
-        ("Дебит Q (общий)", "sensor_q_total", "customer_q_total"),
-        ("Перепад ΔP", "sensor_dp", "customer_dp"),
+        (_L3["qw"], "sensor_q", "customer_q"),
+        (_L3["qt"], "sensor_q_total", "customer_q_total"),
+        (_L3["dp"], "sensor_dp", "customer_dp"),
     ]
     out = []
     for label, sk, ck in series:
         s = [r.get(sk) for r in daily_diff]
         c = [r.get(ck) for r in daily_diff]
         if any(v is not None for v in s) and any(v is not None for v in c):
-            out.append(_trend_character(dates, s, c, label))
+            out.append(_trend_character(dates, s, c, label, lang))
     return out
 
 
@@ -916,17 +921,17 @@ def enrich_scc_snapshot(snap: dict, lang: str = "ru") -> dict:
             "dp":        _agreement_with_verdict(s_dp, c_dp, _lbl["dp"], lang),
         }
     # Характер динамики по ТРЁМ показателям (Q раб / Q общ / ΔP)
-    if not snap.get("trend_characters"):
-        snap["trend_characters"] = _trend_characters_from_daily(dd)
-    if not snap.get("trend_character"):
+    if not snap.get("trend_characters") or lang == "en":
+        snap["trend_characters"] = _trend_characters_from_daily(dd, lang)
+    if not snap.get("trend_character") or lang == "en":
         snap["trend_character"] = (snap["trend_characters"][0]
                                    if snap.get("trend_characters")
-                                   else _trend_character(dates, s_q, c_q, "Дебит Q (рабочий)"))
-    if not snap.get("methodology"):
+                                   else _trend_character(dates, s_q, c_q, _lbl["qw"], lang))
+    if not snap.get("methodology") or lang == "en":
         per = snap.get("period") or {}
         pf = snap.get("period_from") or per.get("from") or ""
         pt = snap.get("period_to") or per.get("to") or ""
-        snap["methodology"] = _methodology_text(snap.get("well_number") or "", pf, pt)
+        snap["methodology"] = _methodology_text(snap.get("well_number") or "", pf, pt, lang)
     # Итог отклонения — ВСЕГДА пересчитываем под текущие пороги display
     t1, t2 = _dev_tolerances(snap.get("display"))
     snap["deviation_summary"] = _deviation_summary_from_daily(dd, t1, t2)

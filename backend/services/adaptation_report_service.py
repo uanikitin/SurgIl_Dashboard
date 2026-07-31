@@ -5810,29 +5810,40 @@ def _format_sensor_customer_comparison(
             if t.get("overall_match") is None:
                 return "—"
             if t.get("overall_match"):
-                return f"совпадает (оба --- {_tex_escape(str(t.get('overall_sensor') or ''))})"
+                return ((f"match (both --- {_tex_escape(str(t.get('overall_sensor') or ''))})")
+                        if _en_scc else
+                        (f"совпадает (оба --- {_tex_escape(str(t.get('overall_sensor') or ''))})"))
+            if _en_scc:
+                return (f"diverge (LoRa --- {_tex_escape(str(t.get('overall_sensor') or ''))}, "
+                        f"UzKG --- {_tex_escape(str(t.get('overall_customer') or ''))})")
             return (f"расходится (LoRa --- {_tex_escape(str(t.get('overall_sensor') or ''))}, "
                     f"УзКГ --- {_tex_escape(str(t.get('overall_customer') or ''))})")
 
         def _shape(t):
             sc = t.get("shape_corr")
             lag = t.get("best_lag") or 0
-            return "—" if sc is None else (f"r={sc:.2f}" + (f" (лаг ~{abs(lag)} дн)" if lag else ""))
+            _lag_w = " (lag ~%d d)" if _en_scc else " (лаг ~%d дн)"
+            return "—" if sc is None else (f"r={sc:.2f}" + ((_lag_w % abs(lag)) if lag else ""))
 
         def _day(t):
             agr, agr_lag = t.get("agreement_pct"), t.get("agreement_lag_pct")
             if agr is None:
                 return "—"
-            return f"{agr:.0f}\\%" + (f" (с лагом {agr_lag:.0f}\\%)"
+            _wl = " (with lag {v:.0f}\\%)" if _en_scc else " (с лагом {v:.0f}\\%)"
+            return f"{agr:.0f}\\%" + (_wl.format(v=agr_lag)
                                       if (agr_lag is not None and agr_lag != agr) else "")
         latex_lines.append(r"\vspace{0.3em}")
-        latex_lines.append(r"{\footnotesize \textbf{Сравнение характера динамики (LoRa vs УзКорГаз).}\par")
+        latex_lines.append(r"{\footnotesize \textbf{%s}\par"
+                           % ("Comparison of dynamics character (LoRa vs UzKorGaz)." if _en_scc
+                              else "Сравнение характера динамики (LoRa vs УзКорГаз)."))
         latex_lines.append(r"\smallskip")
         latex_lines.append(r"{\scriptsize")
         latex_lines.append(r"\begin{tabularx}{\textwidth}{|l|X|X|X|c|c|}")
         latex_lines.append(r"\hline")
-        latex_lines.append(r"\textbf{Показатель} & \textbf{LoRa: фазы} & \textbf{УзКГ: фазы} & "
-                           r"\textbf{Общий тренд} & \textbf{Форма} & \textbf{Посут.} \\")
+        latex_lines.append(r"\textbf{%s} & \textbf{%s} & \textbf{%s} & \textbf{%s} & \textbf{%s} & \textbf{%s} \\"
+                           % (("Indicator","LoRa: phases","UzKG: phases","Overall trend","Shape","Daily")
+                              if _en_scc else
+                              ("Показатель","LoRa: фазы","УзКГ: фазы","Общий тренд","Форма","Посут.")))
         latex_lines.append(r"\hline")
         for t in tc_show:
             latex_lines.append("%s & %s & %s & %s & %s & %s \\\\" % (
@@ -5845,15 +5856,20 @@ def _format_sensor_customer_comparison(
         for t in tc_show:
             if t.get("verdict"):
                 latex_lines.append(r"\smallskip $\bullet$~" + _tex_escape(str(t["verdict"])) + r"\par")
-        latex_lines.append(r"{\scriptsize\itshape Оценка по устойчивым мерам --- общий тренд "
-                           r"и форма с учётом задержки; посуточное совпадение справочно "
-                           r"(чувствительно к суточной дискретности сводок УзКорГаз).\par}}")
+        latex_lines.append((r"{\scriptsize\itshape Assessment by robust measures --- overall "
+                            r"trend and shape allowing for the lag; daily agreement is given for "
+                            r"reference (sensitive to the daily granularity of UzKorGaz reports)."
+                            r"\par}}") if _en_scc else
+                           (r"{\scriptsize\itshape Оценка по устойчивым мерам --- общий тренд "
+                            r"и форма с учётом задержки; посуточное совпадение справочно "
+                            r"(чувствительно к суточной дискретности сводок УзКорГаз).\par}}"))
         latex_lines.append("")
 
     # Заключение (brief: текст-заключение гасится, см. TZ_brief_report.md §1.1a)
     if settings.get("show_conclusion", True) and conclusion.strip() and not _brief:
         latex_lines.append(r"\vspace{0.3em}")
-        latex_lines.append(r"{\footnotesize \textbf{Заключение:} " + _tex_escape(conclusion) + "}")
+        latex_lines.append(r"{\footnotesize \textbf{%s} " % ("Conclusion:" if _en_scc else "Заключение:")
+                           + _tex_escape(conclusion) + "}")
 
     latex_content = "\n".join(latex_lines)
 

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -30,6 +30,20 @@ _templates = Jinja2Templates(directory="backend/templates")
 
 # Часовой пояс Кунграда (Каракалпакстан) — UTC+5
 KUNKRAD_OFFSET = timedelta(hours=5)
+
+
+def _iso_to_naive_utc(value: str) -> datetime:
+    """ISO-строка периода → naive UTC (как хранится в pressure_raw).
+
+    Фронт обычно шлёт наивное кунградское время ("2025-01-01T08:00:00") —
+    вычитаем +5ч. Но часть страниц шлёт результат Date.toISOString()
+    ("...Z") — это уже UTC, смещение вычитать нельзя, иначе период уедет
+    на 5 часов, а сравнение aware/naive дат ниже по коду падает TypeError.
+    """
+    dt = datetime.fromisoformat(value)
+    if dt.tzinfo is not None:
+        return dt.astimezone(timezone.utc).replace(tzinfo=None)
+    return dt - KUNKRAD_OFFSET
 
 import logging
 log = logging.getLogger(__name__)
@@ -180,9 +194,9 @@ def get_pressure_chart(
     if start and end:
         try:
             # Фронтенд передаёт время в Кунграде (UTC+5) — конвертируем в UTC
-            dt_start_utc = datetime.fromisoformat(start) - KUNKRAD_OFFSET
-            dt_end_utc = datetime.fromisoformat(end) - KUNKRAD_OFFSET
-        except ValueError:
+            dt_start_utc = _iso_to_naive_utc(start)
+            dt_end_utc = _iso_to_naive_utc(end)
+        except (ValueError, TypeError):
             raise HTTPException(400, "Invalid start/end format. Use ISO: 2025-01-01T08:00:00")
 
     # ── Режим mode переопределяет отдельные параметры фильтрации ──

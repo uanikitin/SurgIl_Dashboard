@@ -2222,7 +2222,7 @@ $P_\text{лин}$, кгс/см$^2$   & \VAR{ob.b_pline.mean} & \VAR{ob.b_pline.m
 
 \BLOCK{ if ob.description_paragraphs and ob.description_paragraphs|length > 0 }
 \vspace{0.3em}
-{\footnotesize \textbf{Качественная оценка:}\par
+{\footnotesize \textbf{\BLOCK{ if _lang == 'en' }Qualitative assessment:\BLOCK{ else }Качественная оценка:\BLOCK{ endif }}\par
 %% for para in ob.description_paragraphs
 \VAR{para}\par
 %% endfor

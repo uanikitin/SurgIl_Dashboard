@@ -3912,7 +3912,8 @@ def collect_report_data(
                 observation_blocks_fmt.append(_format_param_correlation(ob))
             else:
                 observation_blocks_fmt.append(
-                    _format_observation_block(ob, render_charts=render_charts)
+                    _format_observation_block(ob, render_charts=render_charts,
+                                              report_lang=report_lang)
                 )
 
         adaptation_blocks_fmt = []
@@ -4913,7 +4914,8 @@ def collect_report_data(
         else:
             # observation_analysis и другие
             observation_blocks_fmt.append(
-                _format_observation_block(ob, render_charts=render_charts)
+                _format_observation_block(ob, render_charts=render_charts,
+                                              report_lang=report_lang)
             )
 
     # ── Форматирование adaptation_blocks для LaTeX ──
@@ -7736,7 +7738,8 @@ def _build_cp_rows(cp_marks: list, segments_extended: list) -> tuple[list[dict],
     return rows, hide_source_column
 
 
-def _format_observation_block(b: dict, *, render_charts: bool = True) -> dict:
+def _format_observation_block(b: dict, *, render_charts: bool = True,
+                              report_lang: str = "ru") -> dict:
     """Готовит блок kind='observation_analysis' под LaTeX.
 
     Снапшот может быть в двух форматах:
@@ -7842,6 +7845,8 @@ def _format_observation_block(b: dict, *, render_charts: bool = True) -> dict:
     # Описание блока разбиваем на абзацы для корректной вёрстки в LaTeX
     # (одной строкой в \textit{} тонет длинный текст и теряет переносы).
     desc_raw = str(b.get("comment") or "").strip()
+    if report_lang == "en" and desc_raw:
+        desc_raw = _obs_quality_text_en(b.get("data_snapshot") or {}, desc_raw)
     description_paragraphs = [
         _tex_escape(line) for line in desc_raw.split("\n") if line.strip()
     ]

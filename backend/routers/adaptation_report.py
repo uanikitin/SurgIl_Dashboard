@@ -1549,7 +1549,8 @@ def _finalize_pdf_response(
             return _format_segment_analysis_for_observation(b, render_charts=with_charts)
         if kind == "segment_comparison":
             return _format_segment_comparison_for_observation(b, render_charts=with_charts)
-        return _format_observation_block(b, render_charts=with_charts)
+        return _format_observation_block(b, render_charts=with_charts,
+                                        report_lang=report_lang)
 
     # skip_block_formatting (сборка из кэша глав) — контент этих блоков всё
     # равно не используется в шаблоне (глава подключается готовым \includepdf),

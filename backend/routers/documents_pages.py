@@ -1245,7 +1245,7 @@ def document_generate_pdf(
         )
     tex_path.write_text(latex_tpl, encoding="utf-8")
 
-    # --- компиляция xelatex ---
+    # --- компиляция xelatex (close_fds=False → posix_spawn, избегаем SIGSEGV) ---
     try:
         cmd = [
             _find_xelatex(),
@@ -1261,6 +1261,7 @@ def document_generate_pdf(
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
+            close_fds=False,
         )
     except subprocess.CalledProcessError as e:
         log = e.stdout if e.stdout else str(e)

@@ -13,7 +13,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from starlette.responses import RedirectResponse
 
 from backend.db import get_db
-from backend.utils.latex import find_xelatex as _find_xelatex
+from backend.utils.latex import find_xelatex as _find_xelatex, run_xelatex
 from backend.web.templates import templates, base_context
 from backend.models.wells import Well
 from backend.documents.models import Document, DocumentType
@@ -997,18 +997,11 @@ def well_handover_generate_pdf(doc_id: int, db: Session = Depends(get_db)):
     tex_path.write_text(latex_tpl, encoding="utf-8")
 
     try:
-        cmd = [
-            _find_xelatex(),
-            "-interaction=nonstopmode",
-            "-halt-on-error",
-            f"-output-directory={str(out_dir)}",
-            f"-jobname={base_name}",
-            str(tex_path),
-        ]
-        subprocess.run(cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        # run_xelatex включает retry логику для временных сбоев (SIGSEGV и т.п.)
+        run_xelatex(tex_path, out_dir, base_name)
     except subprocess.CalledProcessError as e:
-        log = e.stdout if e.stdout else str(e)
-        raise HTTPException(status_code=500, detail=f"LaTeX build failed:\n{log[:4000]}")
+        log_msg = e.stdout if e.stdout else str(e)
+        raise HTTPException(status_code=500, detail=f"LaTeX build failed:\n{log_msg[:4000]}")
 
     doc.pdf_filename = f"generated/pdf/{base_name}.pdf"
     doc.status = "generated" if doc.status == "draft" else doc.status

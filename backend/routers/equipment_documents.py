@@ -1011,18 +1011,19 @@ def equipment_doc_generate_pdf(
     with open(tex_file, "w", encoding="utf-8") as f:
         f.write(latex_source)
 
-    # Компиляция
+    # Компиляция (close_fds=False + без cwd= → posix_spawn, избегаем SIGSEGV)
     try:
         result = subprocess.run(
             [
                 _find_xelatex(),
                 "-interaction=nonstopmode",
                 "-halt-on-error",
-                f"{safe_name}.tex",  # Только имя файла, так как cwd=output_dir
+                f"-output-directory={output_dir.resolve()}",
+                str(tex_file.resolve()),
             ],
-            cwd=str(output_dir),
             capture_output=True,
             timeout=60,
+            close_fds=False,
         )
 
         if result.returncode != 0:

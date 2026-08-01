@@ -457,6 +457,9 @@ def _get_all_wells_with_stages(db: Session) -> list[dict]:
             "observation": None,
             "adaptation": None,
             "optimization": None,
+            # Эффективность
+            "effectiveness_status": getattr(well, "effectiveness_status", None) or "",
+            "effectiveness_note": getattr(well, "effectiveness_note", None) or "",
         })
         stage_data = {
             "id": st.id,
@@ -776,6 +779,8 @@ def compute_full_checklist(db: Session) -> dict:
         result.append({
             "well_id": well_id,
             "well_number": wkey,
+            "effectiveness_status": w.get("effectiveness_status", ""),
+            "effectiveness_note": w.get("effectiveness_note", ""),
             "observation": {
                 "period": f"{_fmt_d(obs['start'])} — {_fmt_d(obs['end'])}" if obs else None,
                 "completed": obs_completed,

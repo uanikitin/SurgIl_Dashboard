@@ -3177,7 +3177,7 @@ def _enrich_period_with_customer_data(
     # Это ЕДИНСТВЕННЫЙ источник для этих элементов: пересчёта нет.
     try:
         from backend.services.daily_report_service import _tex_escape
-        raw_overlap = build_overlap_blocks(snap) or []
+        raw_overlap = build_overlap_blocks(snap, report_lang) or []
         # Эскейпим title и lines.{label,value} — они приходят из снапшота
         # и могут содержать LaTeX-спецсимволы (типичный случай: "well_daily").
         for _ob in raw_overlap:

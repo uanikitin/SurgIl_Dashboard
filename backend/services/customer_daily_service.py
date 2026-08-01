@@ -1378,7 +1378,18 @@ def _trend_arrow(slope: float | None) -> str:
     return "→"
 
 
-def build_overlap_blocks(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
+def build_overlap_blocks(snapshot: dict[str, Any], lang: str = "ru") -> list[dict[str, Any]]:
+    _w_avg = "mean" if lang == "en" else "среднее"
+    _w_med = "median" if lang == "en" else "медиана"
+    _w_tot = "total" if lang == "en" else "всего"
+    _w_wh = "wellhead" if lang == "en" else "устье"
+    _w_fl = "flowline" if lang == "en" else "шлейф"
+    _w_days_dt = "days with downtime" if lang == "en" else "дней с простоем"
+    _u_q = "10\u00b3 m\u00b3/day" if lang == "en" else "\u0442\u044b\u0441.\u043c\u00b3/\u0441\u0443\u0442"
+    _u_dp = "kgf/cm\u00b2" if lang == "en" else "\u043a\u0433\u0441/\u0441\u043c\u00b2"
+    _u_days = "days" if lang == "en" else "\u0441\u0443\u0442"
+    _u_min = "min" if lang == "en" else "\u043c\u0438\u043d"
+    _u_h = "h" if lang == "en" else "\u0447"
     """3 текстовых блока «Анализ UzKorGaz / UniTool / Совместный период».
 
     Возвращает [{title, color, lines: [{label, value}]}, ...].
@@ -1393,53 +1404,53 @@ def build_overlap_blocks(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
     cust_lines: list[dict[str, str]] = []
     if snapshot.get("date_min") or snapshot.get("date_max"):
         cust_lines.append({
-            "label": "Период",
+            "label": ("Period" if lang == "en" else "Период"),
             "value": f"{snapshot.get('date_min') or '—'} — "
                      f"{snapshot.get('date_max') or '—'} "
-                     f"({snapshot.get('days') or 0} сут)",
+                     f"({snapshot.get('days') or 0} {_u_days})",
         })
     if snapshot.get("q_total_avg") is not None or snapshot.get("q_total_median") is not None:
         cust_lines.append({
-            "label": "Q общий",
-            "value": (f"среднее {_fmt_n(snapshot.get('q_total_avg'))}, "
-                      f"медиана {_fmt_n(snapshot.get('q_total_median'))} тыс.м³/сут"),
+            "label": ("Total Q" if lang == "en" else "Q общий"),
+            "value": (f"{_w_avg} {_fmt_n(snapshot.get('q_total_avg'))}, "
+                      f"{_w_med} {_fmt_n(snapshot.get('q_total_median'))} {_u_q}"),
         })
     if snapshot.get("q_working_avg") is not None or snapshot.get("q_working_median") is not None:
         cust_lines.append({
-            "label": "Q рабочий",
-            "value": (f"среднее {_fmt_n(snapshot.get('q_working_avg'))}, "
-                      f"медиана {_fmt_n(snapshot.get('q_working_median'))} тыс.м³/сут"),
+            "label": ("Operating Q" if lang == "en" else "Q рабочий"),
+            "value": (f"{_w_avg} {_fmt_n(snapshot.get('q_working_avg'))}, "
+                      f"{_w_med} {_fmt_n(snapshot.get('q_working_median'))} {_u_q}"),
         })
     if snapshot.get("dp_avg") is not None or snapshot.get("dp_median") is not None:
         cust_lines.append({
             "label": "ΔP",
-            "value": (f"среднее {_fmt_n(snapshot.get('dp_avg'))}, "
-                      f"медиана {_fmt_n(snapshot.get('dp_median'))} кгс/см²"),
+            "value": (f"{_w_avg} {_fmt_n(snapshot.get('dp_avg'))}, "
+                      f"{_w_med} {_fmt_n(snapshot.get('dp_median'))} {_u_dp}"),
         })
     if snapshot.get("p_wellhead_median") is not None or snapshot.get("p_flowline_median") is not None:
         cust_lines.append({
-            "label": "Давления (медиана)",
-            "value": (f"устье {_fmt_n(snapshot.get('p_wellhead_median'))}, "
-                      f"шлейф {_fmt_n(snapshot.get('p_flowline_median'))} кгс/см²"),
+            "label": ("Pressures (median)" if lang == "en" else "Давления (медиана)"),
+            "value": (f"{_w_wh} {_fmt_n(snapshot.get('p_wellhead_median'))}, "
+                      f"{_w_fl} {_fmt_n(snapshot.get('p_flowline_median'))} {_u_dp}"),
         })
     sd_min = snapshot.get("shutdown_min_total")
     if sd_min is not None:
         sd_h = (float(sd_min) / 60) if isinstance(sd_min, (int, float)) else 0
         cust_lines.append({
-            "label": "Простой",
-            "value": (f"всего {_fmt_n(sd_min, 0)} мин ({sd_h:.1f} ч), "
-                      f"дней с простоем — {snapshot.get('shutdown_days_count') or 0}"),
+            "label": ("Downtime" if lang == "en" else "Простой"),
+            "value": (f"{_w_tot} {_fmt_n(sd_min, 0)} {_u_min} ({sd_h:.1f} {_u_h}), "
+                      f"{_w_days_dt} — {snapshot.get('shutdown_days_count') or 0}"),
         })
     q_trend = snapshot.get("q_trend") or {}
     if q_trend.get("slope_per_day") is not None:
         cust_lines.append({
-            "label": "Тренд Q",
+            "label": ("Q trend" if lang == "en" else "Тренд Q"),
             "value": (f"{_trend_arrow(q_trend.get('slope_per_day'))} "
-                      f"{_fmt_n(q_trend.get('slope_per_day'), 3)} тыс.м³/сут (за весь период)"),
+                      f"{_fmt_n(q_trend.get('slope_per_day'), 3)} {_u_q} (за весь период)"),
         })
     if cust_lines:
         blocks.append({
-            "title": "Анализ данных UzKorGaz (well_daily)",
+            "title": ("UzKorGaz data analysis (well_daily)" if lang == "en" else "Анализ данных UzKorGaz (well_daily)"),
             "color": "cust",
             "lines": cust_lines,
         })
@@ -1452,23 +1463,23 @@ def build_overlap_blocks(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
             v = f"{str(unitool['equip_dt'])[:10]}"
             if unitool.get("dropped_pre_equip"):
                 v += f" (отброшено {unitool['dropped_pre_equip']} точек до установки)"
-            our_lines.append({"label": "Установка датчика", "value": v})
+            our_lines.append({"label": ("Sensor installation" if lang == "en" else "Установка датчика"), "value": v})
         our_lines.append({
-            "label": "Период измерений",
+            "label": ("Measurement period" if lang == "en" else "Период измерений"),
             "value": (f"{unitool.get('first_date') or '—'} — "
                       f"{unitool.get('last_date') or '—'} "
-                      f"({unitool.get('days') or 0} сут)"),
+                      f"({unitool.get('days') or 0} {_u_days})"),
         })
         dmap = unitool.get("describe_map") or {}
-        q_our = dmap.get("Дебит общий, тыс.м³/сут") or {}
-        dp_our = dmap.get("ΔP, кгс/см²") or {}
-        pt_our = dmap.get("Устье, кгс/см²") or {}
-        pl_our = dmap.get("Шлейф, кгс/см²") or {}
+        q_our = dmap.get("Дебит общий, {_u_q}") or {}
+        dp_our = dmap.get("ΔP, {_u_dp}") or {}
+        pt_our = dmap.get("Устье, {_u_dp}") or {}
+        pl_our = dmap.get("Шлейф, {_u_dp}") or {}
         if unitool.get("has_flow"):
             our_lines.append({
                 "label": f"Q (расчёт по штуцеру {unitool.get('choke_mm') or '—'} мм)",
-                "value": (f"среднее {_fmt_n(q_our.get('mean'))}, "
-                          f"медиана {_fmt_n(q_our.get('median'))} тыс.м³/сут"),
+                "value": (f"{_w_avg} {_fmt_n(q_our.get('mean'))}, "
+                          f"{_w_med} {_fmt_n(q_our.get('median'))} {_u_q}"),
             })
         else:
             our_lines.append({
@@ -1478,14 +1489,14 @@ def build_overlap_blocks(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
         if dp_our.get("mean") is not None or dp_our.get("median") is not None:
             our_lines.append({
                 "label": "ΔP",
-                "value": (f"среднее {_fmt_n(dp_our.get('mean'))}, "
-                          f"медиана {_fmt_n(dp_our.get('median'))} кгс/см²"),
+                "value": (f"{_w_avg} {_fmt_n(dp_our.get('mean'))}, "
+                          f"{_w_med} {_fmt_n(dp_our.get('median'))} {_u_dp}"),
             })
         if pt_our.get("median") is not None or pl_our.get("median") is not None:
             our_lines.append({
-                "label": "Давления (медиана)",
-                "value": (f"устье {_fmt_n(pt_our.get('median'))}, "
-                          f"шлейф {_fmt_n(pl_our.get('median'))} кгс/см²"),
+                "label": ("Pressures (median)" if lang == "en" else "Давления (медиана)"),
+                "value": (f"{_w_wh} {_fmt_n(pt_our.get('median'))}, "
+                          f"{_w_fl} {_fmt_n(pl_our.get('median'))} {_u_dp}"),
             })
         blocks.append({
             "title": "Анализ данных UniTool (LoRa-датчики)",

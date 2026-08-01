@@ -264,3 +264,53 @@ def doc_control_auto_create_removal_acts(
     log.info("doc-control: auto-create removal acts for %s groups by user_id=%s",
              len(group_keys), request.session.get("user_id"))
     return auto_create_removal_acts(db, group_keys, add_gateway_row)
+
+
+# ─────────────────────── эффективность скважин ───────────────────────
+
+@router.get("/api/doc-control/effectiveness")
+def doc_control_effectiveness(request: Request, db: Session = Depends(get_db)):
+    """Получить данные эффективности всех скважин."""
+    _require_unlocked(request)
+    from backend.models.wells import Well
+    wells = db.query(Well).all()
+    return {
+        "wells": [
+            {
+                "well_id": w.id,
+                "well_number": w.number or w.name,
+                "status": getattr(w, "effectiveness_status", None) or "",
+                "note": getattr(w, "effectiveness_note", None) or "",
+            }
+            for w in wells
+        ]
+    }
+
+
+@router.post("/api/doc-control/effectiveness/{well_id}")
+def doc_control_update_effectiveness(
+    request: Request,
+    well_id: int,
+    status: str = Body(""),
+    note: str = Body(""),
+    db: Session = Depends(get_db),
+):
+    """Обновить данные эффективности скважины.
+
+    status: "" | "observation_only" | "ineffective"
+    """
+    _require_unlocked(request)
+    from backend.models.wells import Well
+    well = db.query(Well).filter(Well.id == well_id).first()
+    if not well:
+        raise HTTPException(status_code=404, detail="Скважина не найдена")
+    # Валидация статуса
+    valid_statuses = ("", "observation_only", "ineffective")
+    if status not in valid_statuses:
+        raise HTTPException(status_code=400, detail=f"Неверный статус: {status}")
+    well.effectiveness_status = status if status else None
+    well.effectiveness_note = note.strip() if note else None
+    db.commit()
+    log.info("doc-control: effectiveness well_id=%s status=%s by user_id=%s",
+             well_id, status, request.session.get("user_id"))
+    return {"ok": True}

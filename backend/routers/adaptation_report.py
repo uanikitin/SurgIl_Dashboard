@@ -1381,6 +1381,35 @@ def _build_pdf_response(
             log.exception("chapter2 temp cleanup failed: %s", chapter2_dir)
 
 
+# Дефолтный завершающий текст «Наблюдения» (визард, WZ3_DEFAULT_CONCLUSION_TEXT)
+# по-английски. Подставляется, только если оператор не менял текст — авторскую
+# правку не переводим.
+_OBS_CONCLUSION_RU_HEAD = "По результатам этапа наблюдения выполнена комплексная оценка"
+_OBS_CONCLUSION_EN = (
+    "Based on the results of the observation stage, a comprehensive assessment of the "
+    "actual operating regime of the well was carried out. Operating parameters were "
+    "recorded and analysed, the specific features of well operation were studied, and "
+    "baseline operating indicators were determined and fixed; these are taken as the "
+    "initial level for subsequent comparison and an objective assessment of the "
+    "effectiveness of the technology at the adaptation stage.\n\n"
+    "To proceed to the adaptation stage, a set of measures must be carried out to "
+    "implement the technology and enable its subsequent assessment:\n\n"
+    "1. Install the SMOD-03.001U system for continuous (on-line) monitoring of wellhead "
+    "parameters with recording of tubing and flowline pressure.\n"
+    "2. Install a ShU-50-35-550 reagent dosing unit at the wellhead "
+    "(TU U 29.5-40846045-002:2018).\n"
+    "3. Perform estimation calculations of dosing rates for different types of surfactant "
+    "for shock treatment and periodic injection.\n"
+    "4. Carry out work to select the most effective type of reagent, determine the optimal "
+    "injection frequency and dosing regime that ensure the most stable well operation.\n"
+    "5. On completion of the adaptation stage, perform a detailed comparative analysis of "
+    "the calculated and actual operating indicators, and assess the technological and "
+    "economic effectiveness of the technology.\n"
+    "6. Based on the results obtained, take a decision on the feasibility of further "
+    "optimisation of well operation using the technology of regular surfactant injection."
+)
+
+
 def _finalize_pdf_response(
     db, data, well_id: int, *,
     with_charts: bool, only_chapter: str | None,
@@ -1782,7 +1811,11 @@ def _finalize_pdf_response(
         # Многострочный: пустая строка → абзац, одиночный перенос → \\ (иначе
         # пункты «1. 2. 3.» слипаются в один абзац, как было).
         "obs_conclusion_enabled": obs_conclusion_enabled,
-        "obs_conclusion_text": _tex_multiline(obs_conclusion_text or ""),
+        "obs_conclusion_text": _tex_multiline(
+            (_OBS_CONCLUSION_EN
+             if (report_lang == "en" and (obs_conclusion_text or "").strip()
+                 .startswith(_OBS_CONCLUSION_RU_HEAD))
+             else (obs_conclusion_text or ""))),
     }
 
     env = _get_latex_env()

@@ -1803,7 +1803,7 @@ $\Delta\,\%$ --- то же относительно базы. Положител
 \caption*{{\footnotesize \BLOCK{ set _c3.fig = _c3.fig + 1 }\VAR{_FIG}~3.\VAR{_c3.fig}. \BLOCK{ if _lang == 'en' }Flow rate, changepoints and linear trends by segment.\BLOCK{ else }Дебит, точки перелома и линейные тренды по сегментам.\BLOCK{ endif }}}
 \end{figure}
 \BLOCK{ endif }
-{\footnotesize\itshape Как читать: $Q$ общий (синие кружки + линия) и $Q$ рабочий (зелёные квадраты + линия) --- реальные суточные точки. Цветные сплошные линии --- тренды $Q$ общего по сегментам; пунктирные того же цвета --- тренды $Q$ рабочего. Вертикальные линии --- точки перелома: красная сплошная толстая --- подтверждено обеими кривыми; красная пунктирная тонкая --- только в $Q$ общем; зелёная пунктирная --- только в $Q$ рабочем. Подписи рядом с вертикалями --- причины переломов. Розовая фоновая полоса --- кластер простоев.}
+{\footnotesize\itshape \BLOCK{ if _lang == 'en' }How to read: total $Q$ (blue circles + line) and operating $Q$ (green squares + line) are the actual daily points. Coloured solid lines are the trends of total $Q$ by segment; dashed lines of the same colour are the trends of operating $Q$. Vertical lines are changepoints: a thick solid red one --- confirmed by both curves; a thin dashed red one --- only in total $Q$; a dashed green one --- only in operating $Q$. The labels next to the verticals are the causes of the changepoints. The pink background band is a downtime cluster.\BLOCK{ else }Как читать: $Q$ общий (синие кружки + линия) и $Q$ рабочий (зелёные квадраты + линия) --- реальные суточные точки. Цветные сплошные линии --- тренды $Q$ общего по сегментам; пунктирные того же цвета --- тренды $Q$ рабочего. Вертикальные линии --- точки перелома: красная сплошная толстая --- подтверждено обеими кривыми; красная пунктирная тонкая --- только в $Q$ общем; зелёная пунктирная --- только в $Q$ рабочем. Подписи рядом с вертикалями --- причины переломов. Розовая фоновая полоса --- кластер простоев.\BLOCK{ endif }}
 \vspace{0.3em}
 \BLOCK{ if '@@T1@@' in ob.latex_content }\BLOCK{ set _c3.tbl = _c3.tbl + 1 }\BLOCK{ set _t1 = '3.' ~ _c3.tbl }\BLOCK{ else }\BLOCK{ set _t1 = '' }\BLOCK{ endif }\BLOCK{ if '@@T2@@' in ob.latex_content }\BLOCK{ set _c3.tbl = _c3.tbl + 1 }\BLOCK{ set _t2 = '3.' ~ _c3.tbl }\BLOCK{ else }\BLOCK{ set _t2 = '' }\BLOCK{ endif }
 \VAR{ob.latex_content|replace("@@T1@@", _t1)|replace("@@T2@@", _t2)}
@@ -2211,7 +2211,7 @@ $P_\text{лин}$, кгс/см$^2$   & \VAR{ob.b_pline.mean} & \VAR{ob.b_pline.m
 %# ── observation_analysis: стандартная таблица метрик ──
 {\footnotesize
 \BLOCK{ if ob.is_b2 }
-\textbf{\textcolor{blue!70!black}{Утверждённый baseline наблюдения (B2).}} \\
+\BLOCK{ if _lang == 'en' }\textbf{\textcolor{blue!70!black}{Approved observation baseline (B2).}}\BLOCK{ else }\textbf{\textcolor{blue!70!black}{Утверждённый baseline наблюдения (B2).}}\BLOCK{ endif } \\
 \BLOCK{ endif }
 \textbf{Период:} \VAR{ob.date_from}~--~\VAR{ob.date_to}
 \BLOCK{ if _lang == 'en' }(\VAR{ob.days}~days).\BLOCK{ else }(\VAR{ob.days}~сут.).\BLOCK{ endif }
@@ -2337,19 +2337,19 @@ $P_\text{лин}$, кгс/см$^2$   & \VAR{ob.b_pline.mean} & \VAR{ob.b_pline.m
 \noindent
 \begin{minipage}[t]{0.49\textwidth}\centering
 \BLOCK{ if plotly_charts.get(k_pres) }\includegraphics[width=\linewidth,keepaspectratio]{\VAR{plotly_charts[k_pres]}}\BLOCK{ elif ob.chart_pressures }\includegraphics[width=\linewidth,keepaspectratio]{\VAR{ob.chart_pressures}}\BLOCK{ endif }\\[2pt]
-{\tiny \textbf{\VAR{_FIG}~3.\VAR{_o1}.}\ Устьевое ($P_\text{тр}$, синий) и линейное ($P_\text{лин}$, красный) давление, кгс/см$^2$.}
+{\tiny \textbf{\VAR{_FIG}~3.\VAR{_o1}.}\ \BLOCK{ if _lang == 'en' }Wellhead ($P_\text{tub}$, blue) and flowline ($P_\text{line}$, red) pressure, kgf/cm$^2$.\BLOCK{ else }Устьевое ($P_\text{тр}$, синий) и линейное ($P_\text{лин}$, красный) давление, кгс/см$^2$.\BLOCK{ endif }}
 \end{minipage}\hfill
 \begin{minipage}[t]{0.49\textwidth}\centering
 \BLOCK{ if plotly_charts.get(k_dp) }\includegraphics[width=\linewidth,keepaspectratio]{\VAR{plotly_charts[k_dp]}}\BLOCK{ elif ob.chart_dp }\includegraphics[width=\linewidth,keepaspectratio]{\VAR{ob.chart_dp}}\BLOCK{ endif }\\[2pt]
-{\tiny \textbf{\VAR{_FIG}~3.\VAR{_o2}.}\ Перепад $\Delta P=\max(0,\,P_\text{тр}-P_\text{лин})$, кгс/см$^2$.}
+{\tiny \textbf{\VAR{_FIG}~3.\VAR{_o2}.}\ \BLOCK{ if _lang == 'en' }Differential $\Delta P=\max(0,\,P_\text{tub}-P_\text{line})$, kgf/cm$^2$.\BLOCK{ else }Перепад $\Delta P=\max(0,\,P_\text{тр}-P_\text{лин})$, кгс/см$^2$.\BLOCK{ endif }}
 \end{minipage}\par\vspace{0.6em}\noindent
 \begin{minipage}[t]{0.49\textwidth}\centering
 \BLOCK{ if plotly_charts.get(k_q) }\includegraphics[width=\linewidth,keepaspectratio]{\VAR{plotly_charts[k_q]}}\BLOCK{ elif ob.chart_flow }\includegraphics[width=\linewidth,keepaspectratio]{\VAR{ob.chart_flow}}\BLOCK{ endif }\\[2pt]
-{\tiny \textbf{\VAR{_FIG}~3.\VAR{_o3}.}\ Расчётный мгновенный дебит $Q$, тыс.м$^3$/сут. Розовые зоны --- простои.}
+{\tiny \textbf{\VAR{_FIG}~3.\VAR{_o3}.}\ \BLOCK{ if _lang == 'en' }Calculated instantaneous flow rate $Q$, 10$^3$ m$^3$/day. Pink zones --- downtime.\BLOCK{ else }Расчётный мгновенный дебит $Q$, тыс.м$^3$/сут. Розовые зоны --- простои.\BLOCK{ endif }}
 \end{minipage}\hfill
 \begin{minipage}[t]{0.49\textwidth}\centering
 \BLOCK{ if plotly_charts.get(k_util) }\includegraphics[width=\linewidth,keepaspectratio]{\VAR{plotly_charts[k_util]}}\BLOCK{ endif }\\[2pt]
-{\tiny \textbf{\VAR{_FIG}~3.\VAR{_o4}.}\ Учёт рабочего времени по дням (КИВ): зелёное --- работа, красное --- простой.}
+{\tiny \textbf{\VAR{_FIG}~3.\VAR{_o4}.}\ \BLOCK{ if _lang == 'en' }Daily operating-time accounting (RBD): green --- operation, red --- downtime.\BLOCK{ else }Учёт рабочего времени по дням (КИВ): зелёное --- работа, красное --- простой.\BLOCK{ endif }}
 \end{minipage}
 \BLOCK{ else }
 %# Давления
@@ -2357,12 +2357,12 @@ $P_\text{лин}$, кгс/см$^2$   & \VAR{ob.b_pline.mean} & \VAR{ob.b_pline.m
 \begin{center}
 \includegraphics[width=\textwidth,keepaspectratio]{\VAR{plotly_charts[k_pres]}}
 \end{center}
-{\scriptsize \textbf{\VAR{_FIG}~3.\VAR{_o1}.}\ \BLOCK{ if _lang == 'en' }Wellhead ($P_\text{tub}$, blue) and flowline ($P_\text{line}$, red) pressure, kgf/cm$^2$. The difference between the curves is the differential $\Delta P$.\BLOCK{ else }Устьевое ($P_\text{тр}$, синий) и линейное ($P_\text{лин}$, красный) давление, кгс/см$^2$. Разница между кривыми --- перепад $\Delta P$.\BLOCK{ endif }}
+{\scriptsize \textbf{\VAR{_FIG}~3.\VAR{_o1}.}\ \BLOCK{ if _lang == 'en' }Wellhead ($P_\text{tub}$, blue) and flowline ($P_\text{line}$, red) pressure, kgf/cm$^2$. The difference between the curves is the differential $\Delta P$.\BLOCK{ else }\BLOCK{ if _lang == 'en' }Wellhead ($P_\text{tub}$, blue) and flowline ($P_\text{line}$, red) pressure, kgf/cm$^2$.\BLOCK{ else }Устьевое ($P_\text{тр}$, синий) и линейное ($P_\text{лин}$, красный) давление, кгс/см$^2$.\BLOCK{ endif } Разница между кривыми --- перепад $\Delta P$.\BLOCK{ endif }}
 \BLOCK{ elif ob.chart_pressures }
 \begin{center}
 \includegraphics[width=\textwidth,keepaspectratio]{\VAR{ob.chart_pressures}}
 \end{center}
-{\scriptsize \textbf{\VAR{_FIG}~3.\VAR{_o1}.}\ \BLOCK{ if _lang == 'en' }Wellhead ($P_\text{tub}$, blue) and flowline ($P_\text{line}$, red) pressure, kgf/cm$^2$. The difference between the curves is the differential $\Delta P$.\BLOCK{ else }Устьевое ($P_\text{тр}$, синий) и линейное ($P_\text{лин}$, красный) давление, кгс/см$^2$. Разница между кривыми --- перепад $\Delta P$.\BLOCK{ endif }}
+{\scriptsize \textbf{\VAR{_FIG}~3.\VAR{_o1}.}\ \BLOCK{ if _lang == 'en' }Wellhead ($P_\text{tub}$, blue) and flowline ($P_\text{line}$, red) pressure, kgf/cm$^2$. The difference between the curves is the differential $\Delta P$.\BLOCK{ else }\BLOCK{ if _lang == 'en' }Wellhead ($P_\text{tub}$, blue) and flowline ($P_\text{line}$, red) pressure, kgf/cm$^2$.\BLOCK{ else }Устьевое ($P_\text{тр}$, синий) и линейное ($P_\text{лин}$, красный) давление, кгс/см$^2$.\BLOCK{ endif } Разница между кривыми --- перепад $\Delta P$.\BLOCK{ endif }}
 \BLOCK{ endif }
 
 %# Перепад ΔP

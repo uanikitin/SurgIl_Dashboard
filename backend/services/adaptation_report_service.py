@@ -8778,27 +8778,48 @@ EFF_EXPERT_VERDICTS = {
         "необходимого объёма статистических данных.")},
     # Только глава «Адаптация»: средний R < порог, но оптимум R★ ≥ порог → потенциал есть.
     # text — шаблон с подстановками {..} (см. _eff_fill_text).
+    # Структура: 1) стабильное окно, 2) переходные процессы, 3) статистика добычи.
     "potential": {"title": "Нестабильный положительный эффект", "text": (
+        "В ходе адаптации выделено стабильное окно работы ({opt_days} сут., {opt_pct}% времени "
+        "периода) с приростом дебита {dq_opt} тыс.м³/сут относительно режима наблюдения, "
+        "что превышает установленный порог значимости. "
         "Период адаптации включает переходные процессы: вывод скважины на установившийся "
         "режим, подбор оптимального ПАВ и режима дозирования. В связи с этим средние "
         "показатели за весь период не являются репрезентативной оценкой потенциала технологии. "
-        "В ходе адаптации выделено стабильное окно работы ({opt_days} сут.) с приростом "
-        "дебита {dq_opt} тыс.м³/сут относительно режима наблюдения, что превышает "
-        "установленный порог значимости. Скважина демонстрирует потенциал к устойчивой "
-        "работе при поддержании выявленного режима. Рекомендуется продолжить работы с "
-        "ориентацией на параметры оптимального режима и последующим мониторингом показателей "
-        "для подтверждения стабильности эффекта.")},
-    # Только глава «Отчёт за период»: факт на границе порога, но оптимум порог превышает.
+        "За период добыто {ad_cum} тыс.м³, прирост относительно наблюдения составил "
+        "{dq_R_avg} тыс.м³/сут (медиана {dq_R_med} тыс.м³/сут). "
+        "Скважина демонстрирует потенциал к устойчивой работе при поддержании выявленного "
+        "режима. Рекомендуется продолжить работы с ориентацией на параметры оптимального "
+        "режима и последующим мониторингом показателей для подтверждения стабильности эффекта.")},
+    # Факт на границе порога, но оптимум порог превышает.
+    # text — для Периодов, text_adapt — для Адаптации (другой порядок абзацев).
     # text/extra — шаблоны с подстановками {..} (см. _eff_fill_text).
-    "borderline": {"title": "Работы эффективны в оптимальном режиме", "text": (
-        "Достигнутый прирост дебита за период составил {dq_R} тыс.м³/сут при установленном "
-        "пороге значимости {thr} тыс.м³/сут, то есть находится непосредственно на границе "
-        "целевого показателя. При этом в рамках периода выделен оптимальный режим работы "
-        "({opt_from} — {opt_to}, {opt_days} сут.) с приростом {dq_opt} тыс.м³/сут, что "
+    "borderline": {"title": "Работы эффективны в оптимальном режиме",
+     # --- Периоды: сначала факт за период, потом оптимальное окно ---
+     "text": (
+        "Достигнутый прирост среднего дебита за период составил {dq_R_avg} тыс.м³/сут "
+        "(медиана {dq_R_med} тыс.м³/сут) — несколько ниже установленного порога значимости. "
+        "При этом в рамках периода выделен оптимальный режим работы ({opt_from} — "
+        "{opt_to}, не менее {opt_pct}% времени) с приростом {dq_opt} тыс.м³/сут, что "
         "превышает установленный порог. Это указывает на наличие технологического потенциала: "
         "при поддержании режима, соответствующего выделенному оптимальному интервалу, "
         "эффективность работ достигает целевого уровня. Целесообразно продолжить работы с "
         "ориентацией на параметры оптимального режима и последующим мониторингом показателей."),
+     # --- Адаптация: 1) стабильное окно, 2) переходные процессы, 3) статистика ---
+     "text_adapt": (
+        "В рамках периода адаптации выделен оптимальный режим работы ({opt_from} — "
+        "{opt_to}, {opt_days} сут., {opt_pct}% времени периода) с приростом дебита "
+        "{dq_opt} тыс.м³/сут относительно режима наблюдения, что превышает установленный "
+        "порог значимости. "
+        "Период адаптации включает переходные процессы: вывод скважины на установившийся "
+        "режим, подбор оптимального ПАВ и режима дозирования. "
+        "За период добыто {ad_cum} тыс.м³, прирост относительно наблюдения составил "
+        "{dq_R_avg} тыс.м³/сут (медиана {dq_R_med} тыс.м³/сут) — несколько ниже порога, "
+        "что объясняется влиянием переходных процессов. "
+        "Скважина демонстрирует технологический потенциал: при поддержании режима, "
+        "соответствующего выделенному оптимальному интервалу, эффективность работ достигает "
+        "целевого уровня. Целесообразно продолжить работы с ориентацией на параметры "
+        "оптимального режима."),
      "extra": (
         "Дополнительно: при текущем диаметре штуцера {choke} мм и подтверждённом положительном "
         "эффекте может быть рассмотрено увеличение диаметра штуцера при соответствующей "
@@ -8862,27 +8883,44 @@ EFF_EXPERT_VERDICTS_EN = {
         "effectiveness. It is recommended to continue monitoring and repeat the assessment "
         "once a sufficient volume of statistical data has been accumulated.")},
     "potential": {"title": "Unstable positive effect", "text": (
+        "During adaptation a stable operating window ({opt_days} days, {opt_pct}% of the "
+        "period) was identified with a flow rate increase of {dq_opt} 10³ m³/day relative "
+        "to the observation regime, which exceeds the established significance threshold. "
         "The adaptation period includes transient processes: bringing the well to a steady "
-        "operating mode, selecting the optimal surfactant and dosing regime. Accordingly, "
-        "the average indicators for the entire period are not a representative estimate of "
-        "the technology's potential. During adaptation, a stable operating window "
-        "({opt_days} days) was identified with a flow rate increase of {dq_opt} "
-        "10³ m³/day relative to the observation mode, which exceeds the "
-        "established significance threshold. The well demonstrates the potential for "
-        "stable operation if the identified mode is maintained. It is recommended to "
-        "continue operations oriented towards the optimal mode parameters, with subsequent "
-        "monitoring of indicators to confirm the stability of the effect.")},
+        "operating regime, selecting the optimal surfactant and dosing regime. "
+        "Accordingly, the average indicators for the whole period are not a representative "
+        "estimate of the technology's potential. "
+        "Over the period {ad_cum} 10³ m³ were produced; the increase relative to "
+        "observation was {dq_R_avg} 10³ m³/day (median {dq_R_med} 10³ m³/day). "
+        "The well demonstrates the potential for stable operation if the identified regime "
+        "is maintained. "
+        "It is recommended to continue the works oriented towards the parameters of the "
+        "optimal regime, with subsequent monitoring of the indicators to confirm the "
+        "stability of the effect.")},
     "borderline": {"title": "Treatment is effective in the optimal mode", "text": (
-        "The flow rate increase achieved over the period amounted to {dq_R} "
-        "10³ m³/day against the established significance threshold of {thr} "
-        "10³ m³/day, i.e. it is directly on the border of the target indicator. "
-        "At the same time, an optimal operating mode ({opt_from} — {opt_to}, "
-        "{opt_days} days) was identified within the period, with an increase of {dq_opt} "
-        "10³ m³/day, which exceeds the established threshold. This indicates the "
+        "The increase in the average flow rate achieved over the period amounted to "
+        "{dq_R_avg} 10³ m³/day (median {dq_R_med} 10³ m³/day) --- slightly below the "
+        "established significance threshold. "
+        "At the same time, an optimal operating mode was identified within the period "
+        "({opt_from} --- {opt_to}, at least {opt_pct}% of the time) with an increase of "
+        "{dq_opt} 10³ m³/day, which exceeds the established threshold. This indicates the "
         "presence of technological potential: if a mode corresponding to the identified "
-        "optimal interval is maintained, treatment effectiveness reaches the target level. "
-        "It is advisable to continue operations oriented towards the optimal mode "
-        "parameters, with subsequent monitoring of indicators."),
+        "optimal interval is maintained, the effectiveness of the works reaches the target "
+        "level. It is advisable to continue the works oriented towards the parameters of "
+        "the optimal mode, with subsequent monitoring of the indicators."),
+     "text_adapt": (
+        "Within the adaptation period an optimal operating mode was identified "
+        "({opt_from} --- {opt_to}, {opt_days} days, {opt_pct}% of the period) with a flow "
+        "rate increase of {dq_opt} 10³ m³/day relative to the observation regime, which "
+        "exceeds the established significance threshold. The adaptation period includes "
+        "transient processes: bringing the well to a steady regime, selecting the optimal "
+        "surfactant and dosing regime. Over the period {ad_cum} 10³ m³ were produced; the "
+        "increase relative to observation was {dq_R_avg} 10³ m³/day (median {dq_R_med} "
+        "10³ m³/day) --- slightly below the threshold, which is explained by the influence "
+        "of the transient processes. The well demonstrates technological potential: if a "
+        "mode corresponding to the identified optimal interval is maintained, the "
+        "effectiveness of the works reaches the target level. It is advisable to continue "
+        "the works oriented towards the parameters of the optimal mode."),
      "extra": (
         "Additionally: given the current choke diameter of {choke} mm and the confirmed "
         "positive effect, an increase in choke diameter may be considered, with "
@@ -9169,11 +9207,27 @@ def _eff_compute_verdict(snap: dict, p: dict, lang: str = "ru") -> dict:
     text = V.get("text", "")
     extra = ""
     if key == "borderline":
+        # Адаптация vs Периоды: разная структура текста (text_adapt vs text)
+        text = V.get("text_adapt" if not is_period else "text", text)
+        # dq_r_avg, dq_r_med — прирост Q (среднее и медиана) относительно наблюдения
+        dq_r_avg = (ad.get("flow_avg") - obs.get("flow_avg")
+                    if (ad.get("flow_avg") is not None
+                        and obs.get("flow_avg") is not None) else dq_r)
+        dq_r_med = dq_r  # уже рассчитано выше
+        # opt_pct — доля оптимального окна от длительности периода, %
+        ad_days = ad.get("duration_days") or 1
+        opt_days = opt.get("duration_days") or 0
+        opt_pct = round(opt_days / ad_days * 100) if ad_days > 0 else 0
+        # ad_cum — накопленная добыча за период адаптации (для text_adapt)
+        ad_cum = ad.get("flow_cumulative")
         text = _eff_fill_text(text, {
-            "dq_R": _fmt_num(dq_r), "dq_opt": _fmt_num(dq), "thr": _eff_g(thr),
+            "dq_R_avg": _fmt_num(dq_r_avg), "dq_R_med": _fmt_num(dq_r_med),
+            "dq_opt": _fmt_num(dq), "thr": _eff_g(thr),
             "opt_from": _eff_date(opt.get("date_from")),
             "opt_to": _eff_date(opt.get("date_to")),
-            "opt_days": _eff_g(opt.get("duration_days")),
+            "opt_days": _eff_g(opt_days),
+            "opt_pct": _eff_g(opt_pct),
+            "ad_cum": _fmt_num(ad_cum),
         })
         # choke_mm — из снапшота; в старых блоках нет → абзац не выводится
         # (снапшот-frozen, без досчётов из choke_label).
@@ -9189,9 +9243,24 @@ def _eff_compute_verdict(snap: dict, p: dict, lang: str = "ru") -> dict:
                           ["period" if is_period else "adapt"]["gen"]),
         })
     elif key == "potential":
+        # dq_r_avg, dq_r_med — прирост Q (среднее и медиана) относительно наблюдения
+        dq_r_avg = (ad.get("flow_avg") - obs.get("flow_avg")
+                    if (ad.get("flow_avg") is not None
+                        and obs.get("flow_avg") is not None) else dq_r)
+        dq_r_med = dq_r  # уже рассчитано выше
+        # opt_pct — доля оптимального окна от длительности периода, %
+        ad_days = ad.get("duration_days") or 1
+        opt_days_val = opt.get("duration_days") or 0
+        opt_pct = round(opt_days_val / ad_days * 100) if ad_days > 0 else 0
+        # ad_cum — накопленная добыча за период адаптации
+        ad_cum = ad.get("flow_cumulative")
         text = _eff_fill_text(text, {
             "dq_opt": _fmt_num(dq),
-            "opt_days": _eff_g(opt.get("duration_days")),
+            "opt_days": _eff_g(opt_days_val),
+            "opt_pct": _eff_g(opt_pct),
+            "ad_cum": _fmt_num(ad_cum),
+            "dq_R_avg": _fmt_num(dq_r_avg),
+            "dq_R_med": _fmt_num(dq_r_med),
         })
     # Свой текст: 'replace' — вместо штатного, 'append' — дополнительным абзацем,
     # 'notes_only' — скрыть основной текст, оставить только заголовок + примечания.
@@ -9317,12 +9386,15 @@ def _format_period_comparison(b: dict) -> dict:
     for t in targets:
         tm = t.get("metrics") or {}
         ps = []
-        if cm.get("q_median") is not None and tm.get("q_median") is not None:
-            dd = cm["q_median"] - tm["q_median"]
-            pct = f" ({_sgn(dd / abs(tm['q_median']) * 100, 1)}%)" if tm.get("q_median") else ""
-            ps.append(f"дебит Q {_fmt_num(tm['q_median'], 2)} → {_fmt_num(cm['q_median'], 2)} ({_sgn(dd)} тыс.м³/сут{pct})")
+        # Для оценки технологического эффекта используем СРЕДНЕЕ (q_avg),
+        # а не медиану — среднее отражает реальный объём добычи с учётом простоев.
+        if cm.get("q_avg") is not None and tm.get("q_avg") is not None:
+            dd = cm["q_avg"] - tm["q_avg"]
+            pct = f" ({_sgn(dd / abs(tm['q_avg']) * 100, 1)}%)" if tm.get("q_avg") else ""
+            ps.append(f"дебит Q средн. {_fmt_num(tm['q_avg'], 2)} → {_fmt_num(cm['q_avg'], 2)} ({_sgn(dd)} тыс.м³/сут{pct})")
+        # Для ΔP используем медиану — более устойчива к выбросам датчиков
         if cm.get("dp_median") is not None and tm.get("dp_median") is not None:
-            ps.append(f"перепад ΔP {_fmt_num(tm['dp_median'], 2)} → {_fmt_num(cm['dp_median'], 2)} ({_sgn(cm['dp_median'] - tm['dp_median'])} кгс/см²)")
+            ps.append(f"перепад ΔP мед. {_fmt_num(tm['dp_median'], 2)} → {_fmt_num(cm['dp_median'], 2)} ({_sgn(cm['dp_median'] - tm['dp_median'])} кгс/см²)")
         if cm.get("utilization_pct") is not None and tm.get("utilization_pct") is not None:
             ps.append(f"КИВ {_fmt_num(tm['utilization_pct'], 1)}% → {_fmt_num(cm['utilization_pct'], 1)}% ({_sgn(cm['utilization_pct'] - tm['utilization_pct'], 1)} п.п.)")
         if ps:

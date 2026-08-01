@@ -460,6 +460,9 @@ def _get_all_wells_with_stages(db: Session) -> list[dict]:
             # Эффективность
             "effectiveness_status": getattr(well, "effectiveness_status", None) or "",
             "effectiveness_note": getattr(well, "effectiveness_note", None) or "",
+            # Ручные галочки для отчётов
+            "has_report": getattr(well, "has_report", False) or False,
+            "report_approved": getattr(well, "report_approved", False) or False,
         })
         stage_data = {
             "id": st.id,
@@ -560,6 +563,59 @@ def _get_reagent_expense_acts(db: Session, well_id: int) -> list[dict]:
     )
     return [{"year": a.period_year, "month": a.period_month,
              "doc_number": a.doc_number} for a in acts]
+
+
+def _build_stage_months(db: Session, well_id: int, well_number: str,
+                        stage_data: dict | None, stage_code: str) -> list[dict]:
+    """Построить помесячный контроль для этапа (адаптация/оптимизация).
+
+    Возвращает список месяцев с галочками отчёта и статусами акта/СФ.
+    """
+    if not stage_data:
+        return []
+
+    from backend.models.monthly_report_status import MonthlyReportStatus
+
+    months_list = _months_in_stage(stage_data["start"], stage_data["end"])
+    if not months_list:
+        return []
+
+    # Загружаем статусы отчётов для этой скважины и этапа
+    report_statuses = {}
+    for rs in (db.query(MonthlyReportStatus)
+               .filter(MonthlyReportStatus.well_id == well_id,
+                       MonthlyReportStatus.stage == stage_code)
+               .all()):
+        report_statuses[(rs.year, rs.month)] = {
+            "report_ready": rs.report_ready,
+            "report_approved": rs.report_approved,
+        }
+
+    # work_group для поиска в финансовых документах
+    work_group = stage_code  # "adaptation" или "optimization"
+
+    result = []
+    for year, month in months_list:
+        rs = report_statuses.get((year, month), {"report_ready": False, "report_approved": False})
+
+        # Проверяем акт
+        act_info = _check_financial_doc(db, "financial_act", well_number, work_group, year, month)
+        # Проверяем счёт-фактуру
+        invoice_info = _check_financial_doc(db, "financial_invoice", well_number, work_group, year, month)
+
+        result.append({
+            "year": year,
+            "month": month,
+            "label": f"{month:02d}.{year}",
+            "report_ready": rs["report_ready"],
+            "report_approved": rs["report_approved"],
+            "has_act": act_info is not None,
+            "act_doc_number": act_info["doc_number"] if act_info else None,
+            "has_invoice": invoice_info is not None,
+            "invoice_doc_number": invoice_info["doc_number"] if invoice_info else None,
+        })
+
+    return result
 
 
 def compute_full_checklist(db: Session) -> dict:
@@ -722,10 +778,12 @@ def compute_full_checklist(db: Session) -> dict:
                 OK if doc else MISS, doc,
                 create_url=f"/documents/equipment/new?well_id={well_id}&kind=remove"
             ))
-            # Акт передачи скважины
+            # Акт передачи/возврата скважины (оба кода эквивалентны)
             doc = _find_doc(db, well_id, "well_transfer")
+            if not doc:
+                doc = _find_doc(db, well_id, "well_stage_return")
             close_docs.append(_doc_item(
-                "well_transfer", "Акт передачи скважины", "close",
+                "well_transfer", "Акт передачи/возврата скважины", "close",
                 OK if doc else MISS, doc,
                 create_url=f"/documents/well-handover/new?well_id={well_id}&kind=well_transfer"
             ))
@@ -776,11 +834,17 @@ def compute_full_checklist(db: Session) -> dict:
                 else:
                     cur = date(cur.year, cur.month + 1, 1)
 
+        # Помесячный контроль для адаптации и оптимизации
+        adapt_months = _build_stage_months(db, well_id, wkey, adapt, "adaptation") if has_adapt else []
+        opt_months = _build_stage_months(db, well_id, wkey, opt, "optimization") if has_opt else []
+
         result.append({
             "well_id": well_id,
             "well_number": wkey,
             "effectiveness_status": w.get("effectiveness_status", ""),
             "effectiveness_note": w.get("effectiveness_note", ""),
+            "has_report": w.get("has_report", False),
+            "report_approved": w.get("report_approved", False),
             "observation": {
                 "period": f"{_fmt_d(obs['start'])} — {_fmt_d(obs['end'])}" if obs else None,
                 "completed": obs_completed,
@@ -790,11 +854,13 @@ def compute_full_checklist(db: Session) -> dict:
                 "period": f"{_fmt_d(adapt['start'])} — {_fmt_d(adapt['end'])}" if adapt else None,
                 "completed": adapt_completed,
                 "docs": adapt_docs,
+                "months": adapt_months,
             } if has_adapt else None,
             "optimization": {
                 "period": f"{_fmt_d(opt['start'])} — {_fmt_d(opt['end'])}" if opt else None,
                 "completed": opt_completed,
                 "docs": opt_docs,
+                "months": opt_months,
             } if has_opt else None,
             "close_docs": close_docs,
             "reagent_docs": reagent_docs,
@@ -1815,3 +1881,225 @@ def _next_removal_doc_number(db: Session, well_number: str) -> str:
         seq = 1
 
     return f"{prefix}-{well_number}-{year_month}-{seq:03d}"
+
+
+# ─────────────────────── помесячный контроль документов ───────────────────────
+
+def _months_in_stage(start: date, end: date | None) -> list[tuple[int, int]]:
+    """Возвращает список (year, month) для всех месяцев в диапазоне этапа."""
+    if not start:
+        return []
+    end_date = end or date.today()
+    months = []
+    cur = date(start.year, start.month, 1)
+    while cur <= end_date:
+        months.append((cur.year, cur.month))
+        if cur.month == 12:
+            cur = date(cur.year + 1, 1, 1)
+        else:
+            cur = date(cur.year, cur.month + 1, 1)
+    return months
+
+
+def _check_financial_doc(db: Session, doc_type_code: str, well_number: str,
+                         work_group: str, year: int, month: int) -> dict | None:
+    """Проверить наличие строки в финансовом документе за месяц.
+
+    Ищет DocumentItem с указанным well_number и work_group в документе
+    заданного типа за указанный период.
+
+    Возвращает {"doc_id", "doc_number"} если найдено, иначе None.
+    """
+    doc = (
+        db.query(Document)
+        .join(DocumentType, DocumentType.id == Document.doc_type_id)
+        .filter(DocumentType.code == doc_type_code)
+        .filter(Document.period_year == year, Document.period_month == month)
+        .filter(Document.deleted_at.is_(None))
+        .first()
+    )
+    if not doc:
+        return None
+
+    # Ищем строку с указанной скважиной и типом работ
+    item = (
+        db.query(DocumentItem)
+        .filter(DocumentItem.document_id == doc.id)
+        .filter(DocumentItem.well_number == well_number)
+        .filter(DocumentItem.work_group == work_group)
+        .first()
+    )
+    if item:
+        return {"doc_id": doc.id, "doc_number": doc.doc_number}
+    return None
+
+
+def get_monthly_doc_status(db: Session) -> dict:
+    """Получить помесячный статус документов для всех скважин и этапов.
+
+    Возвращает:
+    {
+        "wells": [
+            {
+                "well_id": 123,
+                "well_number": "51",
+                "stages": {
+                    "adaptation": {
+                        "period": "01.01.2026 — 01.03.2026",
+                        "completed": true,
+                        "months": [
+                            {
+                                "year": 2026, "month": 1, "label": "01.2026",
+                                "report_ready": false, "report_approved": false,
+                                "has_act": true, "act_doc_number": "АКТ-001",
+                                "has_invoice": true, "invoice_doc_number": "СФ-001"
+                            },
+                            ...
+                        ]
+                    },
+                    "optimization": {...}
+                }
+            },
+            ...
+        ]
+    }
+    """
+    from backend.models.monthly_report_status import MonthlyReportStatus
+
+    wells_data = _get_all_wells_with_stages(db)
+
+    # Загружаем все ручные статусы отчётов
+    report_statuses = {}
+    for rs in db.query(MonthlyReportStatus).all():
+        key = (rs.well_id, rs.stage, rs.year, rs.month)
+        report_statuses[key] = {
+            "report_ready": rs.report_ready,
+            "report_approved": rs.report_approved,
+        }
+
+    result = []
+    for w in wells_data:
+        well_id = w["well_id"]
+        wkey = w["well_number"]
+
+        stages_result = {}
+
+        # Адаптация
+        adapt = w.get("adaptation")
+        if adapt:
+            months_list = _months_in_stage(adapt["start"], adapt["end"])
+            months_data = []
+            for year, month in months_list:
+                key = (well_id, "adaptation", year, month)
+                rs = report_statuses.get(key, {"report_ready": False, "report_approved": False})
+
+                # Проверяем акт
+                act_info = _check_financial_doc(db, "financial_act", wkey, "adaptation", year, month)
+                # Проверяем счёт-фактуру
+                invoice_info = _check_financial_doc(db, "financial_invoice", wkey, "adaptation", year, month)
+
+                months_data.append({
+                    "year": year,
+                    "month": month,
+                    "label": f"{month:02d}.{year}",
+                    "report_ready": rs["report_ready"],
+                    "report_approved": rs["report_approved"],
+                    "has_act": act_info is not None,
+                    "act_doc_number": act_info["doc_number"] if act_info else None,
+                    "has_invoice": invoice_info is not None,
+                    "invoice_doc_number": invoice_info["doc_number"] if invoice_info else None,
+                })
+
+            stages_result["adaptation"] = {
+                "period": f"{adapt['start'].strftime('%d.%m.%Y')} — {adapt['end'].strftime('%d.%m.%Y') if adapt['end'] else 'н.в.'}",
+                "completed": adapt["completed"],
+                "months": months_data,
+            }
+
+        # Оптимизация
+        opt = w.get("optimization")
+        if opt:
+            months_list = _months_in_stage(opt["start"], opt["end"])
+            months_data = []
+            for year, month in months_list:
+                key = (well_id, "optimization", year, month)
+                rs = report_statuses.get(key, {"report_ready": False, "report_approved": False})
+
+                # Проверяем акт
+                act_info = _check_financial_doc(db, "financial_act", wkey, "optimization", year, month)
+                # Проверяем счёт-фактуру
+                invoice_info = _check_financial_doc(db, "financial_invoice", wkey, "optimization", year, month)
+
+                months_data.append({
+                    "year": year,
+                    "month": month,
+                    "label": f"{month:02d}.{year}",
+                    "report_ready": rs["report_ready"],
+                    "report_approved": rs["report_approved"],
+                    "has_act": act_info is not None,
+                    "act_doc_number": act_info["doc_number"] if act_info else None,
+                    "has_invoice": invoice_info is not None,
+                    "invoice_doc_number": invoice_info["doc_number"] if invoice_info else None,
+                })
+
+            stages_result["optimization"] = {
+                "period": f"{opt['start'].strftime('%d.%m.%Y')} — {opt['end'].strftime('%d.%m.%Y') if opt['end'] else 'н.в.'}",
+                "completed": opt["completed"],
+                "months": months_data,
+            }
+
+        if stages_result:
+            result.append({
+                "well_id": well_id,
+                "well_number": wkey,
+                "stages": stages_result,
+            })
+
+    return {
+        "wells": sorted(result, key=lambda w: (len(w["well_number"]), w["well_number"])),
+    }
+
+
+def update_monthly_report_status(db: Session, well_id: int, stage: str,
+                                  year: int, month: int,
+                                  report_ready: bool | None = None,
+                                  report_approved: bool | None = None) -> dict:
+    """Обновить ручной статус отчёта за месяц."""
+    from backend.models.monthly_report_status import MonthlyReportStatus
+
+    if stage not in ("adaptation", "optimization"):
+        raise ValueError(f"Invalid stage: {stage}")
+    if not (1 <= month <= 12):
+        raise ValueError(f"Invalid month: {month}")
+
+    # Ищем или создаём запись
+    existing = (
+        db.query(MonthlyReportStatus)
+        .filter(
+            MonthlyReportStatus.well_id == well_id,
+            MonthlyReportStatus.stage == stage,
+            MonthlyReportStatus.year == year,
+            MonthlyReportStatus.month == month,
+        )
+        .first()
+    )
+
+    if existing:
+        if report_ready is not None:
+            existing.report_ready = report_ready
+        if report_approved is not None:
+            existing.report_approved = report_approved
+        db.commit()
+        return {"ok": True, "id": existing.id}
+    else:
+        new_status = MonthlyReportStatus(
+            well_id=well_id,
+            stage=stage,
+            year=year,
+            month=month,
+            report_ready=report_ready if report_ready is not None else False,
+            report_approved=report_approved if report_approved is not None else False,
+        )
+        db.add(new_status)
+        db.commit()
+        return {"ok": True, "id": new_status.id}

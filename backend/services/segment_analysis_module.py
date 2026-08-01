@@ -794,7 +794,9 @@ def _segment_trends_extended(dates: np.ndarray, q_total: np.ndarray, q_working: 
     return segments
 
 
-def _determine_change_cause(curr_seg: dict, prev_seg: dict | None) -> str | None:
+def _determine_change_cause(curr_seg: dict, prev_seg: dict | None,
+                            lang: str = "ru") -> str | None:
+    _en = (lang == "en")
     """
     Наблюдательное описание перехода между сегментами по физической схеме:
 
@@ -835,15 +837,17 @@ def _determine_change_cause(curr_seg: dict, prev_seg: dict | None) -> str | None
         mean_sh = curr_seg.get("mean_shutdown", 0) or 0
         if curr_seg.get("is_workover"):
             headline = (
-                f"Главный фактор — ремонт/КРС (простой ≈{mean_sh:.0f} мин/сут)"
+                (f"Main factor --- workover (downtime ≈{mean_sh:.0f} min/day)" if _en else f"Главный фактор — ремонт/КРС (простой ≈{mean_sh:.0f} мин/сут)")
             )
         else:
             headline = (
-                f"Главный фактор — длительная остановка скважины "
-                f"(простой ≈{mean_sh:.0f} мин/сут)"
+                (f"Main factor --- prolonged well shutdown "
+                 f"(downtime ≈{mean_sh:.0f} min/day)") if _en else
+                (f"Главный фактор — длительная остановка скважины "
+                 f"(простой ≈{mean_sh:.0f} мин/сут)")
             )
     elif prev_cluster and not curr_cluster:
-        headline = "Главный фактор — возобновление работы после простоя"
+        headline = ("Main factor --- resumption of operation after downtime" if _en else "Главный фактор — возобновление работы после простоя")
 
     # ─── 1) Раскладываем изменение ΔP ──────────────────────────────
     prev_dp = prev_seg.get("mean_dp")
@@ -880,14 +884,14 @@ def _determine_change_cause(curr_seg: dict, prev_seg: dict | None) -> str | None
 
     if dp_significant:
         direction = "↑" if delta_dp > 0 else "↓"
-        line = f"ΔP {direction} {delta_dp:+.2f} кгс/см²"
+        line = f"ΔP {direction} {delta_dp:+.2f} " + ("kgf/cm²" if _en else "кгс/см²")
         if np.isfinite(delta_dp_pct):
             line += f" ({delta_dp_pct:+.0f}\\%)"  # \\% для LaTeX
         if have_components:
             # δ(ΔP) = δP_уст − δP_шл. Показываем оба вклада числами.
-            line += (
-                f" = δP устья {delta_pw:+.2f} − δP шлейфа {delta_pf:+.2f} кгс/см²"
-            )
+            line += ((f" = δP wellhead {delta_pw:+.2f} − δP flowline {delta_pf:+.2f} kgf/cm²")
+                     if _en else
+                     (f" = δP устья {delta_pw:+.2f} − δP шлейфа {delta_pf:+.2f} кгс/см²"))
         parts.append(line)
 
     # Главный фактор по давлению.
@@ -907,26 +911,26 @@ def _determine_change_cause(curr_seg: dict, prev_seg: dict | None) -> str | None
             # В отчёте показываем только короткую формулировку — без перечисления
             # каскадных следствий, потому что они избыточны для оператора.
             if delta_pf > 0:
-                headline = (
-                    f"Главный фактор — рост P шлейфа на {delta_pf:+.2f} кгс/см² "
-                    "(рост противодавления в линии)"
-                )
+                headline = ((f"Main factor --- flowline P rise by {delta_pf:+.2f} kgf/cm² "
+                             "(increased back pressure in the line)") if _en else
+                            (f"Главный фактор — рост P шлейфа на {delta_pf:+.2f} кгс/см² "
+                             "(рост противодавления в линии)"))
             else:
-                headline = (
-                    f"Главный фактор — снижение P шлейфа на {delta_pf:+.2f} кгс/см² "
-                    "(разгрузка линии)"
-                )
+                headline = ((f"Main factor --- flowline P drop by {delta_pf:+.2f} kgf/cm² "
+                             "(line unloading)") if _en else
+                            (f"Главный фактор — снижение P шлейфа на {delta_pf:+.2f} кгс/см² "
+                             "(разгрузка линии)"))
         else:
             if delta_pw < 0:
-                headline = (
-                    f"Главный фактор — снижение P устья на {delta_pw:+.2f} кгс/см² "
-                    "(потеря устьевого давления; линия стабильна)"
-                )
+                headline = ((f"Main factor --- wellhead P drop by {delta_pw:+.2f} kgf/cm² "
+                             "(loss of wellhead pressure; the line is stable)") if _en else
+                            (f"Главный фактор — снижение P устья на {delta_pw:+.2f} кгс/см² "
+                             "(потеря устьевого давления; линия стабильна)"))
             elif delta_pw > 0:
-                headline = (
-                    f"Главный фактор — рост P устья на {delta_pw:+.2f} кгс/см² "
-                    "(восстановление устьевого давления; линия стабильна)"
-                )
+                headline = ((f"Main factor --- wellhead P rise by {delta_pw:+.2f} kgf/cm² "
+                             "(recovery of wellhead pressure; the line is stable)") if _en else
+                            (f"Главный фактор — рост P устья на {delta_pw:+.2f} кгс/см² "
+                             "(восстановление устьевого давления; линия стабильна)"))
 
     # ─── 2) Сверяем Q с ΔP ─────────────────────────────────────────
     change_q_pct = curr_seg.get("change_q_pct")
@@ -950,13 +954,13 @@ def _determine_change_cause(curr_seg: dict, prev_seg: dict | None) -> str | None
     if q_changed and not out_of_sync:
         # Согласованное движение Q и ΔP
         if change_q_pct > 0 and delta_dp > 0:
-            parts.append(
-                f"Q вырос на {change_q_pct:+.0f}% согласованно с ростом ΔP"
-            )
+            parts.append((f"Q rose by {change_q_pct:+.0f}% consistently with the ΔP rise")
+                         if _en else
+                         (f"Q вырос на {change_q_pct:+.0f}% согласованно с ростом ΔP"))
         elif change_q_pct < 0 and delta_dp < 0:
-            parts.append(
-                f"Q снизился на {change_q_pct:+.0f}% согласованно со снижением ΔP"
-            )
+            parts.append((f"Q fell by {change_q_pct:+.0f}% consistently with the ΔP decline")
+                         if _en else
+                         (f"Q снизился на {change_q_pct:+.0f}% согласованно со снижением ΔP"))
 
     # ─── 3) Рабочее время / простой как остаточный фактор ─────────
     # Подключаем разбор, если Q не согласован с ΔP, либо если простои сильно меняются
@@ -973,30 +977,30 @@ def _determine_change_cause(curr_seg: dict, prev_seg: dict | None) -> str | None
         wt_bits: list[str] = []
         if change_shutdown is not None and abs(change_shutdown) >= 10:
             sign = "+" if change_shutdown > 0 else ""
-            wt_bits.append(
-                f"простои {prev_shutdown:.0f}→{mean_shutdown:.0f} мин/сут "
-                f"({sign}{change_shutdown:.0f})"
-            )
+            wt_bits.append((f"downtime {prev_shutdown:.0f}→{mean_shutdown:.0f} min/day "
+                            f"({sign}{change_shutdown:.0f})") if _en else
+                           (f"простои {prev_shutdown:.0f}→{mean_shutdown:.0f} мин/сут "
+                            f"({sign}{change_shutdown:.0f})"))
         if q_working_softer:
             wt_bits.append(
-                "Q рабочий изменился слабее, чем Q общий — заметна доля влияния рабочего времени"
+                ("operating Q changed less than total Q --- the influence of operating time is noticeable" if _en else "Q рабочий изменился слабее, чем Q общий — заметна доля влияния рабочего времени")
             )
         if not wt_bits and mean_shutdown >= 200:
-            wt_bits.append(
-                f"уровень простоев в сегменте высокий — {mean_shutdown:.0f} мин/сут"
-            )
+            wt_bits.append((f"the downtime level in the segment is high --- "
+                            f"{mean_shutdown:.0f} min/day") if _en else
+                           (f"уровень простоев в сегменте высокий — {mean_shutdown:.0f} мин/сут"))
         if wt_bits:
-            prefix = "Q не следует за ΔP" if out_of_sync else "Учёт рабочего времени"
+            prefix = ("Q does not follow ΔP" if _en else "Q не следует за ΔP") if out_of_sync else ("Operating-time accounting" if _en else "Учёт рабочего времени")
             parts.append(prefix + ": " + "; ".join(wt_bits))
 
     # Резервный заголовок: Q изменился, ΔP стабилен, простои сдвинулись
     if headline is None and q_changed and not dp_significant and change_shutdown is not None:
         if abs(change_shutdown) >= SHUTDOWN_SIGNIF:
             sign = "+" if change_shutdown > 0 else ""
-            headline = (
-                f"Главный фактор — изменение режима простоев "
-                f"({sign}{change_shutdown:.0f} мин/сут)"
-            )
+            headline = ((f"Main factor --- change of the downtime regime "
+                         f"({sign}{change_shutdown:.0f} min/day)") if _en else
+                        (f"Главный фактор — изменение режима простоев "
+                         f"({sign}{change_shutdown:.0f} мин/сут)"))
 
     if headline:
         parts.insert(0, headline)

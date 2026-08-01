@@ -7387,9 +7387,21 @@ def _format_segment_block(
 
     # ── События переломов: предпочитаем snap.cp_descriptions[] ─
     # Fallback на короткие cp_bullets (legacy snapshot без cp_descriptions).
-    cp_descriptions_lines = _build_descriptions_lines(
-        snap.get("cp_descriptions") or [],
-    )
+    _cp_src = snap.get("cp_descriptions") or []
+    # Разборы переломов заморожены по-русски. Для EN пересобираем «Главный
+    # фактор …» из тех же сегментов снапшота (пересчёта из сырых данных нет).
+    if report_lang == "en" and _cp_src:
+        try:
+            from backend.services.segment_analysis_module import _determine_change_cause
+            _segs = snap.get("segments_extended") or snap.get("segments") or []
+            _causes = [c for c in (
+                _determine_change_cause(_segs[k], _segs[k - 1], "en")
+                for k in range(1, len(_segs))) if c]
+            if len(_causes) == len(_cp_src):
+                _cp_src = _causes
+        except Exception:
+            log.exception("cp_descriptions(en) failed")
+    cp_descriptions_lines = _build_descriptions_lines(_cp_src)
     cp_bullets = _build_cp_bullets(
         snap.get("cp_marks") or snap.get("changepoints") or [],
         snap.get("segments_extended") or snap.get("segments") or [],

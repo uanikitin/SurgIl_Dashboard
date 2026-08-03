@@ -148,7 +148,8 @@
     if (maxGap) params += `&max_gap=${maxGap.value}`;
     if (gapBreak) params += `&gap_break=${gapBreak.value}`;
     const modeSelect = document.getElementById('sync-chart-mode');
-    const mode = modeSelect ? modeSelect.value : '';
+    // Default to 'masked' if selector not found (safety fallback)
+    const mode = modeSelect ? modeSelect.value : 'masked';
     if (mode) {
       // mode overrides individual filter params on the backend
       return `&mode=${mode}`;

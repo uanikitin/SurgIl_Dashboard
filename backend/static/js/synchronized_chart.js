@@ -435,7 +435,8 @@
     let s = '';
 
     // If mode is set, it overrides individual filter params on the backend
-    const mode = modeSelect ? modeSelect.value : '';
+    // Default to 'masked' if selector not found (safety fallback)
+    const mode = modeSelect ? modeSelect.value : 'masked';
     if (mode) {
       s += `&mode=${mode}`;
       // В режиме masked просим бэкенд вернуть ещё и сырые данные — для пунктирного overlay

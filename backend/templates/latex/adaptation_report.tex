@@ -117,7 +117,11 @@
 %# Колонтитул: период-отчёт помечается месяцем («Отчёт оптимизация · Скважина 30 · Июнь 2026»),
 %# полная сборка — общий заголовок (имя главы подставляется перед каждым \includepdf ниже).
 \fancyhead[L]{\footnotesize \BLOCK{ if is_period_report }\BLOCK{ if _lang == 'en' }Optimisation Report · Well \BLOCK{ else }Отчёт оптимизация · Скважина \BLOCK{ endif }\VAR{well.number}\BLOCK{ if period_label } · \VAR{period_label}\BLOCK{ endif }\BLOCK{ else }\BLOCK{ if _lang == 'en' }Adaptation Report · Well \BLOCK{ else }Отчёт об адаптации · Скважина \BLOCK{ endif }\VAR{well.number}\BLOCK{ endif }}
-\fancyhead[R]{\footnotesize \thepage\ / \pageref{LastPage}}
+%# Нумерация страниц — только у САМОСТОЯТЕЛЬНЫХ документов (отчёт за период,
+%# превью отдельной главы). В общей сборке сквозной номер не печатаем: отчёты
+%# за периоды вклеиваются как отдельные документы и нумеруются с 1, поэтому
+%# «12 / 53» поверх них противоречило бы их собственной нумерации.
+\fancyhead[R]{\footnotesize \BLOCK{ if not is_full_report }\thepage\ / \pageref{LastPage}\BLOCK{ endif }}
 \fancyfoot[C]{\scriptsize \BLOCK{ if _lang == 'en' }Generated \BLOCK{ else }Сформировано \BLOCK{ endif }\VAR{generated_at}}
 \BLOCK{ endif }
 

@@ -80,16 +80,17 @@ def _optimization_wells(db: Session) -> list:
     return sorted({str(r[0]).strip() for r in rows if r[0] is not None}, key=lambda x: (len(x), x))
 
 
-def _redirect(msg: str, msg_type: str = "success"):
-    return RedirectResponse(
-        url=f"/documents/financial-acts?msg={quote(msg)}&msg_type={msg_type}",
-        status_code=303,
-    )
+def _redirect(msg: str, msg_type: str = "success", selected: int | None = None):
+    url = f"/documents/financial-acts?msg={quote(msg)}&msg_type={msg_type}"
+    if selected:
+        url += f"&selected={selected}"
+    return RedirectResponse(url=url, status_code=303)
 
 
 @router.get("/documents/financial-acts")
 def financial_acts_page(request: Request, db: Session = Depends(get_db),
-                        msg: str | None = None, msg_type: str | None = None):
+                        msg: str | None = None, msg_type: str | None = None,
+                        selected: int | None = None):
     _require_admin(request)
     dt = db.query(DocumentType).filter(DocumentType.code == "financial_act").first()
     types = (db.query(DocumentType)
@@ -115,7 +116,7 @@ def financial_acts_page(request: Request, db: Session = Depends(get_db),
     ctx = base_context(request)
     ctx.update({
         "request": request, "docs": docs, "prices": prices, "reagents": reagents,
-        "msg": msg, "msg_type": msg_type,
+        "msg": msg, "msg_type": msg_type, "selected": selected,
         "sig_library": _signatory_library(db),
         "opt_wells": _optimization_wells(db),
         **_sig_defaults(db, dt.id if dt else None), **_sig_used(db),
@@ -176,7 +177,7 @@ def financial_act_create(request: Request, year: int = Form(...), month: int = F
         import traceback
         traceback.print_exc()
         return _redirect(f"Ошибка создания акта: {type(e).__name__}: {e}", "error")
-    return _redirect(f"Акт {doc.doc_number} создан ({n} строк)")
+    return _redirect(f"Акт {doc.doc_number} создан ({n} строк)", selected=doc.id)
 
 
 @router.get("/documents/financial-acts/{doc_id}/catalog")
@@ -230,7 +231,7 @@ def financial_act_make_invoice(act_id: int, request: Request, db: Session = Depe
         import traceback
         traceback.print_exc()
         return _redirect(f"Ошибка создания СФ: {type(e).__name__}: {e}", "error")
-    return _redirect(f"Счёт-фактура {inv.doc_number} создана из акта")
+    return _redirect(f"Счёт-фактура {inv.doc_number} создана из акта", selected=inv.id)
 
 
 @router.post("/documents/financial-acts/{doc_id}/status")
@@ -253,7 +254,7 @@ def financial_doc_status(doc_id: int, request: Request, action: str = Form(...),
         m.pop("sent_at", None); m.pop("accepted_at", None)
     doc.meta = m
     db.commit()
-    return _redirect("Статус обновлён")
+    return _redirect("Статус обновлён", selected=doc_id)
 
 
 @router.post("/documents/financial-acts/{doc_id}/rebuild")
@@ -283,6 +284,9 @@ async def financial_act_rebuild(doc_id: int, request: Request, db: Session = Dep
         }
     # оптимизация: продолжить (по умолч.) / прекратить (stop_<well> отмечен)
     stop_opt = [w for w in opt_wells if form.get(f"stop_{w}") is not None]
+    # адаптация: mode="4.3.2" (Неэффективна) → тоже прекратить
+    stop_adapt = [w for w in adapt_wells if decisions.get(w, {}).get("mode") == "4.3.2"]
+    excluded = stop_opt + stop_adapt
     cont_clause = (form.get("continue_clause") or "3.9").strip() or "3.9"
     stop_clause = (form.get("stop_clause") or "3.17").strip() or "3.17"
     try:
@@ -290,7 +294,7 @@ async def financial_act_rebuild(doc_id: int, request: Request, db: Session = Dep
             db, doc.period_year, doc.period_month,
             created_by_name=request.session.get("username"),
             header_sigs=meta.get("header_sigs"), sign_sigs=meta.get("sign_sigs"),
-            excluded_wells=stop_opt,
+            excluded_wells=excluded,
             continue_clause=cont_clause, stop_clause=stop_clause,
             well_decisions=decisions,
         )
@@ -299,8 +303,8 @@ async def financial_act_rebuild(doc_id: int, request: Request, db: Session = Dep
         db.rollback()
         import traceback
         traceback.print_exc()
-        return _redirect(f"Ошибка пересборки: {type(e).__name__}: {e}", "error")
-    return _redirect(f"Акт {doc2.doc_number} пересобран по решениям")
+        return _redirect(f"Ошибка пересборки: {type(e).__name__}: {e}", "error", selected=doc_id)
+    return _redirect(f"Акт {doc2.doc_number} пересобран по решениям", selected=doc2.id)
 
 
 @router.post("/documents/financial-acts/signatory/add")

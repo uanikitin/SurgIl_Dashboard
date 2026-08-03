@@ -22,6 +22,8 @@ from backend.db import get_db
 from backend.web.templates import templates, base_context
 from backend.documents.models import Document, DocumentType
 from backend.documents.generator import DocumentGenerator
+from backend.models.well_status import WellStatus
+from backend.models.wells import Well
 from backend.services.work_plan_service import (
     build_table11_prefill, available_wells, TABLE11_KEYS, DEFAULT_SIGS,
 )
@@ -29,6 +31,31 @@ from backend.services.work_plan_service import (
 router = APIRouter()
 
 SIG_KEYS = list(DEFAULT_SIGS.keys())  # sog_position/org/name/date, utv_*
+
+
+def _get_adaptation_dates(db: Session) -> dict[str, str | None]:
+    """Вернуть {well_number: "YYYY-MM-DD"} для всех скважин с этапом Адаптация."""
+    # Берём первую запись Адаптация по каждой скважине (самую раннюю dt_start)
+    from sqlalchemy import func as sqlfunc
+    subq = (
+        db.query(
+            WellStatus.well_id,
+            sqlfunc.min(WellStatus.dt_start).label("adapt_start")
+        )
+        .filter(WellStatus.status == "Адаптация")
+        .group_by(WellStatus.well_id)
+        .subquery()
+    )
+    rows = (
+        db.query(Well.number, subq.c.adapt_start)
+        .join(subq, Well.id == subq.c.well_id)
+        .all()
+    )
+    # Возвращаем строки для JSON-сериализации
+    return {
+        str(r.number): r.adapt_start.strftime("%Y-%m-%d") if r.adapt_start else None
+        for r in rows
+    }
 
 
 def _require_admin(request: Request):
@@ -53,11 +80,14 @@ def work_plans_page(request: Request, db: Session = Depends(get_db),
         docs = (db.query(Document)
                 .filter(Document.doc_type_id == dt.id, Document.deleted_at.is_(None))
                 .order_by(Document.created_at.desc()).all())
+    # Даты начала адаптации по скважинам
+    adapt_dates = _get_adaptation_dates(db)
     ctx = base_context(request)
     ctx.update({
         "request": request, "docs": docs, "msg": msg, "msg_type": msg_type,
         "wells": available_wells(db), "defaults": DEFAULT_SIGS,
         "cur_year": date.today().year,
+        "adapt_dates": adapt_dates,  # {well_no: date}
     })
     return templates.TemplateResponse("documents/work_plan.html", ctx)
 

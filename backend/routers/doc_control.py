@@ -22,7 +22,8 @@ from backend.db import get_db
 from backend.models.users import DashboardUser
 from backend.services.doc_control_service import (
     compute_checklist, compute_financial_control, compute_financial_history,
-    compute_full_checklist, export_documents_to_folder
+    compute_full_checklist, export_documents_to_folder,
+    get_monthly_doc_status, update_monthly_report_status
 )
 from backend.web.templates import templates, base_context
 
@@ -79,6 +80,9 @@ def doc_control_page(request: Request, year: int | None = None, month: int | Non
     today = date.today()
     year = year or today.year
     month = month or today.month
+    # Список скважин для формы "По этапам"
+    from backend.models.wells import Well
+    wells = db.query(Well).order_by(Well.number).all()
     ctx = base_context(request)
     ctx.update({
         "request": request,
@@ -86,6 +90,7 @@ def doc_control_page(request: Request, year: int | None = None, month: int | Non
         "unlocked": _is_unlocked(request),
         "has_password": bool(user.doc_control_password_hash),
         "msg": msg, "msg_type": msg_type,
+        "wells": wells,
     })
     return templates.TemplateResponse("doc_control.html", ctx)
 
@@ -266,6 +271,96 @@ def doc_control_auto_create_removal_acts(
     return auto_create_removal_acts(db, group_keys, add_gateway_row)
 
 
+# ─────────────────────── акты по этапам скважины ───────────────────────
+
+@router.get("/api/doc-control/stages/{well_id}")
+def doc_control_get_stages(
+    request: Request,
+    well_id: int,
+    db: Session = Depends(get_db),
+):
+    """Получить этапы скважины с датами для выбора при создании акта."""
+    _require_unlocked(request)
+    from backend.services.doc_control_service import get_stage_dates_for_well
+    return get_stage_dates_for_well(db, well_id)
+
+
+@router.get("/api/doc-control/act-preview")
+def doc_control_act_preview(
+    request: Request,
+    well_id: int,
+    stage_date: str,
+    include_gateway: bool = False,
+    db: Session = Depends(get_db),
+):
+    """
+    Предпросмотр данных акта: датчики, давления, шлюз.
+    Вызывается перед созданием акта чтобы показать пользователю что подтянется.
+    """
+    _require_unlocked(request)
+    from datetime import datetime
+    from backend.services.doc_control_service import (
+        _find_sensors_for_well, _get_pressure_on_date, _find_gateway_serial
+    )
+    from backend.models.equipment import Equipment
+
+    act_date = datetime.strptime(stage_date, "%Y-%m-%d").date()
+
+    # Датчики
+    sensors = _find_sensors_for_well(db, well_id, act_date)
+
+    # Давления
+    pressures = _get_pressure_on_date(well_id, act_date)
+
+    # Шлюз
+    gateway_serial = None
+    gateway_model = "ШУ 50-36-550"
+    if include_gateway:
+        gateway_serial = _find_gateway_serial(db, well_id, act_date)
+        if gateway_serial:
+            gw_equip = db.query(Equipment).filter(Equipment.serial_number == gateway_serial).first()
+            if gw_equip and gw_equip.name:
+                gateway_model = gw_equip.name
+
+    return {
+        "sensors": {
+            "tube": sensors.get("tube"),
+            "line": sensors.get("line"),
+        },
+        "pressures": pressures,
+        "gateway": {
+            "serial": gateway_serial,
+            "model": gateway_model,
+        } if include_gateway else None,
+    }
+
+
+@router.post("/api/doc-control/create-act-from-stage")
+def doc_control_create_act_from_stage(
+    request: Request,
+    well_id: int = Body(...),
+    stage_date: str = Body(...),
+    kind: str = Body(...),  # 'install' | 'remove'
+    include_gateway: bool = Body(False),
+    db: Session = Depends(get_db),
+):
+    """
+    Создать акт монтажа/демонтажа по дате этапа скважины.
+
+    - kind='install': акт монтажа по началу этапа (Наблюдение)
+    - kind='remove': акт демонтажа по концу этапа
+    - include_gateway: добавить шлюз устьевой (если есть Адаптация)
+    """
+    _require_unlocked(request)
+    from backend.services.doc_control_service import create_act_from_stage
+    log.info("doc-control: create %s act for well_id=%s date=%s by user_id=%s",
+             kind, well_id, stage_date, request.session.get("user_id"))
+    result = create_act_from_stage(db, well_id, stage_date, kind, include_gateway)
+    if "error" in result:
+        raise HTTPException(status_code=400, detail=result["error"])
+    return result
+
+
 # ─────────────────────── эффективность скважин ───────────────────────
 
 @router.get("/api/doc-control/effectiveness")
@@ -293,11 +388,15 @@ def doc_control_update_effectiveness(
     well_id: int,
     status: str = Body(""),
     note: str = Body(""),
+    has_report: bool | None = Body(None),
+    report_approved: bool | None = Body(None),
     db: Session = Depends(get_db),
 ):
     """Обновить данные эффективности скважины.
 
     status: "" | "observation_only" | "ineffective"
+    has_report: флаг наличия отчёта
+    report_approved: флаг утверждения отчёта
     """
     _require_unlocked(request)
     from backend.models.wells import Well
@@ -310,7 +409,49 @@ def doc_control_update_effectiveness(
         raise HTTPException(status_code=400, detail=f"Неверный статус: {status}")
     well.effectiveness_status = status if status else None
     well.effectiveness_note = note.strip() if note else None
+    # Обновляем флаги отчёта, если переданы
+    if has_report is not None:
+        well.has_report = has_report
+    if report_approved is not None:
+        well.report_approved = report_approved
     db.commit()
-    log.info("doc-control: effectiveness well_id=%s status=%s by user_id=%s",
-             well_id, status, request.session.get("user_id"))
+    log.info("doc-control: effectiveness well_id=%s status=%s has_report=%s approved=%s by user_id=%s",
+             well_id, status, has_report, report_approved, request.session.get("user_id"))
     return {"ok": True}
+
+
+# ─────────────────────── помесячный контроль документов ───────────────────────
+
+@router.get("/api/doc-control/monthly-status")
+def doc_control_monthly_status(request: Request, db: Session = Depends(get_db)):
+    """Получить помесячный статус документов для всех скважин и этапов."""
+    _require_unlocked(request)
+    return get_monthly_doc_status(db)
+
+
+@router.post("/api/doc-control/monthly-status/{well_id}")
+def doc_control_update_monthly_status(
+    request: Request,
+    well_id: int,
+    stage: str = Body(...),
+    year: int = Body(...),
+    month: int = Body(...),
+    report_ready: bool | None = Body(None),
+    report_approved: bool | None = Body(None),
+    db: Session = Depends(get_db),
+):
+    """Обновить ручной статус отчёта за месяц.
+
+    stage: "adaptation" | "optimization"
+    """
+    _require_unlocked(request)
+    try:
+        result = update_monthly_report_status(
+            db, well_id, stage, year, month,
+            report_ready=report_ready, report_approved=report_approved
+        )
+        log.info("doc-control: monthly status well_id=%s stage=%s %d-%02d ready=%s approved=%s by user_id=%s",
+                 well_id, stage, year, month, report_ready, report_approved, request.session.get("user_id"))
+        return result
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))

@@ -529,8 +529,11 @@
       });
       document.body.appendChild(f); f.submit();
     };
-    var first = document.querySelector('.fa-actrow');
-    if(first){ faPreview(first.dataset.id, first.dataset.num, first.dataset.type); }
+    // Выбираем документ: если передан selected — его, иначе первый
+    var selectedId = {{ selected|default('null') }};
+    var target = selectedId ? document.querySelector('.fa-actrow[data-id="'+selectedId+'"]') : null;
+    if(!target) target = document.querySelector('.fa-actrow');
+    if(target){ faPreview(target.dataset.id, target.dataset.num, target.dataset.type); }
     else { empty.style.display='block'; }
   })();
   </script>

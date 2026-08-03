@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float
+from sqlalchemy import Boolean, Column, Integer, String, Float, Text
 from sqlalchemy.orm import relationship
 from ..db import Base
 from .well_channel import WellChannel
@@ -14,6 +14,15 @@ class Well(Base):
     lon  = Column(Float, nullable=True)   # долгота (WGS84)
     description = Column(String, nullable=True)
     current_status = Column(String(64), nullable=True)
+
+    # Эффективность (для страницы doc-control)
+    # effectiveness_status: null | "observation_only" | "ineffective"
+    effectiveness_status = Column(String(32), nullable=True)
+    effectiveness_note = Column(Text, nullable=True)
+
+    # Ручные галочки для отчётов (doc-control)
+    has_report = Column(Boolean, default=False, nullable=False, server_default="false")
+    report_approved = Column(Boolean, default=False, nullable=False, server_default="false")
 
     equipment = relationship(
         "WellEquipment",

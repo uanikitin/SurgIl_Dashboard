@@ -823,6 +823,28 @@ def api_update_block(
     )
 
 
+class BlockSnapshotUpdate(_BM):
+    """Обновление data_snapshot блока (для синхронизации устаревших данных)."""
+    data_snapshot: dict[str, _Any]
+
+
+@router.patch("/blocks/{block_id}/snapshot")
+def api_update_block_snapshot(
+    block_id: int,
+    body: BlockSnapshotUpdate,
+    db: Session = Depends(get_db_with_blocks),
+):
+    """Обновить data_snapshot блока (пересчитанные метрики).
+
+    Используется для синхронизации устаревших снапшотов, когда данные
+    давления изменились после сохранения блока.
+    """
+    existing = svc.get_block(db, block_id)
+    if existing is None:
+        raise HTTPException(404, f"Block {block_id} not found")
+    return svc.update_block(db, block_id, data_snapshot=body.data_snapshot)
+
+
 @router.delete("/blocks/{block_id}")
 def api_delete_block(
     block_id: int,

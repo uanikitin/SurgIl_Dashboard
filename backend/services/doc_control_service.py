@@ -233,7 +233,7 @@ def _adaptation_checks(db: Session, st: WellStatus, well_number, fix: dict) -> t
     checks.append(_check("adapt_start", "Дата начала адаптации зафиксирована",
                          OK, _fmt_d(s)))
 
-    # План работ: по номеру скважины + году начала (упрощение принято, ТЗ §3.2)
+    # План работ: по номеру скважины + году начала адаптации
     wp = (
         db.query(Document)
         .join(DocumentType, DocumentType.id == Document.doc_type_id)
@@ -611,6 +611,8 @@ def _build_stage_months(db: Session, well_id: int, well_number: str,
             "report_approved": rs["report_approved"],
             "has_act": act_info is not None,
             "act_doc_number": act_info["doc_number"] if act_info else None,
+            "act_days": act_info["days"] if act_info else None,
+            "act_amount": act_info["amount"] if act_info else None,
             "has_invoice": invoice_info is not None,
             "invoice_doc_number": invoice_info["doc_number"] if invoice_info else None,
         })
@@ -673,7 +675,7 @@ def compute_full_checklist(db: Session) -> dict:
                 OK if doc else MISS, doc,
                 create_url=f"/documents/well-handover/new?well_id={well_id}&kind=well_stage_accept&stage=Адаптация"
             ))
-            # План работ
+            # План работ: по номеру скважины + году начала адаптации
             wp = (
                 db.query(Document)
                 .join(DocumentType, DocumentType.id == Document.doc_type_id)
@@ -687,10 +689,11 @@ def compute_full_checklist(db: Session) -> dict:
                 OK if wp else MISS, wp,
                 create_url="/documents/work-plans"
             ))
-            # Отчёт адаптации
+            # Отчёт адаптации — ищем по названию (содержит "адаптац")
             report = (
                 db.query(PeriodReport)
                 .filter(PeriodReport.well_id == well_id)
+                .filter(PeriodReport.title.ilike("%адаптац%"))
                 .filter(PeriodReport.period_start <= (adapt["end"] or today))
                 .filter(PeriodReport.period_end >= adapt["start"])
                 .order_by(PeriodReport.updated_at.desc())
@@ -772,9 +775,9 @@ def compute_full_checklist(db: Session) -> dict:
         close_docs = []
         if last_completed:
             # Акт демонтажа
-            doc = _find_doc(db, well_id, "equipment_removal")
+            doc = _find_doc(db, well_id, "equipment_remove")
             close_docs.append(_doc_item(
-                "equipment_removal", "Акт демонтажа оборудования", "close",
+                "equipment_remove", "Акт демонтажа оборудования", "close",
                 OK if doc else MISS, doc,
                 create_url=f"/documents/equipment/new?well_id={well_id}&kind=remove"
             ))
@@ -834,9 +837,25 @@ def compute_full_checklist(db: Session) -> dict:
                 else:
                     cur = date(cur.year, cur.month + 1, 1)
 
-        # Помесячный контроль для адаптации и оптимизации
-        adapt_months = _build_stage_months(db, well_id, wkey, adapt, "adaptation") if has_adapt else []
+        # Помесячный контроль ТОЛЬКО для оптимизации
+        # Адаптация выставляется один раз при завершении (скважино-операция)
         opt_months = _build_stage_months(db, well_id, wkey, opt, "optimization") if has_opt else []
+
+        # Статус отчёта адаптации (один раз, по конечному месяцу периода)
+        adapt_report_ready = False
+        adapt_report_approved = False
+        adapt_end = adapt["end"] if adapt else None
+        if has_adapt and adapt_end:
+            from backend.models.monthly_report_status import MonthlyReportStatus
+            adapt_status = (db.query(MonthlyReportStatus)
+                .filter(MonthlyReportStatus.well_id == well_id,
+                        MonthlyReportStatus.stage == "adaptation",
+                        MonthlyReportStatus.year == adapt_end.year,
+                        MonthlyReportStatus.month == adapt_end.month)
+                .first())
+            if adapt_status:
+                adapt_report_ready = adapt_status.report_ready
+                adapt_report_approved = adapt_status.report_approved
 
         result.append({
             "well_id": well_id,
@@ -854,7 +873,10 @@ def compute_full_checklist(db: Session) -> dict:
                 "period": f"{_fmt_d(adapt['start'])} — {_fmt_d(adapt['end'])}" if adapt else None,
                 "completed": adapt_completed,
                 "docs": adapt_docs,
-                "months": adapt_months,
+                "end_year": adapt_end.year if adapt_end else None,
+                "end_month": adapt_end.month if adapt_end else None,
+                "report_ready": adapt_report_ready,
+                "report_approved": adapt_report_approved,
             } if has_adapt else None,
             "optimization": {
                 "period": f"{_fmt_d(opt['start'])} — {_fmt_d(opt['end'])}" if opt else None,
@@ -1200,7 +1222,7 @@ def compute_financial_control(db: Session, year: int, month: int) -> dict:
 _STAGE_FOLDER = {
     "well_acceptance": "наблюдение",
     "equipment_install": "наблюдение",
-    "equipment_removal": "наблюдение",
+    "equipment_remove": "наблюдение",
     "well_transfer": "наблюдение",
     "well_stage_accept": None,  # зависит от meta.stage
     "work_plan": "адаптация",
@@ -1883,6 +1905,492 @@ def _next_removal_doc_number(db: Session, well_number: str) -> str:
     return f"{prefix}-{well_number}-{year_month}-{seq:03d}"
 
 
+# ─────────────────────── создание акта по этапу скважины ───────────────────────
+
+def get_stage_dates_for_well(db: Session, well_id: int) -> dict:
+    """
+    Получить данные для создания актов монтажа/демонтажа по этапам скважины.
+
+    Returns:
+        {
+            "well_id": 123,
+            "well_number": "51",
+            "stages": [...],
+            "has_adaptation": True,
+            "install_date": "2025-11-05",  # начало Наблюдения
+            "install_stage": "Наблюдение",
+            "removal_date": "2026-03-15",  # конец последнего завершённого этапа
+            "removal_stage": "Адаптация",
+            "removal_needed": True,        # False если последний этап не завершён
+        }
+    """
+    well = db.query(Well).filter(Well.id == well_id).first()
+    if not well:
+        return {"error": "Скважина не найдена"}
+
+    stages = (
+        db.query(WellStatus)
+        .filter(WellStatus.well_id == well_id)
+        .order_by(WellStatus.dt_start)
+        .all()
+    )
+
+    has_adaptation = any(s.status == "Адаптация" for s in stages)
+
+    # Дата монтажа: начало Наблюдения
+    install_date = None
+    install_stage = None
+    for s in stages:
+        if s.status == "Наблюдение" and s.dt_start:
+            install_date = s.dt_start.strftime("%Y-%m-%d")
+            install_stage = "Наблюдение"
+            break
+
+    # Дата демонтажа: конец последнего ЗАВЕРШЁННОГО этапа
+    # Приоритет: Оптимизация > Адаптация > Наблюдение
+    removal_date = None
+    removal_stage = None
+    removal_needed = True
+
+    # Проверяем в порядке приоритета
+    stage_priority = ["Оптимизация", "Адаптация", "Наблюдение"]
+    last_stage = None
+    for s in reversed(stages):  # с конца
+        if s.status in stage_priority:
+            last_stage = s
+            break
+
+    if last_stage:
+        if last_stage.dt_end:
+            # Этап завершён — берём его дату окончания
+            removal_date = last_stage.dt_end.strftime("%Y-%m-%d")
+            removal_stage = last_stage.status
+            removal_needed = True
+        else:
+            # Последний этап НЕ завершён — акт демонтажа не нужен
+            removal_needed = False
+            removal_stage = last_stage.status
+
+    return {
+        "well_id": well_id,
+        "well_number": str(well.number),
+        "stages": [
+            {
+                "id": s.id,
+                "status": s.status,
+                "dt_start": s.dt_start.strftime("%Y-%m-%d") if s.dt_start else None,
+                "dt_end": s.dt_end.strftime("%Y-%m-%d") if s.dt_end else None,
+            }
+            for s in stages
+        ],
+        "has_adaptation": has_adaptation,
+        "install_date": install_date,
+        "install_stage": install_stage,
+        "removal_date": removal_date,
+        "removal_stage": removal_stage,
+        "removal_needed": removal_needed,
+    }
+
+
+def _find_sensors_for_well(db: Session, well_id: int, stage_date: date) -> dict:
+    """
+    Найти серийные номера датчиков для скважины на дату этапа.
+
+    Логика: смотрим в pressure_readings какие sensor_id_tube и sensor_id_line
+    записывали данные на эту дату. Это 100% точный источник — если есть давление,
+    значит был датчик.
+
+    Returns:
+        {"tube": {"serial": "U2401-001", "type": "Датчик давления"},
+         "line": {"serial": "U2401-002", "type": "Датчик давления"}}
+    """
+    from sqlalchemy import text
+    from backend.db_pressure import PressureSessionLocal
+
+    result = {"tube": None, "line": None}
+    sensor_ids = {"tube": None, "line": None}
+
+    try:
+        # Шаг 1: Получаем sensor_id из pressure_readings на дату этапа
+        pdb = PressureSessionLocal()
+        stage_str = stage_date.strftime("%Y-%m-%d")
+
+        # Берём первые 20 записей после пропуска первых 5 артефактов
+        query = text("""
+            SELECT sensor_id_tube, sensor_id_line, p_tube, p_line
+            FROM pressure_readings
+            WHERE well_id = :well_id
+              AND measured_at >= :start_dt
+              AND measured_at < :end_dt
+            ORDER BY measured_at
+            LIMIT 20 OFFSET 5
+        """)
+        rows = pdb.execute(query, {
+            "well_id": well_id,
+            "start_dt": f"{stage_str} 00:00:00",
+            "end_dt": f"{stage_str} 23:59:59",
+        }).fetchall()
+
+        # Ищем первые ненулевые sensor_id с ненулевым давлением
+        for row in rows:
+            sid_tube, sid_line, p_tube, p_line = row
+            if sensor_ids["tube"] is None and sid_tube is not None and p_tube is not None and p_tube > 0:
+                sensor_ids["tube"] = sid_tube
+            if sensor_ids["line"] is None and sid_line is not None and p_line is not None and p_line > 0:
+                sensor_ids["line"] = sid_line
+            if sensor_ids["tube"] is not None and sensor_ids["line"] is not None:
+                break
+
+        pdb.close()
+
+        # Шаг 2: Получаем серийные номера из lora_sensors и модель из equipment
+        from backend.models.lora_sensor import LoRaSensor
+        from backend.models.equipment import Equipment
+
+        if sensor_ids["tube"]:
+            lora = db.query(LoRaSensor).filter(LoRaSensor.id == sensor_ids["tube"]).first()
+            if lora:
+                # Получаем модель из equipment.name (например "SMOD-PT-60")
+                equip = db.query(Equipment).filter(Equipment.serial_number == lora.serial_number).first()
+                model = equip.name if equip and equip.name else "SMOD-PT-60"
+                result["tube"] = {
+                    "serial": lora.serial_number,
+                    "name": model,  # модель оборудования
+                    "type": "Датчик давления",
+                    "location": "Устье",
+                }
+
+        if sensor_ids["line"]:
+            lora = db.query(LoRaSensor).filter(LoRaSensor.id == sensor_ids["line"]).first()
+            if lora:
+                equip = db.query(Equipment).filter(Equipment.serial_number == lora.serial_number).first()
+                model = equip.name if equip and equip.name else "SMOD-PT-60"
+                result["line"] = {
+                    "serial": lora.serial_number,
+                    "name": model,
+                    "type": "Датчик давления",
+                    "location": "Шлейф",
+                }
+
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+
+    return result
+
+
+def _get_pressure_on_date(well_id: int, stage_date: date) -> dict:
+    """
+    Получить показания давления для скважины на дату этапа.
+    Пропускаем первые 10 значений (артефакты) и берём 11-е.
+    Фильтруем нулевые значения.
+
+    Returns:
+        {"p_tube": 17.6, "p_line": 12.3} или {"p_tube": None, "p_line": None}
+    """
+    from datetime import datetime, timedelta
+    from sqlalchemy import text
+    from backend.db_pressure import PressureSessionLocal
+
+    result = {"p_tube": None, "p_line": None}
+
+    try:
+        pdb = PressureSessionLocal()
+        # Берём первые 20 значений за день и выбираем 11-е (индекс 10)
+        stage_str = stage_date.strftime("%Y-%m-%d")
+        query = text("""
+            SELECT p_tube, p_line
+            FROM pressure_readings
+            WHERE well_id = :well_id
+              AND measured_at >= :start_dt
+              AND measured_at < :end_dt
+            ORDER BY measured_at
+            LIMIT 20 OFFSET 10
+        """)
+        rows = pdb.execute(query, {
+            "well_id": well_id,
+            "start_dt": f"{stage_str} 00:00:00",
+            "end_dt": f"{stage_str} 23:59:59",
+        }).fetchall()
+
+        # Ищем первое ненулевое значение
+        for row in rows:
+            p_tube, p_line = row
+            if result["p_tube"] is None and p_tube is not None and p_tube > 0:
+                result["p_tube"] = round(float(p_tube), 1)
+            if result["p_line"] is None and p_line is not None and p_line > 0:
+                result["p_line"] = round(float(p_line), 1)
+            if result["p_tube"] is not None and result["p_line"] is not None:
+                break
+        pdb.close()
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+
+    return result
+
+
+def _find_gateway_serial(db: Session, well_id: int, after_date: date) -> str | None:
+    """
+    Найти серийный номер шлюза из событий скважины.
+    Ищем в description паттерн "Шлюз [serial]" или "шлюз [serial]".
+
+    Returns:
+        Серийный номер шлюза или None
+    """
+    import re
+    from backend.models.events import Event
+    from backend.models.wells import Well
+
+    well = db.query(Well).filter(Well.id == well_id).first()
+    if not well:
+        return None
+
+    well_number = str(well.number)
+
+    # Ищем события с упоминанием шлюза после даты этапа
+    events = (
+        db.query(Event)
+        .filter(
+            Event.well == well_number,
+            Event.description.ilike("%шлюз%"),
+            Event.event_time >= after_date,
+        )
+        .order_by(Event.event_time)
+        .limit(10)
+        .all()
+    )
+
+    # Паттерны для извлечения серийного номера:
+    # "Шлюз WL22-005" или "WL22-003 шлюз" или "ШУ-1.00.00.000-02 шлюз"
+    patterns = [
+        re.compile(r"[Шш]люз\s+([A-Za-z0-9\-\.]+)", re.IGNORECASE),  # "Шлюз WL22-005"
+        re.compile(r"([A-Za-z0-9\-\.]+)\s+[Шш]люз", re.IGNORECASE),  # "WL22-003 шлюз"
+    ]
+
+    for event in events:
+        if event.description:
+            for pattern in patterns:
+                match = pattern.search(event.description)
+                if match:
+                    serial = match.group(1)
+                    # Исключаем слова типа "установлен", "снято"
+                    if len(serial) >= 5 and serial.lower() not in ("установлен", "установлено", "снято", "снят"):
+                        return serial
+
+    return None
+
+
+def create_act_from_stage(
+    db: Session,
+    well_id: int,
+    stage_date: str,
+    kind: str,  # 'install' | 'remove'
+    include_gateway: bool = False,
+) -> dict:
+    """
+    Создать акт монтажа/демонтажа по дате этапа скважины.
+
+    Args:
+        well_id: ID скважины
+        stage_date: дата этапа (YYYY-MM-DD) - для монтажа это начало, для демонтажа - конец
+        kind: 'install' или 'remove'
+        include_gateway: добавить шлюз устьевой (для Адаптации)
+
+    Returns:
+        {"doc_id": 123, "doc_number": "АУО-51-202607-001", ...} или {"error": "..."}
+    """
+    from datetime import datetime
+    from backend.models.equipment import Equipment, EquipmentInstallation
+    from backend.documents.models import DocumentType
+
+    well = db.query(Well).filter(Well.id == well_id).first()
+    if not well:
+        return {"error": "Скважина не найдена"}
+
+    well_number = str(well.number)
+    act_date = datetime.strptime(stage_date, "%Y-%m-%d").date()
+
+    if kind == "install":
+        # Акт монтажа
+        dt_type = db.query(DocumentType).filter(DocumentType.code == "equipment_install").first()
+        if not dt_type:
+            dt_type = DocumentType(
+                code="equipment_install",
+                name_ru="Акт монтажа оборудования",
+                category="operational",
+                is_periodic=False,
+            )
+            db.add(dt_type)
+            db.commit()
+            db.refresh(dt_type)
+
+        doc_number = _next_install_doc_number(db, well_number)
+
+        # Ищем серийные номера датчиков (100% точность через LoRaSensor)
+        sensors = _find_sensors_for_well(db, well_id, act_date)
+
+        # Получаем показания давления на дату (пропускаем первые 10 артефактов)
+        pressures = _get_pressure_on_date(well_id, act_date)
+
+        # Ищем серийный номер шлюза в событиях
+        gateway_serial = _find_gateway_serial(db, well_id, act_date) if include_gateway else None
+
+        # Получаем модель шлюза из equipment (если найден серийный номер)
+        gateway_model = "ШУ 50-36-550"  # по умолчанию
+        if gateway_serial:
+            gw_equip = db.query(Equipment).filter(Equipment.serial_number == gateway_serial).first()
+            if gw_equip and gw_equip.name:
+                gateway_model = gw_equip.name
+
+        # Формируем оборудование: 2 датчика (устье + шлейф)
+        equipment_items = []
+
+        # Датчик устья
+        tube_info = sensors.get("tube") or {}
+        equipment_items.append({
+            "equipment_id": None,
+            "name": tube_info.get("name", "SMOD-PT-60"),  # модель из equipment.name
+            "equipment_type": "Датчик давления",
+            "serial_number": tube_info.get("serial", ""),  # из pressure_readings → lora_sensors
+            "installation_location": "Устье",
+            "quantity": 1,
+        })
+
+        # Датчик шлейфа
+        line_info = sensors.get("line") or {}
+        equipment_items.append({
+            "equipment_id": None,
+            "name": line_info.get("name", "SMOD-PT-60"),
+            "equipment_type": "Датчик давления",
+            "serial_number": line_info.get("serial", ""),
+            "installation_location": "Шлейф",
+            "quantity": 1,
+        })
+
+        # Шлюз устьевой (если есть Адаптация)
+        if include_gateway:
+            equipment_items.append({
+                "equipment_id": None,
+                "name": gateway_model,  # "ШУ 50-36-550" из equipment.name
+                "equipment_type": "Шлюз",
+                "serial_number": gateway_serial or "",  # из событий или пусто
+                "installation_location": "",
+                "quantity": 1,
+            })
+
+        meta = {
+            "act_date": stage_date,
+            "event_dt": f"{stage_date}T10:00:00",
+            "contract_number": "2/24-09 от 24.09.2024",
+            "territory_state": "",
+            "tube_pressure": pressures.get("p_tube"),
+            "line_pressure": pressures.get("p_line"),
+            "note": "",
+            "equipment_items": equipment_items,
+            "kind": "install",
+            "auto_generated": True,
+            "from_stage": True,
+        }
+
+    else:
+        # Акт демонтажа - берём оборудование из последнего акта монтажа
+        dt_type = db.query(DocumentType).filter(DocumentType.code == "equipment_remove").first()
+        if not dt_type:
+            dt_type = DocumentType(
+                code="equipment_remove",
+                name_ru="Акт демонтажа оборудования",
+                category="operational",
+                is_periodic=False,
+            )
+            db.add(dt_type)
+            db.commit()
+            db.refresh(dt_type)
+
+        doc_number = _next_removal_doc_number(db, well_number)
+
+        # Ищем последний акт монтажа для этой скважины
+        dt_install = db.query(DocumentType).filter(DocumentType.code == "equipment_install").first()
+        last_install_doc = None
+        if dt_install:
+            last_install_doc = (
+                db.query(Document)
+                .filter(
+                    Document.well_id == well_id,
+                    Document.doc_type_id == dt_install.id,
+                    Document.deleted_at.is_(None),
+                )
+                .order_by(Document.created_at.desc())
+                .first()
+            )
+
+        if last_install_doc and last_install_doc.meta:
+            # Копируем оборудование из акта монтажа
+            equipment_items = last_install_doc.meta.get("equipment_items", [])
+        else:
+            # Нет акта монтажа - ищем датчики напрямую
+            sensors = _find_sensors_for_well(db, well_id, act_date)
+            tube_info = sensors.get("tube") or {}
+            line_info = sensors.get("line") or {}
+            equipment_items = [
+                {
+                    "equipment_id": None,
+                    "name": "Датчик давления",
+                    "equipment_type": "Датчик давления",
+                    "serial_number": tube_info.get("serial", ""),
+                    "installation_location": "Устье",
+                    "quantity": 1,
+                },
+                {
+                    "equipment_id": None,
+                    "name": "Датчик давления",
+                    "equipment_type": "Датчик давления",
+                    "serial_number": line_info.get("serial", ""),
+                    "installation_location": "Шлейф",
+                    "quantity": 1,
+                },
+            ]
+
+        # Получаем показания давления на дату демонтажа
+        pressures = _get_pressure_on_date(well_id, act_date)
+
+        meta = {
+            "act_date": stage_date,
+            "event_dt": f"{stage_date}T10:00:00",
+            "contract_number": "2/24-09 от 24.09.2024",
+            "territory_state": "",
+            "tube_pressure": pressures.get("p_tube"),
+            "line_pressure": pressures.get("p_line"),
+            "note": "",
+            "equipment_items": equipment_items,
+            "kind": "remove",
+            "auto_generated": True,
+            "from_stage": True,
+            "source_install_doc_id": last_install_doc.id if last_install_doc else None,
+        }
+
+    # Создаём документ
+    doc = Document(
+        doc_type_id=dt_type.id,
+        well_id=well_id,
+        doc_number=doc_number,
+        status="draft",
+        meta=meta,
+    )
+    db.add(doc)
+    db.commit()
+    db.refresh(doc)
+
+    return {
+        "doc_id": doc.id,
+        "doc_number": doc.doc_number,
+        "well_number": well_number,
+        "kind": kind,
+        "date": stage_date,
+        "equipment_count": len(equipment_items),
+    }
+
+
 # ─────────────────────── помесячный контроль документов ───────────────────────
 
 def _months_in_stage(start: date, end: date | None) -> list[tuple[int, int]]:
@@ -1908,7 +2416,7 @@ def _check_financial_doc(db: Session, doc_type_code: str, well_number: str,
     Ищет DocumentItem с указанным well_number и work_group в документе
     заданного типа за указанный период.
 
-    Возвращает {"doc_id", "doc_number"} если найдено, иначе None.
+    Возвращает {"doc_id", "doc_number", "days", "amount"} если найдено, иначе None.
     """
     doc = (
         db.query(Document)
@@ -1930,7 +2438,12 @@ def _check_financial_doc(db: Session, doc_type_code: str, well_number: str,
         .first()
     )
     if item:
-        return {"doc_id": doc.id, "doc_number": doc.doc_number}
+        return {
+            "doc_id": doc.id,
+            "doc_number": doc.doc_number,
+            "days": getattr(item, "days", None),
+            "amount": float(item.amount) if getattr(item, "amount", None) else None,
+        }
     return None
 
 

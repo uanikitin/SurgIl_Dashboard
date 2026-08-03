@@ -47,6 +47,7 @@
       <input type="number" name="year" value="{{ year }}" style="padding:7px;width:95px;border-radius:8px;border:1px solid #d1d5db;">
       <button type="submit" style="padding:7px 16px;background:#2563eb;color:#fff;border:none;border-radius:8px;cursor:pointer;">Показать</button>
     </form>
+    <button onclick="dcRefresh()" style="padding:7px 14px;background:#6b7280;color:#fff;border:none;border-radius:8px;cursor:pointer;" title="Обновить данные матрицы">🔄 Обновить</button>
     <div id="dc-summary" style="font-size:14px;color:#374151;"></div>
     <button onclick="dcShowExportModal()" style="padding:7px 14px;background:#059669;color:#fff;border:none;border-radius:8px;cursor:pointer;">📁 Выгрузить акты</button>
     <button onclick="dcShowAutoGenModal()" style="padding:7px 14px;background:#7c3aed;color:#fff;border:none;border-radius:8px;cursor:pointer;">⚙️ Автогенерация актов</button>
@@ -66,6 +67,7 @@
   {# ── Табы ── #}
   <div style="display:flex;gap:4px;margin:16px 0 12px;border-bottom:1px solid #e5e7eb;">
     <button class="dc-tab dc-tab-active" data-tab="matrix" onclick="dcSwitchTab('matrix')">Матрица документов</button>
+    <button class="dc-tab" data-tab="monthly" onclick="dcSwitchTab('monthly')">Помесячный контроль</button>
     <button class="dc-tab" data-tab="financial" onclick="dcSwitchTab('financial')">Финансовый контроль</button>
   </div>
 
@@ -90,6 +92,13 @@
     .dc-check .st{flex:0 0 auto;}
     .dc-fix{font-size:12.5px;color:#2563eb;text-decoration:none;border:1px solid #bfdbfe;border-radius:6px;padding:2px 8px;white-space:nowrap;}
     .dc-metrics td{border:1px solid #e5e7eb;padding:4px 8px;font-size:13px;}
+    .dc-obs-only{background:#fef3c7 !important;}
+    .dc-ineffective{background:#fed7aa !important;}
+    .dc-eff-cell{display:flex;flex-direction:column;gap:6px;}
+    .dc-eff-check{display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;}
+    .dc-eff-check input{cursor:pointer;}
+    .dc-eff-note{width:100%;padding:6px 8px;font-size:12px;border:1px solid #e5e7eb;border-radius:6px;resize:none;}
+    .dc-eff-note:focus{outline:none;border-color:#3b82f6;}
   </style>
 
   {# ── Таб: Матрица документов ── #}
@@ -100,9 +109,21 @@
         <th>Наблюдение</th>
         <th>Адаптация</th>
         <th>Оптимизация</th>
+        <th style="width:180px;">Эффективность</th>
       </tr></thead>
-      <tbody><tr><td colspan="4" style="text-align:center;color:#9ca3af;">Загрузка…</td></tr></tbody>
+      <tbody><tr><td colspan="5" style="text-align:center;color:#9ca3af;">Загрузка…</td></tr></tbody>
     </table>
+  </div>
+
+  {# ── Таб: Помесячный контроль ── #}
+  <div id="dc-view-monthly" style="display:none;">
+    <p style="font-size:13px;color:#6b7280;margin-bottom:12px;">
+      Для каждого этапа (Адаптация/Оптимизация) и каждого месяца:
+      <strong>Отчёт</strong> — ручная галочка, <strong>Акт</strong> и <strong>СФ</strong> — автоматически из финансовых документов.
+    </p>
+    <div id="dc-monthly-container">
+      <div style="text-align:center;color:#9ca3af;padding:40px;">Загрузка…</div>
+    </div>
   </div>
 
   {# ── Таб: Финансовый контроль ── #}
@@ -166,10 +187,11 @@
       <h3 style="margin:0;">⚙️ Автогенерация актов</h3>
       <button onclick="dcHideAutoGenModal()" style="background:none;border:none;font-size:20px;cursor:pointer;color:#6b7280;">×</button>
     </div>
-    {# Табы монтаж/демонтаж #}
+    {# Табы монтаж/демонтаж/по этапам #}
     <div style="display:flex;gap:0;margin-bottom:16px;border-bottom:1px solid #e5e7eb;">
       <button id="dc-autogen-tab-install" class="dc-tab dc-tab-active" data-tab="install" onclick="dcAutoGenSwitchTab('install')">📥 Монтаж</button>
       <button id="dc-autogen-tab-remove" class="dc-tab" data-tab="remove" onclick="dcAutoGenSwitchTab('remove')">📤 Демонтаж</button>
+      <button id="dc-autogen-tab-stage" class="dc-tab" data-tab="stage" onclick="dcAutoGenSwitchTab('stage')">📋 По этапам</button>
     </div>
     <div id="dc-autogen-form">
       <p id="dc-autogen-desc" style="font-size:13px;color:#6b7280;margin:0 0 12px;">
@@ -190,6 +212,27 @@
         Создать акты
       </button>
     </div>
+    {# Форма для создания актов по этапам #}
+    <div id="dc-stage-form" style="display:none;">
+      <p style="font-size:13px;color:#6b7280;margin:0 0 12px;">
+        Создание акта <strong>монтажа/демонтажа</strong> по этапам скважины.<br>
+        В акт автоматически включаются: <b>2 датчика давления</b> (устье + шлейф) + <b>шлюз устьевой</b> (если была Адаптация).
+      </p>
+      <div style="margin-bottom:14px;">
+        <label style="display:flex;flex-direction:column;gap:4px;font-size:13px;">
+          Скважина
+          <select id="dc-stage-well" onchange="dcLoadStages()" style="padding:8px;border:1px solid #d1d5db;border-radius:6px;max-width:200px;">
+            <option value="">— выберите —</option>
+            {% for w in wells %}
+            <option value="{{ w.id }}">{{ w.number }}</option>
+            {% endfor %}
+          </select>
+        </label>
+      </div>
+      <div id="dc-stage-info" style="margin-bottom:14px;">
+        <p style="font-size:12px;color:#9ca3af;">Выберите скважину для загрузки этапов</p>
+      </div>
+    </div>
     <div id="dc-autogen-progress" style="display:none;text-align:center;padding:30px 0;">
       <div style="font-size:24px;">⏳</div>
       <div style="margin-top:8px;color:#6b7280;">Создание актов...</div>
@@ -202,6 +245,7 @@
   const DC_ICON = {ok:'✅', warn:'⚠️', missing:'❌', na:'➖'};
   let dcData = null;
   let dcFinData = null;
+  let dcMonthlyData = null;
   let dcCurrentTab = 'matrix';
 
   function dcSwitchTab(tab) {
@@ -210,7 +254,9 @@
       btn.classList.toggle('dc-tab-active', btn.dataset.tab === tab);
     });
     document.getElementById('dc-view-matrix').style.display = tab === 'matrix' ? 'block' : 'none';
+    document.getElementById('dc-view-monthly').style.display = tab === 'monthly' ? 'block' : 'none';
     document.getElementById('dc-view-financial').style.display = tab === 'financial' ? 'block' : 'none';
+    if (tab === 'monthly' && !dcMonthlyData) dcLoadMonthly();
     if (tab === 'financial' && !dcFinData) dcLoadFinancial();
   }
 
@@ -226,7 +272,7 @@
       if (!r.ok) throw new Error(await r.text());
       dcData = await r.json();
     } catch (e) {
-      tbody.innerHTML = `<tr><td colspan="4" style="color:#991b1b;">Ошибка загрузки: ${e.message}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="5" style="color:#991b1b;">Ошибка загрузки: ${e.message}</td></tr>`;
       return;
     }
 
@@ -234,11 +280,11 @@
     document.getElementById('dc-warnings').style.display = 'none';
 
     if (!dcData.wells.length) {
-      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#9ca3af;">Нет скважин с этапами</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#9ca3af;">Нет скважин с этапами</td></tr>';
       return;
     }
 
-    // 4 колонки: Скважина | Наблюдение | Адаптация | Оптимизация
+    // 5 колонок: Скважина | Наблюдение | Адаптация | Оптимизация | Эффективность
     tbody.innerHTML = dcData.wells.map((w, wi) => {
       // ─── НАБЛЮДЕНИЕ ───
       let obsCell = '';
@@ -252,23 +298,37 @@
       }
 
       // ─── АДАПТАЦИЯ ───
+      // Адаптация — одна операция при завершении (НЕ помесячно)
       let adaptCell = '';
       if (w.adaptation) {
         adaptCell += `<div style="font-size:11px;color:#6b7280;margin-bottom:4px;">${w.adaptation.period}</div>`;
         w.adaptation.docs.forEach(d => {
+          // Пропускаем "Отчёт Адаптации" — покажем его с галочками отдельно
+          if (d.id === 'report_adapt') return;
           adaptCell += dcRenderDoc(d);
         });
+        // Блок отчёта адаптации с галочками
+        adaptCell += dcRenderAdaptationReport(w.well_id, w.adaptation);
       } else {
         adaptCell = '<span style="color:#9ca3af;">—</span>';
       }
 
       // ─── ОПТИМИЗАЦИЯ ───
+      // Оптимизация — помесячно: Отчёт + Акт + СФ одним блоком
       let optCell = '';
       if (w.optimization) {
         optCell += `<div style="font-size:11px;color:#6b7280;margin-bottom:4px;">${w.optimization.period}</div>`;
         w.optimization.docs.forEach(d => {
+          // Пропускаем ежемесячные акты — они в помесячных блоках
+          if (d.id && d.id.startsWith('fin_act_opt_')) return;
+          // Пропускаем "Ежемесячные акты актов нет" — покажем в блоках
+          if (d.id === 'fin_act_opt') return;
           optCell += dcRenderDoc(d);
         });
+        // Помесячный контроль
+        if (w.optimization.months && w.optimization.months.length) {
+          optCell += dcRenderMonthsBlocks(w.well_id, 'optimization', w.optimization.months);
+        }
       } else {
         optCell = '<span style="color:#9ca3af;">—</span>';
       }
@@ -302,11 +362,58 @@
         else obsCell += reagentHtml;
       }
 
+      // ─── ЭФФЕКТИВНОСТЬ ───
+      const effStatus = w.effectiveness_status || '';
+      const effNote = w.effectiveness_note || '';
+      const hasReport = w.has_report || false;
+      const reportApproved = w.report_approved || false;
+      const radioName = `eff_${w.well_id}`;
+      const effCell = `
+        <div class="dc-eff-cell">
+          <div style="display:flex;gap:10px;margin-bottom:6px;padding-bottom:6px;border-bottom:1px dashed #e5e7eb;">
+            <label class="dc-eff-check" style="flex:1;">
+              <input type="checkbox" data-well-id="${w.well_id}" data-field="has_report"
+                     ${hasReport ? 'checked' : ''}
+                     onchange="dcSetReport(${w.well_id}, 'has_report', this.checked)">
+              <span style="color:#2563eb;">Отчёт есть</span>
+            </label>
+            <label class="dc-eff-check" style="flex:1;">
+              <input type="checkbox" data-well-id="${w.well_id}" data-field="report_approved"
+                     ${reportApproved ? 'checked' : ''}
+                     onchange="dcSetReport(${w.well_id}, 'report_approved', this.checked)">
+              <span style="color:#059669;">Утверждён</span>
+            </label>
+          </div>
+          <label class="dc-eff-check">
+            <input type="radio" name="${radioName}" value="" ${effStatus === '' ? 'checked' : ''}
+                   onchange="dcSetEffectiveness(${w.well_id}, '')">
+            <span style="color:#9ca3af;">—</span>
+          </label>
+          <label class="dc-eff-check">
+            <input type="radio" name="${radioName}" value="observation_only" ${effStatus === 'observation_only' ? 'checked' : ''}
+                   onchange="dcSetEffectiveness(${w.well_id}, 'observation_only')">
+            <span style="color:#d97706;">Только наблюдение</span>
+          </label>
+          <label class="dc-eff-check">
+            <input type="radio" name="${radioName}" value="ineffective" ${effStatus === 'ineffective' ? 'checked' : ''}
+                   onchange="dcSetEffectiveness(${w.well_id}, 'ineffective')">
+            <span style="color:#ea580c;">Неэффективная</span>
+          </label>
+          <textarea class="dc-eff-note" data-well-id="${w.well_id}" rows="2"
+                    placeholder="Примечание..."
+                    onblur="dcSaveNote(this, ${w.well_id})">${effNote}</textarea>
+        </div>
+      `;
+
+      let thClass = '';
+      if (effStatus === 'observation_only') thClass = 'dc-obs-only';
+      else if (effStatus === 'ineffective') thClass = 'dc-ineffective';
       return `<tr>
-        <th style="vertical-align:top;">№ ${w.well_number}</th>
+        <th id="dc-well-${w.well_id}" class="${thClass}" style="vertical-align:top;">№ ${w.well_number}</th>
         <td style="vertical-align:top;">${obsCell}</td>
         <td style="vertical-align:top;">${adaptCell}</td>
         <td style="vertical-align:top;">${optCell}</td>
+        <td style="vertical-align:top;">${effCell}</td>
       </tr>`;
     }).join('');
   }
@@ -325,9 +432,9 @@
     let icon = '✓', color = '#059669', pdfNote = '', createLink = '';
     if (d.state === 'missing') {
       icon = '❌'; color = '#dc2626';
-      // Ссылка на создание документа
+      // Ссылка на создание документа — открывается в новом окне
       if (d.create_url) {
-        createLink = ` <a href="${d.create_url}" style="color:#2563eb;font-size:11px;text-decoration:underline;">→ создать</a>`;
+        createLink = ` <a href="${d.create_url}" target="_blank" style="color:#2563eb;font-size:11px;text-decoration:underline;">→ создать</a>`;
       }
     }
     else if (d.state === 'warn') { icon = '⚠️'; color = '#d97706'; }
@@ -356,7 +463,332 @@
     return `<div style="padding:2px 0;font-size:13px;"><span style="color:${color};">${icon}</span> ${text}</div>`;
   }
 
+  // ─────────────────────── отчёт адаптации с галочками ───────────────────────
+
+  function dcRenderAdaptationReport(wellId, adaptation) {
+    // Найдём отчёт в docs
+    const reportDoc = adaptation.docs.find(d => d.id === 'report_adapt');
+    const hasReport = reportDoc && reportDoc.state === 'ok';
+    const isWarn = reportDoc && reportDoc.state === 'warn';
+    const detail = reportDoc ? reportDoc.detail : '';
+
+    // Галочки для ручного контроля отчёта адаптации
+    const readyId = `ar_${wellId}_ready`;
+    const approvedId = `ar_${wellId}_approved`;
+    // Используем поля end_year и end_month из бэкенда
+    const endYear = adaptation.end_year || new Date().getFullYear();
+    const endMonth = adaptation.end_month || new Date().getMonth() + 1;
+
+    // Загруженный статус из БД
+    const reportReady = adaptation.report_ready || false;
+    const reportApproved = adaptation.report_approved || false;
+
+    let icon, color;
+    if (hasReport) { icon = '✓'; color = '#059669'; }
+    else if (isWarn) { icon = '⚠️'; color = '#d97706'; }
+    else { icon = '❌'; color = '#dc2626'; }
+
+    // Зелёный фон если отчёт готов
+    const blockBg = reportReady ? '#d1fae5' : '#fef3c7';  // green-100 vs amber-50
+    const blockBorder = reportReady ? '#34d399' : '#fbbf24';  // emerald-400 vs amber-400
+
+    return `
+      <div id="adapt_report_${wellId}" style="background:${blockBg};border:1px solid ${blockBorder};border-radius:6px;padding:8px 10px;margin-top:6px;font-size:12px;">
+        <div style="font-weight:600;color:#92400e;margin-bottom:4px;">
+          <span style="color:${color};">${icon}</span> Отчёт Адаптации ${detail ? `<span style="font-weight:normal;color:#6b7280;">${detail}</span>` : ''}
+        </div>
+        <div style="display:flex;gap:12px;">
+          <label style="cursor:pointer;">
+            <input type="checkbox" id="${readyId}" ${reportReady ? 'checked' : ''}
+                   onchange="dcSetAdaptationReport(${wellId}, ${endYear}, ${endMonth}, 'report_ready', this.checked)">
+            готов
+          </label>
+          <label style="cursor:pointer;">
+            <input type="checkbox" id="${approvedId}" ${reportApproved ? 'checked' : ''}
+                   onchange="dcSetAdaptationReport(${wellId}, ${endYear}, ${endMonth}, 'report_approved', this.checked)">
+            утверждён
+          </label>
+        </div>
+      </div>`;
+  }
+
+  // Отдельная функция для адаптации с обновлением цвета
+  async function dcSetAdaptationReport(wellId, year, month, field, value) {
+    const payload = {stage: 'adaptation', year, month};
+    payload[field] = value;
+
+    try {
+      const r = await fetch(`/api/doc-control/monthly-status/${wellId}`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload)
+      });
+      if (!r.ok) throw new Error(await r.text());
+
+      // Обновить цвет блока при изменении report_ready
+      if (field === 'report_ready') {
+        const block = document.getElementById(`adapt_report_${wellId}`);
+        if (block) {
+          block.style.background = value ? '#d1fae5' : '#fef3c7';
+          block.style.borderColor = value ? '#34d399' : '#fbbf24';
+        }
+      }
+    } catch (e) {
+      console.error('Ошибка сохранения статуса отчёта адаптации:', e);
+      alert('Ошибка сохранения: ' + e.message);
+    }
+  }
+
+  // ─────────────────────── помесячный контроль (блоки для оптимизации) ───────────────────────
+
+  function dcRenderMonthsBlocks(wellId, stage, months) {
+    if (!months || !months.length) return '';
+
+    let html = `<div style="margin-top:10px;padding-top:10px;border-top:1px dashed #d1d5db;">
+      <div style="font-size:12px;font-weight:600;color:#374151;margin-bottom:8px;">📅 Ежемесячные документы:</div>`;
+
+    for (const m of months) {
+      const readyId = `mr_${wellId}_${stage}_${m.year}_${m.month}_ready`;
+      const approvedId = `mr_${wellId}_${stage}_${m.year}_${m.month}_approved`;
+
+      // Отчёт — галочки
+      const reportHtml = `
+        <label style="cursor:pointer;margin-right:8px;">
+          <input type="checkbox" id="${readyId}" ${m.report_ready ? 'checked' : ''}
+                 onchange="dcSetMonthlyReport(${wellId}, '${stage}', ${m.year}, ${m.month}, 'report_ready', this.checked)">
+          готов
+        </label>
+        <label style="cursor:pointer;">
+          <input type="checkbox" id="${approvedId}" ${m.report_approved ? 'checked' : ''}
+                 onchange="dcSetMonthlyReport(${wellId}, '${stage}', ${m.year}, ${m.month}, 'report_approved', this.checked)">
+          утверждён
+        </label>`;
+
+      // Акт — с днями и суммой
+      let actHtml;
+      if (m.has_act) {
+        let actDetail = m.act_doc_number || 'есть';
+        if (m.act_days) actDetail += ` <span style="color:#6b7280;">${m.act_days} дн.</span>`;
+        if (m.act_amount) actDetail += ` <span style="color:#374151;">· ${Number(m.act_amount).toLocaleString('ru-RU')} сум</span>`;
+        actHtml = `<span style="color:#059669;">✓</span> ${actDetail}`;
+      } else {
+        actHtml = `<span style="color:#dc2626;">✗</span> <span style="color:#9ca3af;">нет</span>`;
+      }
+
+      // СФ
+      let sfHtml;
+      if (m.has_invoice) {
+        sfHtml = `<span style="color:#059669;">✓</span> ${m.invoice_doc_number || 'есть'}`;
+      } else {
+        sfHtml = `<span style="color:#dc2626;">✗</span> <span style="color:#9ca3af;">нет</span>`;
+      }
+
+      // Зелёный фон если отчёт готов
+      const blockBg = m.report_ready ? '#d1fae5' : '#f8fafc';  // green-100 vs slate-50
+      const blockBorder = m.report_ready ? '#34d399' : '#e5e7eb';  // emerald-400 vs gray-200
+
+      html += `
+        <div id="month_block_${wellId}_${stage}_${m.year}_${m.month}" style="background:${blockBg};border:1px solid ${blockBorder};border-radius:6px;padding:8px 10px;margin-bottom:6px;font-size:12px;">
+          <div style="font-weight:600;color:#1e40af;margin-bottom:4px;">${m.label}</div>
+          <div style="display:flex;flex-direction:column;gap:3px;">
+            <div><span style="color:#6b7280;width:50px;display:inline-block;">Отчёт:</span> ${reportHtml}</div>
+            <div><span style="color:#6b7280;width:50px;display:inline-block;">Акт:</span> ${actHtml}</div>
+            <div><span style="color:#6b7280;width:50px;display:inline-block;">СФ:</span> ${sfHtml}</div>
+          </div>
+        </div>`;
+    }
+
+    html += '</div>';
+    return html;
+  }
+
   dcLoad();
+
+  // ─────────────────────── эффективность скважин ───────────────────────
+
+  async function dcSetEffectiveness(wellId, status) {
+    const noteEl = document.querySelector(`.dc-eff-note[data-well-id="${wellId}"]`);
+    const note = noteEl ? noteEl.value : '';
+
+    // Обновляем класс ячейки
+    const th = document.getElementById(`dc-well-${wellId}`);
+    if (th) {
+      th.classList.remove('dc-obs-only', 'dc-ineffective');
+      if (status === 'observation_only') th.classList.add('dc-obs-only');
+      else if (status === 'ineffective') th.classList.add('dc-ineffective');
+    }
+
+    // Сохраняем на сервер
+    try {
+      const r = await fetch(`/api/doc-control/effectiveness/${wellId}`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({status: status, note: note})
+      });
+      if (!r.ok) throw new Error(await r.text());
+    } catch (e) {
+      console.error('Ошибка сохранения эффективности:', e);
+      alert('Ошибка сохранения: ' + e.message);
+    }
+  }
+
+  async function dcSaveNote(textarea, wellId) {
+    const note = textarea.value;
+    // Получаем текущий статус из выбранной radio-кнопки
+    const radioName = `eff_${wellId}`;
+    const selectedRadio = document.querySelector(`input[name="${radioName}"]:checked`);
+    const status = selectedRadio ? selectedRadio.value : '';
+
+    try {
+      const r = await fetch(`/api/doc-control/effectiveness/${wellId}`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({status: status, note: note})
+      });
+      if (!r.ok) throw new Error(await r.text());
+    } catch (e) {
+      console.error('Ошибка сохранения примечания:', e);
+      alert('Ошибка сохранения: ' + e.message);
+    }
+  }
+
+  async function dcSetReport(wellId, field, value) {
+    // Сохраняем флаг отчёта
+    const payload = {};
+    payload[field] = value;
+
+    try {
+      const r = await fetch(`/api/doc-control/effectiveness/${wellId}`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload)
+      });
+      if (!r.ok) throw new Error(await r.text());
+    } catch (e) {
+      console.error('Ошибка сохранения статуса отчёта:', e);
+      alert('Ошибка сохранения: ' + e.message);
+    }
+  }
+
+  // ─────────────────────── помесячный контроль ───────────────────────
+
+  async function dcLoadMonthly() {
+    const container = document.getElementById('dc-monthly-container');
+    try {
+      const r = await fetch('/api/doc-control/monthly-status');
+      if (!r.ok) throw new Error(await r.text());
+      dcMonthlyData = await r.json();
+    } catch (e) {
+      container.innerHTML = `<div style="color:#991b1b;padding:20px;">Ошибка загрузки: ${e.message}</div>`;
+      return;
+    }
+
+    if (!dcMonthlyData.wells.length) {
+      container.innerHTML = '<div style="text-align:center;color:#9ca3af;padding:40px;">Нет скважин с этапами Адаптация/Оптимизация</div>';
+      return;
+    }
+
+    let html = '';
+    for (const w of dcMonthlyData.wells) {
+      html += `<div style="margin-bottom:24px;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;">`;
+      html += `<div style="background:#f8fafc;padding:10px 14px;font-weight:600;font-size:15px;">Скв. ${w.well_number}</div>`;
+
+      for (const stageName of ['adaptation', 'optimization']) {
+        const stage = w.stages[stageName];
+        if (!stage) continue;
+
+        const stageLabel = stageName === 'adaptation' ? 'Адаптация' : 'Оптимизация';
+        const stageColor = stageName === 'adaptation' ? '#d97706' : '#2563eb';
+
+        html += `<div style="padding:10px 14px;border-top:1px solid #e5e7eb;">`;
+        html += `<div style="font-weight:500;color:${stageColor};margin-bottom:8px;">${stageLabel}: ${stage.period}</div>`;
+
+        if (stage.months.length === 0) {
+          html += `<div style="color:#9ca3af;font-size:13px;">Нет месяцев</div>`;
+        } else {
+          html += `<table style="width:100%;border-collapse:collapse;font-size:13px;">`;
+          html += `<thead><tr style="background:#f1f5f9;">
+            <th style="padding:6px 8px;text-align:left;border:1px solid #e5e7eb;">Месяц</th>
+            <th style="padding:6px 8px;text-align:center;border:1px solid #e5e7eb;width:100px;">Отчёт готов</th>
+            <th style="padding:6px 8px;text-align:center;border:1px solid #e5e7eb;width:100px;">Утверждён</th>
+            <th style="padding:6px 8px;text-align:center;border:1px solid #e5e7eb;width:120px;">Акт</th>
+            <th style="padding:6px 8px;text-align:center;border:1px solid #e5e7eb;width:120px;">Счёт-фактура</th>
+          </tr></thead><tbody>`;
+
+          for (const m of stage.months) {
+            const readyId = `mr_${w.well_id}_${stageName}_${m.year}_${m.month}_ready`;
+            const approvedId = `mr_${w.well_id}_${stageName}_${m.year}_${m.month}_approved`;
+
+            const actCell = m.has_act
+              ? `<span style="color:#059669;">✅ ${m.act_doc_number || ''}</span>`
+              : `<span style="color:#dc2626;">❌</span>`;
+
+            const invoiceCell = m.has_invoice
+              ? `<span style="color:#059669;">✅ ${m.invoice_doc_number || ''}</span>`
+              : `<span style="color:#dc2626;">❌</span>`;
+
+            html += `<tr>
+              <td style="padding:6px 8px;border:1px solid #e5e7eb;">${m.label}</td>
+              <td style="padding:6px 8px;text-align:center;border:1px solid #e5e7eb;">
+                <input type="checkbox" id="${readyId}" ${m.report_ready ? 'checked' : ''}
+                       onchange="dcSetMonthlyReport(${w.well_id}, '${stageName}', ${m.year}, ${m.month}, 'report_ready', this.checked)">
+              </td>
+              <td style="padding:6px 8px;text-align:center;border:1px solid #e5e7eb;">
+                <input type="checkbox" id="${approvedId}" ${m.report_approved ? 'checked' : ''}
+                       onchange="dcSetMonthlyReport(${w.well_id}, '${stageName}', ${m.year}, ${m.month}, 'report_approved', this.checked)">
+              </td>
+              <td style="padding:6px 8px;text-align:center;border:1px solid #e5e7eb;">${actCell}</td>
+              <td style="padding:6px 8px;text-align:center;border:1px solid #e5e7eb;">${invoiceCell}</td>
+            </tr>`;
+          }
+
+          html += `</tbody></table>`;
+        }
+        html += `</div>`;
+      }
+      html += `</div>`;
+    }
+
+    container.innerHTML = html;
+  }
+
+  async function dcSetMonthlyReport(wellId, stage, year, month, field, value) {
+    const payload = {stage, year, month};
+    payload[field] = value;
+
+    try {
+      const r = await fetch(`/api/doc-control/monthly-status/${wellId}`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload)
+      });
+      if (!r.ok) throw new Error(await r.text());
+
+      // Обновить цвет блока при изменении report_ready
+      if (field === 'report_ready') {
+        const block = document.getElementById(`month_block_${wellId}_${stage}_${year}_${month}`);
+        if (block) {
+          block.style.background = value ? '#d1fae5' : '#f8fafc';
+          block.style.borderColor = value ? '#34d399' : '#e5e7eb';
+        }
+      }
+    } catch (e) {
+      console.error('Ошибка сохранения статуса отчёта:', e);
+      alert('Ошибка сохранения: ' + e.message);
+    }
+  }
+
+  // ─────────────────────── обновление данных ───────────────────────
+
+  function dcRefresh() {
+    // Обновить данные матрицы без перезагрузки страницы
+    dcData = null;
+    dcFinData = null;
+    const tbody = document.querySelector('#dc-matrix tbody');
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#9ca3af;">Загрузка…</td></tr>';
+    dcLoad();
+    if (dcCurrentTab === 'financial') dcLoadFinancial();
+  }
 
   // ─────────────────────── экспорт актов ───────────────────────
 
@@ -552,23 +984,263 @@
   // ─────────────────────── автогенерация актов монтажа/демонтажа ───────────────────────
 
   let dcAutoGenGroups = [];
-  let dcAutoGenTab = 'install';  // 'install' или 'remove'
+  let dcAutoGenTab = 'install';  // 'install', 'remove' или 'stage'
+  let dcStageData = null;  // данные этапов текущей скважины
 
   function dcAutoGenSwitchTab(tab) {
     dcAutoGenTab = tab;
     document.getElementById('dc-autogen-tab-install').classList.toggle('dc-tab-active', tab === 'install');
     document.getElementById('dc-autogen-tab-remove').classList.toggle('dc-tab-active', tab === 'remove');
+    document.getElementById('dc-autogen-tab-stage').classList.toggle('dc-tab-active', tab === 'stage');
 
-    // Обновляем описание
-    const desc = document.getElementById('dc-autogen-desc');
-    if (tab === 'install') {
-      desc.innerHTML = 'Установки оборудования <strong>без актов</strong>, сгруппированные по (скважина, дата).<br>Выберите группы для автоматического создания актов монтажа.';
-    } else {
-      desc.innerHTML = 'Демонтажи оборудования <strong>без актов</strong>, сгруппированные по (скважина, дата).<br>Выберите группы для автоматического создания актов демонтажа.';
+    // Показываем нужную форму
+    document.getElementById('dc-autogen-form').style.display = (tab === 'install' || tab === 'remove') ? 'block' : 'none';
+    document.getElementById('dc-stage-form').style.display = (tab === 'stage') ? 'block' : 'none';
+
+    if (tab === 'install' || tab === 'remove') {
+      // Обновляем описание
+      const desc = document.getElementById('dc-autogen-desc');
+      if (tab === 'install') {
+        desc.innerHTML = 'Установки оборудования <strong>без актов</strong>, сгруппированные по (скважина, дата).<br>Выберите группы для автоматического создания актов монтажа.';
+      } else {
+        desc.innerHTML = 'Демонтажи оборудования <strong>без актов</strong>, сгруппированные по (скважина, дата).<br>Выберите группы для автоматического создания актов демонтажа.';
+      }
+      // Перезагружаем данные для выбранного таба
+      dcLoadAutoGenGroups();
+    }
+  }
+
+  // ─────────────────────── создание актов по этапам ───────────────────────
+
+  async function dcLoadStages() {
+    const wellId = document.getElementById('dc-stage-well').value;
+    const container = document.getElementById('dc-stage-info');
+
+    if (!wellId) {
+      container.innerHTML = '<p style="font-size:12px;color:#9ca3af;">Выберите скважину для загрузки этапов</p>';
+      dcStageData = null;
+      return;
     }
 
-    // Перезагружаем данные для выбранного таба
-    dcLoadAutoGenGroups();
+    container.innerHTML = '<p style="font-size:12px;color:#9ca3af;">Загрузка этапов...</p>';
+
+    try {
+      const r = await fetch(`/api/doc-control/stages/${wellId}`);
+      if (!r.ok) throw new Error(await r.text());
+      dcStageData = await r.json();
+      dcRenderStageForm();
+    } catch (e) {
+      container.innerHTML = `<p style="font-size:12px;color:#dc2626;">Ошибка: ${e.message}</p>`;
+      dcStageData = null;
+    }
+  }
+
+  function dcFmtDate(dt) {
+    if (!dt) return '—';
+    return `${dt.slice(8,10)}.${dt.slice(5,7)}.${dt.slice(0,4)}`;
+  }
+
+  function dcRenderStageForm() {
+    const container = document.getElementById('dc-stage-info');
+    if (!dcStageData || !dcStageData.stages || dcStageData.stages.length === 0) {
+      container.innerHTML = '<p style="font-size:12px;color:#9ca3af;">Нет этапов для этой скважины</p>';
+      return;
+    }
+
+    const d = dcStageData;
+    const gwLabel = d.has_adaptation ? '+ шлюз устьевой' : '';
+
+    let html = `
+      <div style="background:#f8fafc;border:1px solid #e5e7eb;border-radius:8px;padding:12px;margin-bottom:12px;">
+        <div style="font-size:12px;color:#6b7280;margin-bottom:8px;">Этапы скважины:</div>
+        <div style="font-size:13px;">`;
+
+    d.stages.forEach(s => {
+      html += `<div style="margin-bottom:4px;"><b>${s.status}</b>: ${dcFmtDate(s.dt_start)} — ${dcFmtDate(s.dt_end) || '<span style="color:#059669;">активен</span>'}</div>`;
+    });
+
+    html += `</div></div>`;
+
+    // Блок МОНТАЖ
+    html += `
+      <div style="background:#dcfce7;border:1px solid #86efac;border-radius:8px;padding:12px;margin-bottom:12px;">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+          <span style="font-size:16px;">📥</span>
+          <b style="color:#166534;">Акт монтажа</b>
+        </div>
+        <div style="font-size:13px;margin-bottom:8px;">
+          Оборудование: <b>2 датчика давления</b> (устье + шлейф) ${gwLabel ? `<b>${gwLabel}</b>` : ''}
+        </div>`;
+
+    if (d.install_date) {
+      html += `
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+          <span style="font-size:12px;color:#374151;">Дата (${d.install_stage}):</span>
+          <input type="date" id="dc-install-date" value="${d.install_date}" style="padding:6px;border:1px solid #d1d5db;border-radius:6px;"
+                 onchange="dcLoadPreview('install')">
+          <button type="button" onclick="dcLoadPreview('install')" style="padding:4px 10px;background:#3b82f6;color:#fff;border:none;border-radius:4px;cursor:pointer;font-size:12px;">🔍 Превью</button>
+        </div>
+        <div id="dc-install-preview" style="margin-bottom:10px;"></div>
+        <button onclick="dcCreateAct('install')" style="padding:8px 16px;background:#059669;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:13px;">
+          Создать акт монтажа
+        </button>`;
+    } else {
+      html += `<p style="font-size:12px;color:#92400e;">Нет этапа Наблюдение с датой начала</p>`;
+    }
+
+    html += `</div>`;
+
+    // Блок ДЕМОНТАЖ
+    html += `
+      <div style="background:#fef3c7;border:1px solid #fcd34d;border-radius:8px;padding:12px;">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+          <span style="font-size:16px;">📤</span>
+          <b style="color:#92400e;">Акт демонтажа</b>
+        </div>
+        <div style="font-size:13px;margin-bottom:8px;">
+          Оборудование: копируется из акта монтажа (или 2 датчика ${gwLabel})
+        </div>`;
+
+    if (!d.removal_needed) {
+      html += `<p style="font-size:12px;color:#dc2626;"><b>Акт не нужен</b> — этап «${d.removal_stage}» ещё не завершён</p>`;
+    } else if (d.removal_date) {
+      html += `
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+          <span style="font-size:12px;color:#374151;">Дата (конец ${d.removal_stage}):</span>
+          <input type="date" id="dc-removal-date" value="${d.removal_date}" style="padding:6px;border:1px solid #d1d5db;border-radius:6px;"
+                 onchange="dcLoadPreview('remove')">
+          <button type="button" onclick="dcLoadPreview('remove')" style="padding:4px 10px;background:#3b82f6;color:#fff;border:none;border-radius:4px;cursor:pointer;font-size:12px;">🔍 Превью</button>
+        </div>
+        <div id="dc-removal-preview" style="margin-bottom:10px;"></div>
+        <button onclick="dcCreateAct('remove')" style="padding:8px 16px;background:#d97706;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:13px;">
+          Создать акт демонтажа
+        </button>`;
+    } else {
+      html += `<p style="font-size:12px;color:#9ca3af;">Нет завершённых этапов</p>`;
+    }
+
+    html += `</div>`;
+
+    container.innerHTML = html;
+    // Автозагрузка превью при первом рендере
+    if (d.install_date) dcLoadPreview('install');
+  }
+
+  async function dcLoadPreview(kind) {
+    const wellId = document.getElementById('dc-stage-well').value;
+    const dateInput = document.getElementById(kind === 'install' ? 'dc-install-date' : 'dc-removal-date');
+    const stageDate = dateInput ? dateInput.value : null;
+    const previewDiv = document.getElementById(kind === 'install' ? 'dc-install-preview' : 'dc-removal-preview');
+    const includeGateway = dcStageData && dcStageData.has_adaptation;
+
+    if (!wellId || !stageDate || !previewDiv) return;
+
+    previewDiv.innerHTML = '<div style="font-size:12px;color:#6b7280;">Загрузка данных...</div>';
+
+    try {
+      const r = await fetch(`/api/doc-control/act-preview?well_id=${wellId}&stage_date=${stageDate}&include_gateway=${includeGateway}`);
+      if (!r.ok) throw new Error(await r.text());
+      const data = await r.json();
+
+      let html = '<div style="background:#f1f5f9;border:1px solid #cbd5e1;border-radius:6px;padding:10px;font-size:12px;">';
+      html += '<div style="font-weight:600;margin-bottom:6px;color:#475569;">Данные для акта:</div>';
+
+      // Датчики
+      html += '<div style="margin-bottom:6px;"><b>Датчики:</b></div>';
+      if (data.sensors && data.sensors.tube) {
+        const s = data.sensors.tube;
+        html += `<div style="margin-left:12px;">• Устье: <span style="color:#059669;">${s.name || 'SMOD-PT-60'}</span> — ${s.serial || '—'}</div>`;
+      } else {
+        html += `<div style="margin-left:12px;color:#dc2626;">• Устье: не найден</div>`;
+      }
+      if (data.sensors && data.sensors.line) {
+        const s = data.sensors.line;
+        html += `<div style="margin-left:12px;">• Шлейф: <span style="color:#059669;">${s.name || 'SMOD-PT-60'}</span> — ${s.serial || '—'}</div>`;
+      } else {
+        html += `<div style="margin-left:12px;color:#dc2626;">• Шлейф: не найден</div>`;
+      }
+
+      // Давления
+      html += '<div style="margin-top:6px;margin-bottom:6px;"><b>Давления:</b></div>';
+      if (data.pressures) {
+        const pt = data.pressures.p_tube;
+        const pl = data.pressures.p_line;
+        html += `<div style="margin-left:12px;">• P<sub>устье</sub>: ${pt != null ? pt.toFixed(1) + ' кгс/см²' : '<span style="color:#dc2626;">нет данных</span>'}</div>`;
+        html += `<div style="margin-left:12px;">• P<sub>шлейф</sub>: ${pl != null ? pl.toFixed(1) + ' кгс/см²' : '<span style="color:#dc2626;">нет данных</span>'}</div>`;
+      } else {
+        html += `<div style="margin-left:12px;color:#dc2626;">Нет данных давления</div>`;
+      }
+
+      // Шлюз
+      if (includeGateway) {
+        html += '<div style="margin-top:6px;margin-bottom:6px;"><b>Шлюз устьевой:</b></div>';
+        if (data.gateway && data.gateway.serial) {
+          html += `<div style="margin-left:12px;">• <span style="color:#059669;">${data.gateway.model || 'ШУ 50-36-550'}</span> — ${data.gateway.serial}</div>`;
+        } else {
+          html += `<div style="margin-left:12px;color:#f59e0b;">Серийный номер не найден в событиях</div>`;
+        }
+      }
+
+      html += '</div>';
+      previewDiv.innerHTML = html;
+
+    } catch (e) {
+      previewDiv.innerHTML = `<div style="font-size:12px;color:#dc2626;">Ошибка загрузки: ${e.message}</div>`;
+    }
+  }
+
+  async function dcCreateAct(kind) {
+    const wellId = document.getElementById('dc-stage-well').value;
+    const dateInput = document.getElementById(kind === 'install' ? 'dc-install-date' : 'dc-removal-date');
+    const stageDate = dateInput ? dateInput.value : null;
+    const includeGateway = dcStageData && dcStageData.has_adaptation;
+
+    if (!wellId || !stageDate) {
+      alert('Выберите скважину и дату');
+      return;
+    }
+
+    document.getElementById('dc-stage-form').style.display = 'none';
+    document.getElementById('dc-autogen-progress').style.display = 'block';
+
+    try {
+      const r = await fetch('/api/doc-control/create-act-from-stage', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          well_id: parseInt(wellId),
+          stage_date: stageDate,
+          kind: kind,
+          include_gateway: includeGateway,
+        }),
+      });
+      if (!r.ok) throw new Error(await r.text());
+      const result = await r.json();
+
+      document.getElementById('dc-autogen-progress').style.display = 'none';
+      document.getElementById('dc-autogen-result').style.display = 'block';
+
+      const actLabel = kind === 'install' ? 'монтажа' : 'демонтажа';
+      document.getElementById('dc-autogen-result').innerHTML = `
+        <div style="color:#059669;margin-bottom:12px;">✓ Создан акт ${actLabel}</div>
+        <div style="font-size:14px;margin-bottom:16px;">
+          <a href="/documents/equipment/${result.doc_id}" target="_blank" style="color:#2563eb;font-weight:500;">${result.doc_number}</a>
+          — Скв. ${result.well_number}, ${dcFmtDate(result.date)} (${result.equipment_count} ед. оборудования)
+        </div>
+        <div>
+          <button onclick="dcHideAutoGenModal(); dcLoad();" style="padding:8px 16px;background:#059669;color:#fff;border:none;border-radius:6px;cursor:pointer;">Готово</button>
+          <button onclick="document.getElementById('dc-autogen-result').style.display='none'; document.getElementById('dc-stage-form').style.display='block'; dcRenderStageForm();" style="padding:8px 16px;background:#374151;color:#fff;border:none;border-radius:6px;cursor:pointer;margin-left:8px;">Ещё</button>
+        </div>
+      `;
+
+    } catch (e) {
+      document.getElementById('dc-autogen-progress').style.display = 'none';
+      document.getElementById('dc-autogen-result').style.display = 'block';
+      document.getElementById('dc-autogen-result').innerHTML = `
+        <div style="color:#dc2626;margin-bottom:12px;">Ошибка: ${e.message}</div>
+        <button onclick="document.getElementById('dc-autogen-result').style.display='none'; document.getElementById('dc-stage-form').style.display='block';" style="padding:8px 16px;background:#374151;color:#fff;border:none;border-radius:6px;cursor:pointer;">Назад</button>
+      `;
+    }
   }
 
   async function dcLoadAutoGenGroups() {

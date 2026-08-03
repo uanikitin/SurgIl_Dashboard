@@ -608,6 +608,10 @@
               from: this.getPeriodFrom(),
               to: this.getPeriodTo(),
             },
+            // Дублируем даты на верхний уровень для унификации с другими блоками
+            // (adaptation_period_analysis и др. используют date_from/date_to).
+            date_from: this.getPeriodFrom(),
+            date_to: this.getPeriodTo(),
             source: this.chapter,
             chapter: this.chapter,
             period_report_id: this.getPeriodReportId(),

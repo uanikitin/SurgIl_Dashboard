@@ -731,12 +731,14 @@ class DocumentGenerator:
 
         # Компилируем в PDF (xelatex для поддержки русского)
         # Запускаем дважды для правильных ссылок
+        # close_fds=False + без cwd= → posix_spawn (избегаем SIGSEGV при fork)
         for _ in range(2):
             result = subprocess.run(
-                [_find_xelatex(), '-interaction=nonstopmode', f'-output-directory={temp_dir}', str(tex_file)],
+                [_find_xelatex(), '-interaction=nonstopmode',
+                 f'-output-directory={temp_dir.resolve()}', str(tex_file.resolve())],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
-                cwd=str(temp_dir)
+                close_fds=False,
             )
 
             if result.returncode != 0:

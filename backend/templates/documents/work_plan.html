@@ -38,14 +38,16 @@
     <form method="post" action="/documents/work-plans/create"
           style="display:flex;gap:10px;align-items:end;flex-wrap:wrap;">
       <label style="display:flex;flex-direction:column;font-size:13px;">Скважина №
-        <input name="well_no" list="wp-wells" required style="padding:6px;min-width:120px;">
+        <input name="well_no" id="wp-well-input" list="wp-wells" required style="padding:6px;min-width:120px;"
+               onchange="wpAutoYear(this.value)" oninput="wpAutoYear(this.value)">
         <datalist id="wp-wells">
           {% for w in wells %}<option value="{{ w }}">{% endfor %}
         </datalist>
       </label>
-      <label style="display:flex;flex-direction:column;font-size:13px;">Год
-        <input type="number" name="year" value="{{ cur_year }}" required style="padding:6px;width:90px;">
+      <label style="display:flex;flex-direction:column;font-size:13px;">Год (адаптации)
+        <input type="number" name="year" id="wp-year-input" value="{{ cur_year }}" required style="padding:6px;width:90px;">
       </label>
+      <span id="wp-adapt-hint" style="color:#6b7280;font-size:12px;"></span>
       <button type="submit" class="wp-btn" style="background:#0d9488;">Создать</button>
       <span style="color:#6b7280;font-size:12px;">Параметры Таблицы 1.1 подтянутся из БД, затем можно отредактировать.</span>
     </form>
@@ -58,15 +60,19 @@
       <thead><tr style="background:#f9fafb;">
         <th style="text-align:left;padding:6px;">Номер</th>
         <th style="text-align:left;padding:6px;">Скважина</th>
+        <th style="text-align:left;padding:6px;">Адаптация</th>
         <th style="text-align:left;padding:6px;">Создан</th>
         <th style="text-align:left;padding:6px;">Статус</th>
         <th style="text-align:right;padding:6px;">Действия</th>
       </tr></thead>
       <tbody>
       {% for d in docs %}
+        {% set wno = d.meta.get('well_no','') %}
+        {% set adapt_dt = adapt_dates.get(wno) %}
         <tr style="border-top:1px solid #eee;">
           <td style="padding:6px;font-weight:600;">{{ d.doc_number }}</td>
-          <td style="padding:6px;">{{ d.meta.get('well_no','') }}</td>
+          <td style="padding:6px;">{{ wno }}</td>
+          <td style="padding:6px;">{% if adapt_dt %}{{ adapt_dt[8:10] }}.{{ adapt_dt[5:7] }}.{{ adapt_dt[0:4] }}{% else %}—{% endif %}</td>
           <td style="padding:6px;">{{ d.created_at.strftime('%d.%m.%Y') if d.created_at else '' }}</td>
           <td style="padding:6px;">
             {% if d.meta.get('accepted_at') %}<span style="color:#166534;">✓ Принят {{ d.meta.get('accepted_at') }}</span>
@@ -93,7 +99,7 @@
           </td>
         </tr>
       {% else %}
-        <tr><td colspan="5" style="padding:10px;color:#6b7280;">Планов пока нет</td></tr>
+        <tr><td colspan="6" style="padding:10px;color:#6b7280;">Планов пока нет</td></tr>
       {% endfor %}
       </tbody>
     </table>
@@ -209,6 +215,26 @@ async function wpEdit(id){
 function wpPreview(ev, id){
   ev.preventDefault();
   document.getElementById('wp-frame').src = `/documents/work-plans/${id}/download.pdf`;
+}
+
+// Даты адаптации по скважинам {well_no: "YYYY-MM-DD"}
+const ADAPT_DATES = {{ adapt_dates | tojson | safe }};
+
+function wpAutoYear(wellNo) {
+  const hint = document.getElementById('wp-adapt-hint');
+  const yearInput = document.getElementById('wp-year-input');
+  const key = String(wellNo).trim();
+  if (!key || !ADAPT_DATES[key]) {
+    hint.textContent = '';
+    return;
+  }
+  const dtStr = ADAPT_DATES[key];  // "2025-11-05"
+  const year = parseInt(dtStr.slice(0, 4), 10);
+  yearInput.value = year;
+  // Показываем подсказку
+  const parts = dtStr.split('-');
+  hint.textContent = `Адаптация: ${parts[2]}.${parts[1]}.${parts[0]}`;
+  hint.style.color = '#059669';
 }
 </script>
 {% endblock %}

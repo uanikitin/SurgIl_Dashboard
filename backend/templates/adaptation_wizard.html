@@ -5794,6 +5794,11 @@
   function wz3SyncToStep5() {
     const obsEnd = state.steps[3].data.to;
     if (!obsEnd) return;
+    // Если выбран существующий период адаптации — его даты не трогаем, иначе
+    // блоки этого периода «пропадут» из списка (см. wz5LoadCycles).
+    // Для «➕ Новый период» (period_key='__new__') синхронизация как раньше.
+    const pk = state.steps[5].data.period_key;
+    if (pk && pk !== '__new__') return;
     state.steps[5].data.from = obsEnd;
     // Если есть длительность — пересчитать конец
     const days = state.steps[5].data.duration_days || 10;
@@ -8544,8 +8549,20 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     const ss = m.stages_status;
 
     // Начало адаптации = окончание наблюдения (если оно задано)
-    const obsEnd = state.steps[3].data.to;
-    if (obsEnd && !d.from) d.from = obsEnd;
+    // Приоритет времени: 1) adapt_from из well_status, 2) obs_to из well_status, 3) из шага 3
+    if (!d.from) {
+      const obsEnd = state.steps[3].data.to;
+      if (ss && ss.adapt_from) {
+        // Берём точное время начала адаптации из БД
+        d.from = ss.adapt_from.slice(0, 16);
+      } else if (ss && ss.obs_to) {
+        // Берём время окончания наблюдения из БД
+        d.from = ss.obs_to.slice(0, 16);
+      } else if (obsEnd) {
+        // Fallback на данные из шага 3
+        d.from = obsEnd;
+      }
+    }
 
     const dbAdaptTo = ss && ss.adapt_to ? ss.adapt_to.slice(0, 16) : null;
     const sources = [
@@ -8585,6 +8602,58 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     }
     srcHtml += '</div>';
 
+    // ─── Селекторы «цикл работ» и «период адаптации» ───
+    // Цикл помечается ЭТАПОМ НАБЛЮДЕНИЯ; внутри цикла — свои периоды
+    // адаптации (месячные отчёты). Новый этап наблюдения = новый цикл со
+    // своим набором «Адаптация + Периоды», старый остаётся доступным.
+    const cycles = state.cycles || [];
+    let cycleHtml = '';
+    if (cycles.length) {
+      const curCycle = cycles.find(c => c.key === d.cycle_key) || cycles[0];
+      let cOpts = '';
+      for (const c of cycles) {
+        cOpts += `<option value="${c.key}" ${c === curCycle ? 'selected' : ''}>${_wz5CycleLabel(c)}</option>`;
+      }
+      // Выбранный период определяем по ФАКТИЧЕСКИМ датам, а не по period_key:
+      // даты правят ещё и шкалой, радио-пресетами и полями «от/до», и тогда
+      // ключ разошёлся бы с тем, что реально показано в главе.
+      const periods = curCycle.periods || [];
+      const curPeriodKey = (d.from && d.to) ? _wz5Key(d.from, d.to) : '';
+      const hasMatch = periods.some(p => p.key === curPeriodKey);
+      let pOpts = '';
+      for (const p of periods) {
+        pOpts += `<option value="${p.key}" ${p.key === curPeriodKey ? 'selected' : ''}>${_wz5PeriodLabel(p)}</option>`;
+      }
+      pOpts += `<option value="__new__" ${hasMatch ? '' : 'selected'}>➕ Новый период адаптации</option>`;
+      const selStyle = 'flex:1; min-width:260px; padding:4px 8px; font-size:0.84rem;' +
+                       ' border:1px solid #ddd; border-radius:5px;';
+      cycleHtml = `
+        <div class="wz-section" style="padding:0.6rem 0.9rem;">
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <b style="font-size:0.88rem; white-space:nowrap;">🔄 Цикл работ:</b>
+            <select id="wz5-cycle-sel" style="${selStyle}">${cOpts}</select>
+            <button type="button" id="wz5-new-cycle-btn" class="wz-btn wz-btn-secondary"
+                    style="padding:4px 10px; font-size:0.8rem; white-space:nowrap;"
+                    title="Повторный заход на скважину: новый этап наблюдения → новый отчёт">
+              ➕ Новый цикл
+            </button>
+          </div>
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:6px;">
+            <b style="font-size:0.88rem; white-space:nowrap;">📅 Период адаптации:</b>
+            <select id="wz5-period-sel" style="${selStyle}">${pOpts}</select>
+          </div>
+          <div class="wz-step-hint" style="margin:6px 0 0;">
+            Цикл начинается с <b>этапа наблюдения</b> и им же помечен. Внутри цикла —
+            свои периоды адаптации и оптимизации (месячные отчёты). Если работы
+            возобновили через год, новое наблюдение открывает <b>новый цикл</b>
+            со своим набором разделов; прежний цикл и его блоки сохраняются
+            и остаются в этом списке. Метрики для сравнения по-прежнему можно
+            брать из любого периода — селектор ограничивает только состав главы.
+          </div>
+        </div>
+      `;
+    }
+
     main.innerHTML = `
       <h2 class="wz-step-title"><span class="step-num">5</span>Этап адаптации — сравнение с B2 / B1 + R★</h2>
 
@@ -8600,6 +8669,8 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
            Слева — рабочая область, справа — панель превью HTML/PDF. -->
       <div class="chp-page">
        <div class="chp-left">
+
+      ${cycleHtml}
 
       <!-- 1. Шкала (переносится в модал «Полный анализ», как в Наблюдении) -->
       <div class="wz-section" id="wz5-sec-timeline">
@@ -8638,14 +8709,13 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
                  style="width:6rem;">
         </div>
 
-        <!-- Поля от/до — оба видны всегда, «Начало» readonly (= конец B2) -->
+        <!-- Поля от/до — оба поля редактируемые -->
         <div class="wz-row">
           <div class="wz-field">
             <label>Начало
               <span style="color:#059669; font-size:0.78rem;">(= конец наблюдения)</span>
             </label>
-            <input type="datetime-local" id="wz5-from" value="${d.from || ''}"
-                   readonly style="background:#f5f5f5;">
+            <input type="datetime-local" id="wz5-from" value="${d.from || ''}">
           </div>
           <div class="wz-field">
             <label>Окончание <span style="color:#6b7280; font-size:0.78rem;">(можно править)</span></label>
@@ -8842,6 +8912,26 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     wz5ApplySource(true);
     _wz5UpdateQuickInfo();
 
+    // Селектор цикла работ: переключает набор «наблюдение + адаптация».
+    $('wz5-cycle-sel')?.addEventListener('change', e => {
+      const c = (state.cycles || []).find(x => x.key === e.target.value);
+      if (c) {
+        // Период выбирается заново внутри нового цикла (свежий).
+        state.steps[5].data.period_key = null;
+        wz5ApplyCycle(c, { silent: false });
+      }
+    });
+    $('wz5-new-cycle-btn')?.addEventListener('click', () => wz5StartNewCycle());
+
+    // Селектор периода адаптации внутри выбранного цикла.
+    $('wz5-period-sel')?.addEventListener('change', e => {
+      if (e.target.value === '__new__') { wz5StartNewPeriod(); return; }
+      const cur = (state.cycles || []).find(x => x.key === d.cycle_key) ||
+                  (state.cycles || [])[0];
+      const p = (cur?.periods || []).find(x => x.key === e.target.value);
+      if (p) wz5ApplyPeriod(p);
+    });
+
     // Radio: смена источника обновляет поле `to` БЕЗ перерисовки страницы
     // (важно — иначе шкала сбрасывается). Лишь обновляем подсветку рамки.
     // Слушаем И `change` (переключение), И `click` (повторный клик по уже
@@ -8982,11 +9072,13 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
           zoom: true,
         },
         onChange: (from, to) => {
-          // Синхронизация с полями формы
-          if ($('wz5-from') && from) $('wz5-from').value = from + 'T00:00';
-          if ($('wz5-to') && to) $('wz5-to').value = to + 'T23:59';
-          d.from = from ? from + 'T00:00' : null;
-          d.to = to ? to + 'T23:59' : null;
+          // Синхронизация с полями формы (сохраняем время если оно уже было)
+          const existingFromTime = d.from ? d.from.slice(11, 16) : '00:00';
+          const existingToTime = d.to ? d.to.slice(11, 16) : '23:59';
+          if ($('wz5-from') && from) $('wz5-from').value = from + 'T' + existingFromTime;
+          if ($('wz5-to') && to) $('wz5-to').value = to + 'T' + existingToTime;
+          d.from = from ? from + 'T' + existingFromTime : null;
+          d.to = to ? to + 'T' + existingToTime : null;
           _wz5UpdateApplyBtn(from, to);
           _wz5UpdateQuickInfo();
           renderTiles();
@@ -9004,12 +9096,14 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
         }
       });
 
-      // Кнопка "Применить" — записывает период в state
+      // Кнопка "Применить" — записывает период в state (сохраняем время если оно уже было)
       $('wz5tl-apply-btn')?.addEventListener('click', () => {
         const sel = window._wz5Timeline.getSelection();
         if (sel.from && sel.to) {
-          d.from = sel.from + 'T00:00';
-          d.to = sel.to + 'T23:59';
+          const existingFromTime = d.from ? d.from.slice(11, 16) : '00:00';
+          const existingToTime = d.to ? d.to.slice(11, 16) : '23:59';
+          d.from = sel.from + 'T' + existingFromTime;
+          d.to = sel.to + 'T' + existingToTime;
           if ($('wz5-from')) $('wz5-from').value = d.from;
           if ($('wz5-to')) $('wz5-to').value = d.to;
           _wz5UpdateQuickInfo();
@@ -9041,14 +9135,20 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     // Аналогично «Наблюдение» — показывает блоки адаптации (period_analysis, comparison).
     if (typeof window.initChapterPanel === 'function') {
       const _getAdaptDates = () => {
+        // Период берём из шагов мастера — ТОТ ЖЕ источник, что у фильтра
+        // блоков wz5IsCurrentPeriodBlock и у сборки полного отчёта
+        // (_wzBuildPdfBody). Иначе PDF-превью главы собирается за чужой
+        // период и его состав расходится с HTML (инвариант PARITY).
         const sd = state.stageData || {};
         const obs = sd.observation || {};
         const adp = sd.adaptation || {};
+        const s3 = (state.steps[3] && state.steps[3].data) || {};
+        const s5 = (state.steps[5] && state.steps[5].data) || {};
         return {
-          obs_from: obs.date_from || '2025-01-01T00:00',
-          obs_to: obs.date_to || '2025-12-31T23:59',
-          adapt_from: adp.date_from || '2025-01-01T00:00',
-          adapt_to: adp.date_to || '2025-12-31T23:59',
+          obs_from: s3.from || obs.date_from || '2025-01-01T00:00',
+          obs_to: s3.to || obs.date_to || '2025-12-31T23:59',
+          adapt_from: s5.from || adp.date_from || '2025-01-01T00:00',
+          adapt_to: s5.to || adp.date_to || '2025-12-31T23:59',
           with_charts: true, with_reagent: false,
           include_customer_chapter: false, customer_periods: [],
         };
@@ -11117,6 +11217,35 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     const cands = r.candidates || [];
     const selected = cands[d.selectedRStarIdx || 0] || o;
 
+    // ═══ UPSERT: удаляем существующий блок того же kind + дат перед созданием ═══
+    // Это предотвращает дублирование при повторном нажатии «Прикрепить».
+    const sFrom = (d.from || '').slice(0, 10);
+    const sTo = (d.to || '').slice(0, 10);
+    try {
+      const kindsParam = ADAPT_UNIQUE_KINDS.concat(ADAPT_SHARED_KINDS).join(',');
+      const existResp = await fetch('/api/customer-daily/blocks?well_id=' + state.well.id + '&kinds=' + kindsParam);
+      if (existResp.ok) {
+        const existData = await existResp.json();
+        const existing = (existData.blocks || []).filter(b => {
+          if (b.kind !== kind) return false;
+          // Проверяем совпадение дат
+          let bFrom = (b.params?.date_from || '').slice(0, 10);
+          let bTo = (b.params?.date_to || '').slice(0, 10);
+          if (!bFrom && b.params?.period?.from) bFrom = String(b.params.period.from).slice(0, 10);
+          if (!bTo && b.params?.period?.to) bTo = String(b.params.period.to).slice(0, 10);
+          return bFrom === sFrom && bTo === sTo;
+        });
+        // Удаляем все найденные дубликаты
+        for (const old of existing) {
+          console.log(`[wz5AttachBlock] Удаляю старый блок kind=${kind} id=${old.id}`);
+          await fetch('/api/customer-daily/blocks/' + old.id, { method: 'DELETE' });
+        }
+      }
+    } catch (e) {
+      console.warn('[wz5AttachBlock] Ошибка при проверке дубликатов:', e);
+      // Продолжаем создание нового блока
+    }
+
     let title = '';
     let snapshot = {};
     // chapter='adaptation' — чтобы блок однозначно принадлежал главе (принцип
@@ -11209,10 +11338,13 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       const j = await resp.json();
       if (!resp.ok) throw new Error(j.detail || 'Ошибка');
       if (status) status.textContent = '✓ Прикреплено';
+      // Обновляем левый список и правую панель превью
       await wz5LoadAttachedBlocks();
       // R4: «добавил → окно закрывается → плитка». Обновляем правый превью.
+      // Добавляем задержку для синхронизации DOM и ждём завершения refresh.
+      await new Promise(r => setTimeout(r, 100));
       if (window._adaptChapterPanel && typeof window._adaptChapterPanel.refresh === 'function') {
-        window._adaptChapterPanel.refresh();
+        await window._adaptChapterPanel.refresh();
       }
       if (window.closeAnalysisModal) window.closeAnalysisModal();
     } catch (e) {
@@ -11245,6 +11377,265 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     return false;
   }
 
+  // ─── Циклы работ на скважине ───
+  // ЗАЧЕМ: скважину ведут не один раз. Отработали в 2025, работы приостановили,
+  // в 2026 начали заново — получается ДВА набора «наблюдение + адаптация».
+  // Оба набора физически лежат в БД (baseline'ов наблюдения на скважину может
+  // быть несколько, блоки адаптации хранят свой период в params.date_from/to),
+  // но выбрать было нечем: визард всегда брал самый свежий baseline и
+  // подставлял период адаптации по дефолту «конец наблюдения + 10 сут». Этот
+  // дефолт не совпадал с датами, с которыми блоки создавались, и
+  // wz5IsCurrentPeriodBlock прятал их все — кроме блоков без дат (спектр).
+  // Снаружи это выглядело как «блоки пропали».
+  //
+  // МОДЕЛЬ (выведена из фактических данных, отдельной сущности в БД нет —
+  // поэтому миграции не нужны и старые блоки ничего не теряют):
+  //   ЦИКЛ помечается ЭТАПОМ НАБЛЮДЕНИЯ (утверждённый B2).
+  //   Внутри цикла — НЕСКОЛЬКО ПЕРИОДОВ АДАПТАЦИИ (месячные отчёты: март,
+  //   апрель, май…). Скв.128: одно наблюдение 02.02–18.02 и 8 периодов
+  //   адаптации — это ОДИН цикл, а не восемь.
+  // Повторные утверждения одного и того же наблюдения (у скв.128 их 31)
+  // схлопываются: перекрывающиеся периоды B2 = один цикл, представитель —
+  // самый свежий по created_at.
+  function _wz5Key(from, to) {
+    return String(from).slice(0, 10) + '..' + String(to).slice(0, 10);
+  }
+
+  function _wz5Dmy(s) {
+    const p = String(s).slice(0, 10).split('-');
+    return p.length === 3 ? `${p[2]}.${p[1]}.${p[0]}` : String(s).slice(0, 10);
+  }
+
+  function _wz5CycleLabel(c) {
+    const year = String(c.obs_from || c.periods[0]?.from || '').slice(0, 4);
+    let s = c.obs_from
+      ? `${year} · наблюдение ${_wz5Dmy(c.obs_from)}–${_wz5Dmy(c.obs_to)}`
+      : `${year} · без этапа наблюдения`;
+    s += ` · периодов адаптации: ${c.periods.length}`;
+    return s;
+  }
+
+  function _wz5PeriodLabel(p) {
+    return `${_wz5Dmy(p.from)}–${_wz5Dmy(p.to)} · блоков: ${p.count}`;
+  }
+
+  // Собрать циклы скважины и выбрать активный (по умолчанию — самый свежий).
+  async function wz5LoadCycles() {
+    state.cycles = [];
+    if (!state.well?.id) return;
+
+    let obsBaselines = [];
+    try {
+      const rb = await fetch('/api/adaptation-report/baselines?well_id=' + state.well.id);
+      if (rb.ok) {
+        const jb = await rb.json();
+        obsBaselines = (jb.baselines || []).filter(
+          b => b.source === 'observation' && b.period_from && b.period_to);
+      }
+    } catch (e) { /* без наблюдения цикл всё равно соберётся по адаптации */ }
+
+    let blocks = [];
+    try {
+      const kindsParam = ADAPT_UNIQUE_KINDS.concat(ADAPT_SHARED_KINDS).join(',');
+      const r = await fetch('/api/customer-daily/blocks?well_id=' + state.well.id +
+                            '&kinds=' + kindsParam);
+      if (!r.ok) return;
+      const j = await r.json();
+      // Фильтруем блоки с датами — проверяем ОБА формата:
+      // 1. params.date_from / params.date_to (основные блоки)
+      // 2. params.period.from / params.period.to (segment_analysis)
+      blocks = (j.blocks || []).filter(b => {
+        if (!wz5IsAdaptationBlock(b) || !b.params) return false;
+        const hasDirectDates = b.params.date_from && b.params.date_to;
+        const hasPeriodDates = b.params.period?.from && b.params.period?.to;
+        return hasDirectDates || hasPeriodDates;
+      });
+    } catch (e) {
+      console.warn('wz5LoadCycles', e);
+      return;
+    }
+    if (!blocks.length && !obsBaselines.length) return;
+
+    // 1) Циклы = перекрывающиеся периоды наблюдения, схлопнутые в один.
+    const sortedObs = obsBaselines.slice().sort(
+      (a, b) => String(a.period_from).localeCompare(String(b.period_from)));
+    const cycles = [];
+    for (const b of sortedObs) {
+      const from = String(b.period_from).slice(0, 10);
+      const to = String(b.period_to).slice(0, 10);
+      const last = cycles[cycles.length - 1];
+      // Перекрытие с предыдущим циклом → то же наблюдение, переутверждённое.
+      if (last && from <= last.obs_to) {
+        if (to > last.obs_to) last.obs_to = to;
+        if (String(b.created_at || '') >= String(last.baseline?.created_at || '')) {
+          last.baseline = b;
+        }
+        continue;
+      }
+      cycles.push({ obs_from: from, obs_to: to, baseline: b, periods: [] });
+    }
+    // Цикл-«сирота» для блоков, созданных до первого наблюдения (или без него).
+    const orphan = { obs_from: null, obs_to: null, baseline: null, periods: [] };
+
+    // 2) Периоды адаптации: группируем блоки по паре дат.
+    // Helper: извлечь даты из блока (с fallback на params.period.from/to)
+    const _extractDates = (b) => {
+      let from = b.params.date_from;
+      let to = b.params.date_to;
+      // Fallback на params.period.from/to (segment_analysis)
+      if (!from && b.params.period?.from) from = String(b.params.period.from);
+      if (!to && b.params.period?.to) to = String(b.params.period.to);
+      return { from, to };
+    };
+    const byKey = new Map();
+    for (const b of blocks) {
+      const { from, to } = _extractDates(b);
+      const key = _wz5Key(from, to);
+      let p = byKey.get(key);
+      if (!p) {
+        p = { key, from, to, count: 0 };
+        byKey.set(key, p);
+      }
+      p.count += 1;
+    }
+
+    // 3) Период относится к циклу, чьё наблюдение началось последним НЕ ПОЗЖЕ
+    //    начала адаптации. Так период 2026 г. не попадёт в цикл 2025 г.
+    for (const p of Array.from(byKey.values())) {
+      const af = String(p.from).slice(0, 10);
+      let owner = null;
+      for (const c of cycles) if (c.obs_from <= af) owner = c;
+      (owner || orphan).periods.push(p);
+    }
+    if (orphan.periods.length) cycles.unshift(orphan);
+
+    // Свежие — сверху; пустые циклы без наблюдения не показываем.
+    for (const c of cycles) {
+      c.periods.sort((a, b) => String(b.from).localeCompare(String(a.from)));
+      c.key = c.obs_from ? _wz5Key(c.obs_from, c.obs_to) : '__no_obs__';
+    }
+    const usable = cycles.filter(c => c.obs_from || c.periods.length);
+    usable.sort((a, b) => String(b.obs_from || '').localeCompare(String(a.obs_from || '')));
+    state.cycles = usable;
+    if (!usable.length) return;
+
+    // Активный цикл и период: сохранённый выбор, иначе самые свежие.
+    const d = state.steps[5].data;
+    const cur = usable.find(c => c.key === d.cycle_key) || usable[0];
+    wz5ApplyCycle(cur, { silent: true });
+  }
+
+  // Применить цикл: наблюдение цикла + его самый свежий период адаптации.
+  // silent=true — только state (вызов при загрузке скважины, до отрисовки).
+  function wz5ApplyCycle(c, opts) {
+    if (!c) return;
+    const silent = !!(opts && opts.silent);
+    const d = state.steps[5].data;
+    d.cycle_key = c.key;
+
+    // Наблюдение цикла → шаг 3 (период + утверждённый B2).
+    if (c.obs_from) state.steps[3].data.from = String(c.obs_from).slice(0, 10) + 'T00:00';
+    if (c.obs_to)   state.steps[3].data.to   = String(c.obs_to).slice(0, 10) + 'T23:59';
+    if (c.baseline) {
+      const b = c.baseline;
+      state.steps[3].data.approvedStats = {
+        q_total_mean: b.q_total_avg, q_total_median: b.q_total_median,
+        q_working_mean: b.q_working_avg, q_working_median: b.q_working_median,
+        p_tube_mean: b.p_wellhead_avg, p_tube_median: b.p_wellhead_median,
+        p_line_mean: b.p_flowline_avg, p_line_median: b.p_flowline_median,
+        dp_mean: b.dp_avg, dp_median: b.dp_median,
+        downtime_hours: Math.round((b.shutdown_min_total || 0) / 60),
+        id: b.id, savedAt: b.created_at, baseline: b,
+      };
+    }
+
+    // Пользователь набирает НОВЫЙ период — его даты не трогаем ни при каком
+    // пересборе списка циклов, иначе его выкинет в старый период посреди работы.
+    if (d.period_key === '__new__') {
+      if (!silent) { renderStep(state.currentStep); wz5LoadAttachedBlocks(); }
+      return;
+    }
+
+    // Период адаптации: сохранённый, если он принадлежит этому циклу, иначе свежий.
+    const p = c.periods.find(x => x.key === d.period_key) || c.periods[0];
+    if (p) {
+      d.period_key = p.key;
+      d.from = p.from;
+      d.to = p.to;
+      // ВАЖНО: при загрузке существующего периода ставим source='manual',
+      // чтобы wz5ApplySource(true) в renderStep5 не перезаписала d.to
+      // рассчётным значением (addDays), иначе даты не совпадут с блоками.
+      d.duration_source = 'manual';
+    } else {
+      // Цикл без периодов адаптации (наблюдение уже есть, адаптации ещё нет).
+      d.period_key = '__new__';
+      if (c.obs_to) d.from = String(c.obs_to).slice(0, 10) + 'T23:59';
+      d.to = '';
+    }
+    if (!silent) {
+      renderStep(state.currentStep);
+      wz5LoadAttachedBlocks();
+      // Явный refresh правой панели — чтобы она точно подхватила новые даты фильтра
+      if (window._adaptChapterPanel && typeof window._adaptChapterPanel.refresh === 'function') {
+        setTimeout(() => window._adaptChapterPanel.refresh(), 50);
+      }
+    }
+  }
+
+  // Выбрать конкретный период адаптации внутри текущего цикла.
+  function wz5ApplyPeriod(p) {
+    if (!p) return;
+    const d = state.steps[5].data;
+    d.period_key = p.key;
+    d.from = p.from;
+    d.to = p.to;
+    // При выборе существующего периода ставим source='manual',
+    // чтобы даты не перезаписались в wz5ApplySource.
+    d.duration_source = 'manual';
+    renderStep(state.currentStep);
+    wz5LoadAttachedBlocks();
+    // Явный refresh правой панели — чтобы она точно подхватила новые даты фильтра
+    if (window._adaptChapterPanel && typeof window._adaptChapterPanel.refresh === 'function') {
+      setTimeout(() => window._adaptChapterPanel.refresh(), 50);
+    }
+  }
+
+  // «➕ Новый период адаптации» — следующий отчётный период ВНУТРИ цикла
+  // (например, добавить июль к марту–июню). Снимаем привязку к сохранённому
+  // периоду и возвращаем обычное поведение: начало = конец наблюдения,
+  // длительность по выбранному пресету. Как только в новом периоде будет
+  // создан первый блок, он сам появится в списке при следующей загрузке.
+  function wz5StartNewPeriod() {
+    const d = state.steps[5].data;
+    d.period_key = '__new__';
+    d.duration_source = 'days_10';
+    const obsEnd = state.steps[3].data.to;
+    if (obsEnd) d.from = obsEnd;
+    d.to = '';
+    wz5ApplySource(true);
+    renderStep(state.currentStep);
+    wz5LoadAttachedBlocks();
+  }
+
+  // «➕ Новый цикл работ» — повторный заход на скважину (работы возобновили
+  // через год). Новый цикл начинается с НОВОГО этапа наблюдения, поэтому
+  // ведём пользователя на шаг 3 с чистым периодом: как только новый B2 будет
+  // утверждён, в селекторе появится второй цикл, а старый останется доступен.
+  function wz5StartNewCycle() {
+    if (!confirm('Начать новый цикл работ?\n\n' +
+                 'Нужно заново пройти этап наблюдения (шаг 3) и утвердить новый B2.\n' +
+                 'Прежний цикл и все его блоки сохранятся — он останется в списке.')) return;
+    const d = state.steps[5].data;
+    d.cycle_key = '__new__';
+    d.period_key = '__new__';
+    d.from = '';
+    d.to = '';
+    state.steps[3].data.from = '';
+    state.steps[3].data.to = '';
+    state.steps[3].data.approvedStats = null;
+    goToStep(3);
+  }
+
   // Изоляция периодов: блок принадлежит ТЕКУЩЕМУ периоду адаптации,
   // если его date_from/date_to совпадают с выбранным в state.steps[5].data.
   // Это предотвращает смешение блоков из разных периодов (напр., март и май).
@@ -11254,10 +11645,15 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     // Текущий период из state
     const d = state.steps[5]?.data;
     if (!d || !d.from || !d.to) return true;  // Если период не выбран — показываем всё
-    // Даты блока (из params)
-    const bFrom = (b.params?.date_from || '').slice(0, 10);
-    const bTo = (b.params?.date_to || '').slice(0, 10);
-    // Блоки без дат (legacy) или с частичным совпадением — показываем
+    // Даты блока (из params) — проверяем оба формата:
+    // 1. date_from/date_to (adaptation_period_analysis, reagent_irv_summary и др.)
+    // 2. period.from/to (segment_analysis из ObservationSegmentWidget)
+    let bFrom = (b.params?.date_from || '').slice(0, 10);
+    let bTo = (b.params?.date_to || '').slice(0, 10);
+    // Fallback на params.period.from/to для segment_analysis
+    if (!bFrom && b.params?.period?.from) bFrom = String(b.params.period.from).slice(0, 10);
+    if (!bTo && b.params?.period?.to) bTo = String(b.params.period.to).slice(0, 10);
+    // Блоки без дат (legacy) — показываем
     if (!bFrom && !bTo) return true;
     // Сравниваем только дату (без времени)
     const sFrom = (d.from || '').slice(0, 10);
@@ -12756,6 +13152,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       await loadWellMetadata(id);
       await wz3LoadExistingBaseline();  // подтягиваем утверждённый B2 если есть
       await wz4LoadExistingB1();        // подтягиваем утверждённый B1 (заказчика) если есть
+      await wz5LoadCycles();            // циклы работ + активный период адаптации
       renderOverview();
       renderTiles();
       renderStepper();
@@ -13942,18 +14339,54 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       console.log('  B1:', normB1 ? `flow_median=${normB1.flow_median}, dp_median=${normB1.dp_median}` : 'null');
       console.log('  B2:', normB2 ? `flow_median=${normB2.flow_median}, dp_median=${normB2.dp_median}` : 'null');
 
-      // Загружаем исторический этап Адаптации из сохранённого блока
+      // Загружаем исторический этап Адаптации из сохранённого блока и ПЕРЕСЧИТЫВАЕМ
       let histAdaptation = null;
+      let _histAdaptBlock = null;  // для обновления snapshot
       try {
         const adaptResp = await fetch('/api/customer-daily/blocks?well_id=' + wellId + '&kinds=adaptation_period_analysis');
         const adaptJson = await adaptResp.json();
         const adaptBlocks = (adaptJson.blocks || []).filter(b => b.params?.chapter === 'adaptation');
         if (adaptBlocks.length) {
-          const snap = adaptBlocks[0].data_snapshot || {};
-          histAdaptation = snap.adaptation || null;
-          console.log('[PR] Loaded histAdaptation:', histAdaptation ? `Q=${histAdaptation.flow_median}, dp=${histAdaptation.dp_median}` : 'null');
+          _histAdaptBlock = adaptBlocks[0];
+          const snap = _histAdaptBlock.data_snapshot || {};
+          const savedAdapt = snap.adaptation || {};
+          // Берём даты из сохранённого блока
+          const histFrom = savedAdapt.date_from;
+          const histTo = savedAdapt.date_to;
+          if (histFrom && histTo) {
+            // Пересчитываем метрики по сохранённым датам (актуальные данные давления)
+            console.log('[PR] Recalculating histAdaptation for dates:', histFrom, '→', histTo);
+            const histBody = {
+              well_id: wellId,
+              obs_from: obsFrom, obs_to: obsTo,
+              adapt_from: histFrom, adapt_to: histTo,
+              with_charts: false, with_reagent: false,
+              optimal_mode: 'off',
+              dp_threshold: dpThreshold,
+            };
+            const histResp = await fetch('/api/adaptation-report/compute', {
+              method: 'POST', headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify(histBody),
+            });
+            const histData = await histResp.json();
+            histAdaptation = histData.adaptation || savedAdapt;
+            console.log('[PR] Recalculated histAdaptation:', histAdaptation ? `Q_avg=${histAdaptation.flow_avg}, Q_med=${histAdaptation.flow_median}` : 'null');
+            // Если метрики изменились — обновляем snapshot в БД
+            const oldAvg = savedAdapt.flow_avg, newAvg = histAdaptation.flow_avg;
+            if (oldAvg !== newAvg && _histAdaptBlock.id && typeof _histAdaptBlock.id === 'number') {
+              console.log('[PR] Updating stale snapshot:', oldAvg, '→', newAvg);
+              const newSnap = Object.assign({}, snap, { adaptation: histAdaptation });
+              fetch('/api/customer-daily/blocks/' + _histAdaptBlock.id + '/snapshot', {
+                method: 'PATCH', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ data_snapshot: newSnap }),
+              }).catch(e => console.warn('[PR] Snapshot update failed:', e));
+            }
+          } else {
+            histAdaptation = savedAdapt;
+            console.log('[PR] No dates in savedAdapt, using as-is:', histAdaptation ? `Q=${histAdaptation.flow_median}` : 'null');
+          }
         }
-      } catch (e) { console.warn('[PR] histAdaptation load error:', e); }
+      } catch (e) { console.warn('[PR] histAdaptation load/recalc error:', e); }
 
       _prLastResult = {
         adaptation: computeData.adaptation || null,

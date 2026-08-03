@@ -717,7 +717,10 @@
 <div style="width:100%; max-width:100%;">
 
 {# ═══════════════ ГРАФИК ДАВЛЕНИЙ (LoRa) ═══════════════ #}
-{% if pressure_latest and (pressure_latest.p_tube is not none or pressure_latest.p_line is not none) %}
+{# показываем и когда текущих значений нет, но у скважины есть история датчиков —
+   иначе графики за прошлые периоды недоступны (pressure_latest живёт только 2 часа) #}
+{% if (pressure_latest and (pressure_latest.p_tube is not none or pressure_latest.p_line is not none))
+      or (well_lora_history and well_lora_history|length > 0) %}
 <div class="card" style="width:100%; margin-bottom:20px;">
   <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
     <h2 style="margin:0;">📊 Давления (LoRa-манометры)</h2>
@@ -743,7 +746,7 @@
       border-left:4px solid #e53935;
     ">
       <div style="font-size:12px; color:#999; margin-bottom:4px;">Давление устья (Ptr)</div>
-      {% if pressure_latest.p_tube is not none %}
+      {% if pressure_latest and pressure_latest.p_tube is not none %}
       <div style="font-size:28px; font-weight:700; color:#e53935;">
         {{ "%.2f"|format(pressure_latest.p_tube) }}
         <span style="font-size:14px; font-weight:400; color:#999;">атм</span>
@@ -763,7 +766,7 @@
       border-left:4px solid #1e88e5;
     ">
       <div style="font-size:12px; color:#999; margin-bottom:4px;">Давление шлейфа (Pshl)</div>
-      {% if pressure_latest.p_line is not none %}
+      {% if pressure_latest and pressure_latest.p_line is not none %}
       <div style="font-size:28px; font-weight:700; color:#1e88e5;">
         {{ "%.2f"|format(pressure_latest.p_line) }}
         <span style="font-size:14px; font-weight:400; color:#999;">атм</span>
@@ -776,7 +779,7 @@
       {% endif %}
     </div>
 
-    {% if pressure_latest.measured_at %}
+    {% if pressure_latest and pressure_latest.measured_at %}
     {% set age_seconds = (now_utc - pressure_latest.measured_at).total_seconds() %}
     {% set kunkrad_time = pressure_latest.measured_at_local %}
     <div style="
@@ -986,6 +989,91 @@
         </div>
       </div>
     </div>
+
+    {# ── Панель фильтра по периодам/событиям ── #}
+    {% if well_status and well_status.grid and well_status.grid|length > 0 %}
+    <div id="period-filter-panel" style="
+      display:none; margin-bottom:8px;
+      padding:10px 14px; background:#e8f5e9; border:1px solid #a5d6a7;
+      border-radius:6px;
+    ">
+      <div style="display:flex; align-items:flex-start; gap:16px; flex-wrap:wrap;">
+        {# Режим фильтра #}
+        <div style="display:flex; flex-direction:column; gap:6px;">
+          <span style="font-size:10px; color:#2e7d32; font-weight:700; text-transform:uppercase; letter-spacing:.03em;">Режим:</span>
+          <label style="font-size:12px; display:flex; align-items:center; gap:4px; cursor:pointer; color:#333;">
+            <input type="radio" name="period-filter-mode" value="stages" checked style="accent-color:#2e7d32;">
+            По этапам
+          </label>
+          <label style="font-size:12px; display:flex; align-items:center; gap:4px; cursor:pointer; color:#333;">
+            <input type="radio" name="period-filter-mode" value="events" style="accent-color:#2e7d32;">
+            От события
+          </label>
+        </div>
+
+        {# Чекбоксы этапов #}
+        <div id="period-filter-stages" style="display:flex; flex-direction:column; gap:4px; max-height:120px; overflow-y:auto;">
+          <span style="font-size:10px; color:#2e7d32; font-weight:700; text-transform:uppercase; letter-spacing:.03em;">Этапы:</span>
+          {% for col in well_status.grid %}
+            {% for st in col["items"] %}
+            <label style="font-size:11px; display:flex; align-items:center; gap:4px; cursor:pointer; color:#333; padding:2px 6px; background:#fff; border-radius:4px; border:1px solid #c8e6c9;"
+                   data-stage-id="{{ st.id }}"
+                   data-stage-start="{{ st.start.isoformat() if st.start else '' }}"
+                   data-stage-end="{{ st.end.isoformat() if st.end else '' }}">
+              <input type="checkbox" class="period-stage-checkbox" value="{{ st.id }}" style="accent-color:#2e7d32;">
+              <span style="font-weight:600;">{{ col.label }}</span>
+              <span style="color:#6b7280; font-size:10px;">
+                {{ st.start.strftime("%d.%m.%y") if st.start else '?' }} — {{ st.end.strftime("%d.%m.%y") if st.end else 'сейчас' }}
+              </span>
+            </label>
+            {% endfor %}
+          {% endfor %}
+        </div>
+
+        {# Выбор по событию #}
+        <div id="period-filter-events" style="display:none; flex-direction:column; gap:6px;">
+          <span style="font-size:10px; color:#2e7d32; font-weight:700; text-transform:uppercase; letter-spacing:.03em;">От события:</span>
+          <select id="period-event-start" style="padding:4px 8px; border:1px solid #a5d6a7; border-radius:4px; font-size:11px; background:#fff; min-width:200px;">
+            <option value="">-- Выберите событие (начало) --</option>
+          </select>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <span style="font-size:11px; color:#555;">До:</span>
+            <input type="datetime-local" id="period-event-end-date" style="padding:3px 6px; border:1px solid #a5d6a7; border-radius:4px; font-size:11px;">
+            <span style="font-size:10px; color:#888;">или</span>
+            <select id="period-event-end" style="padding:4px 8px; border:1px solid #a5d6a7; border-radius:4px; font-size:11px; background:#fff; min-width:150px;">
+              <option value="">-- Событие (конец) --</option>
+            </select>
+          </div>
+        </div>
+
+        {# Итоговый диапазон и кнопки #}
+        <div style="display:flex; flex-direction:column; gap:6px; margin-left:auto;">
+          <div style="font-size:10px; color:#2e7d32; font-weight:700; text-transform:uppercase;">Итого:</div>
+          <div id="period-filter-range" style="font-size:12px; color:#1b5e20; font-weight:600; min-width:180px;">
+            Не выбрано
+          </div>
+          <div style="display:flex; gap:6px;">
+            <button type="button" id="period-filter-apply" style="padding:5px 12px; border:1px solid #2e7d32; border-radius:4px; background:#2e7d32; color:white; cursor:pointer; font-size:11px; font-weight:600;">
+              Применить
+            </button>
+            <button type="button" id="period-filter-reset" style="padding:5px 12px; border:1px solid #90a4ae; border-radius:4px; background:#f5f5f5; color:#333; cursor:pointer; font-size:11px;">
+              Сброс
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+    {# Кнопка раскрытия панели фильтра периодов #}
+    <div style="margin-bottom:8px;">
+      <button type="button" id="period-filter-toggle" style="
+        padding:4px 10px; border:1px solid #a5d6a7; border-radius:4px;
+        background:#e8f5e9; color:#2e7d32; cursor:pointer; font-size:11px; font-weight:600;
+        display:flex; align-items:center; gap:4px;
+      ">
+        <span id="period-filter-toggle-icon">▶</span> Фильтр по этапам/событиям
+      </button>
+    </div>
+    {% endif %}
 
     {# ── Панель фильтрации сигнала ── #}
     <div id="sync-filter-panel" style="
@@ -4065,10 +4153,13 @@
 <!-- well_events_chart.js загружается динамически через настройки страницы -->
 
 <!-- Скрипт синхронизированного графика: Давление LoRa + События Telegram -->
-<script src="/static/js/synchronized_chart.js?v=28"></script>
+<script src="/static/js/synchronized_chart.js?v=29"></script>
+
+<!-- Фильтр по периодам/событиям -->
+<script src="/static/js/period_filter.js?v=3"></script>
 
 <!-- Скрипт для графика ΔP (разница давлений) — синхронизирован с основным -->
-<script src="/static/js/delta_pressure_chart.js?v=16"></script>
+<script src="/static/js/delta_pressure_chart.js?v=17"></script>
 
 <!-- Скрипт для графика дебита газа — синхронизирован с основным -->
 <script src="/static/js/flow_rate_chart.js?v=9"></script>

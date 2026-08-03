@@ -23,9 +23,13 @@ backend/static/generated/pdf/
 backend/static/generated/temp/
 backend/static/generated/charts/
 
-# Кэш PDF по главам отчёта об адаптации (chapter_pdf_cache.py) — производные
-# артефакты, пересобираются автоматически при инвалидации.
-backend/generated/pdf/chapters/
+# Производные артефакты рантайма: кэш PDF и графиков по главам отчёта
+# (chapter_pdf_cache.py) — пересобираются автоматически при инвалидации.
+backend/generated/pdf/
+
+# Дампы БД перед правками и выгрузки импорта — операционные данные, не код.
+backend/generated/backup/
+backend/generated/import/
 
 # Persistent user-editable settings (хранится в persistent volume на
 # продакшен-сервере, рядом с БД). Дефолтные значения всегда лежат в

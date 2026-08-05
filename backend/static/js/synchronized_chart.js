@@ -1760,6 +1760,8 @@
       const datasets = result.datasets;
 
       // 4) Статистика событий в диапазоне и сводка
+      statsPoints = points;
+      updatePeriodStats();
       showEventStats(datasets);
       updateEventsSummaryPanel(evData);
 
@@ -1781,6 +1783,94 @@
       console.error('[sync_chart] Load error:', err);
     }
   }
+
+  // ══════════════════ Статистика за период (среднее/медиана/простои) ══════════════════
+
+  /** Точки последней загрузки — чтобы пересчитать простои без запроса к API */
+  let statsPoints = null;
+
+  function _median(values) {
+    const s = [...values].sort((a, b) => a - b);
+    const mid = Math.floor(s.length / 2);
+    return s.length % 2 !== 0 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+  }
+
+  /** Часы → "2д 5ч" / "5ч 20м" / "40 мин" (как в панели ΔP) */
+  function _formatDuration(hours) {
+    if (hours < 1) return `${Math.round(hours * 60)} мин`;
+    if (hours < 24) {
+      const h = Math.floor(hours);
+      const m = Math.round((hours - h) * 60);
+      return m > 0 ? `${h}ч ${m}м` : `${h}ч`;
+    }
+    const d = Math.floor(hours / 24);
+    const h = Math.round(hours % 24);
+    return h > 0 ? `${d}д ${h}ч` : `${d}д`;
+  }
+
+  /**
+   * Считает среднее/медиану Ptr и Pshl и время простоев за период.
+   * Простой = ΔP (Ptr − Pshl, clamped >= 0) ниже порога — как detect_downtime_periods
+   * на бэкенде (dp < dp_threshold). Порог берём из поля #sync-idle-threshold.
+   */
+  function updatePeriodStats() {
+    const el = id => document.getElementById(id);
+    const out = {
+      ptrAvg: el('sync-stat-ptr-avg'), ptrMed: el('sync-stat-ptr-median'),
+      pshlAvg: el('sync-stat-pshl-avg'), pshlMed: el('sync-stat-pshl-median'),
+      dpAvg: el('sync-stat-dp-avg'), dpMed: el('sync-stat-dp-median'),
+      idle: el('sync-stat-idle'),
+    };
+    if (!out.ptrAvg) return;
+
+    const thrEl = el('sync-idle-threshold');
+    const threshold = thrEl && thrEl.value !== '' ? parseFloat(thrEl.value) : 0.15;
+
+    const ptr = [], pshl = [], dp = [];
+    for (const p of (statsPoints || [])) {
+      if (!p || p._gap) continue;
+      if (p.p_tube_avg != null) ptr.push(p.p_tube_avg);
+      if (p.p_line_avg != null) pshl.push(p.p_line_avg);
+      if (p.p_tube_avg != null && p.p_line_avg != null) {
+        dp.push(Math.max(0, p.p_tube_avg - p.p_line_avg));
+      }
+    }
+
+    const fmt = (arr, fn) => arr.length ? fn(arr).toFixed(2) + ' атм' : '—';
+    const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
+
+    out.ptrAvg.textContent = fmt(ptr, avg);
+    out.ptrMed.textContent = fmt(ptr, _median);
+    out.pshlAvg.textContent = fmt(pshl, avg);
+    out.pshlMed.textContent = fmt(pshl, _median);
+    out.dpAvg.textContent = fmt(dp, avg);
+    out.dpMed.textContent = fmt(dp, _median);
+
+    if (!dp.length || !isFinite(threshold)) {
+      out.idle.textContent = '—';
+      return;
+    }
+
+    const below = dp.filter(v => v < threshold).length;
+    const pct = (below / dp.length) * 100;
+
+    // Длительность периода берём по крайним точкам, доля простоя — по числу точек
+    // (интервал агрегации равномерный) — та же схема, что в панели ΔP.
+    const valid = (statsPoints || []).filter(p => p && p.t && !p._gap);
+    let idleStr = `${pct.toFixed(1)}%`;
+    if (valid.length >= 2) {
+      const totalHours =
+        (new Date(valid[valid.length - 1].t).getTime() - new Date(valid[0].t).getTime()) / 3600000;
+      idleStr = `${_formatDuration((below / dp.length) * totalHours)} (${pct.toFixed(1)}%)`;
+    }
+    out.idle.textContent = idleStr;
+  }
+
+  // Смена порога — пересчёт по уже загруженным точкам, без запроса к API
+  (function bindIdleThreshold() {
+    const el = document.getElementById('sync-idle-threshold');
+    if (el) el.addEventListener('change', updatePeriodStats);
+  })();
 
   // ══════════════════ Статистика событий ══════════════════
 

@@ -348,7 +348,8 @@
        'flow-stat-choke', 'flow-stat-downtime-count',
        'flow-stat-venting-count', 'flow-stat-venting-hours',
        'flow-stat-buildup-hours', 'flow-stat-purge-loss',
-       'flow-stat-purge-source'].forEach(function (id) { setText(id, '\u2014'); });
+       'flow-stat-purge-source',
+       'sync-stat-q-avg', 'sync-stat-q-median'].forEach(function (id) { setText(id, '\u2014'); });
       return;
     }
 
@@ -356,6 +357,11 @@
       summary.median_flow_rate != null ? summary.median_flow_rate.toFixed(3) + ' т.м\u00B3/с' : '\u2014');
     setText('flow-stat-mean',
       summary.mean_flow_rate != null ? summary.mean_flow_rate.toFixed(3) + ' т.м\u00B3/с' : '\u2014');
+    // Дублируем дебит в панель графика давлений (тот же summary, без доп. запроса)
+    setText('sync-stat-q-avg',
+      summary.mean_flow_rate != null ? summary.mean_flow_rate.toFixed(2) : '—');
+    setText('sync-stat-q-median',
+      summary.median_flow_rate != null ? summary.median_flow_rate.toFixed(2) : '—');
     setText('flow-stat-effective',
       summary.effective_flow_rate != null ? summary.effective_flow_rate.toFixed(3) + ' т.м\u00B3/с' : '\u2014');
     setText('flow-stat-cumulative',

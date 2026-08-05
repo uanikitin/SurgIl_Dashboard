@@ -1481,6 +1481,53 @@
           <span id="sync-tooltip-delta" style="font-family:monospace; font-size:14px; color:#333; font-weight:500;">—</span>
         </div>
 
+        {# Статистика за период: среднее/медиана давлений + простои #}
+        <div style="border-top:1px solid #dee2e6; padding-top:8px; display:flex; flex-direction:column; gap:6px;">
+          <div style="font-size:11px; color:#6c757d; text-transform:uppercase; letter-spacing:0.05em; text-align:center;">
+            Статистика за период
+          </div>
+
+          <div style="display:grid; grid-template-columns:auto 1fr 1fr; gap:3px 6px; align-items:center; font-size:12px;">
+            <span></span>
+            <span style="font-size:10px; color:#6c757d; text-align:right;">Среднее</span>
+            <span style="font-size:10px; color:#6c757d; text-align:right;">Медиана</span>
+
+            <span style="color:#e53935; font-weight:700;">Ptr</span>
+            <span id="sync-stat-ptr-avg" style="font-family:monospace; text-align:right;">—</span>
+            <span id="sync-stat-ptr-median" style="font-family:monospace; text-align:right;">—</span>
+
+            <span style="color:#1e88e5; font-weight:700;">Pshl</span>
+            <span id="sync-stat-pshl-avg" style="font-family:monospace; text-align:right;">—</span>
+            <span id="sync-stat-pshl-median" style="font-family:monospace; text-align:right;">—</span>
+
+            <span style="color:#2e7d32; font-weight:700;">ΔP</span>
+            <span id="sync-stat-dp-avg" style="font-family:monospace; text-align:right;">—</span>
+            <span id="sync-stat-dp-median" style="font-family:monospace; text-align:right;">—</span>
+
+            {# Дебит — значения из панели графика дебита (summary бэкенда) #}
+            <span style="color:#e65100; font-weight:700;" title="Дебит, тыс.м³/сут — из расчёта на графике дебита">Q</span>
+            <span id="sync-stat-q-avg" style="font-family:monospace; text-align:right;">—</span>
+            <span id="sync-stat-q-median" style="font-family:monospace; text-align:right;">—</span>
+          </div>
+
+          {# Порог простоя: ΔP ниже порога = простой #}
+          <div style="display:flex; justify-content:space-between; align-items:center;"
+               title="Простой = ΔP (Ptr − Pshl) ниже порога. Значение можно изменить — статистика пересчитается без перезагрузки графика.">
+            <span style="color:#666; font-size:11px;">Порог простоя</span>
+            <span style="display:flex; align-items:center; gap:4px;">
+              <input type="number" id="sync-idle-threshold" value="0.15" min="0" max="10" step="0.05"
+                style="width:58px; padding:2px 4px; border:1px solid #dee2e6; border-radius:4px; font-size:11px; text-align:right; color:#333;">
+              <span style="font-size:10px; color:#999;">атм</span>
+            </span>
+          </div>
+
+          {# Время простоев #}
+          <div style="display:flex; justify-content:space-between; align-items:center; background:#ffebee; padding:4px 8px; border-radius:4px;">
+            <span style="color:#c62828; font-size:11px;">⏸ Простои</span>
+            <span id="sync-stat-idle" style="font-family:monospace; font-size:11px; font-weight:600; color:#c62828;">—</span>
+          </div>
+        </div>
+
         {# События (если есть) - контейнер для списка событий #}
         <div id="sync-tooltip-events-container" style="display:none; border-top:1px solid #dee2e6; padding-top:8px; margin-top:4px; max-height:300px; overflow-y:auto;">
           <div style="font-size:11px; color:#6c757d; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:8px; font-weight:600;">

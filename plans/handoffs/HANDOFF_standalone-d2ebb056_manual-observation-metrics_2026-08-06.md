@@ -1,5 +1,10 @@
 # Ручной ввод показателей этапа «Наблюдение» для архивных скважин (B2 без датчиков)
 
+## Session Closed
+**Closed at:** 2026-08-06
+**Commit:** `d7b2c2a` (ветка `feat/manual-observation-baseline`, в `main` НЕ влита)
+**Session status:** Handed off to next session
+
 **Date:** 2026-08-06
 **Status:** IN PROGRESS (код реализован и проверен автотестами; живой прогон в UI не сделан)
 **Bead(s):** none (beads в проекте не используются, `bd` не установлен)

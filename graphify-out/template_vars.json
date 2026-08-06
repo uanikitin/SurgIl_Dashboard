@@ -4,11 +4,11 @@
       "callers": [
         {
           "function": "backend.app.login_page",
-          "line": 508
+          "line": 511
         },
         {
           "function": "backend.app.login_submit",
-          "line": 640
+          "line": 643
         }
       ],
       "variables": [
@@ -23,19 +23,19 @@
       "callers": [
         {
           "function": "backend.app.register_get",
-          "line": 534
+          "line": 537
         },
         {
           "function": "backend.app.register_post",
-          "line": 563
+          "line": 566
         },
         {
           "function": "backend.app.register_post",
-          "line": 570
+          "line": 573
         },
         {
           "function": "backend.app.register_post",
-          "line": 583
+          "line": 586
         }
       ],
       "variables": [
@@ -47,7 +47,7 @@
       "callers": [
         {
           "function": "backend.app.visual_page",
-          "line": 1848
+          "line": 1851
         }
       ],
       "variables": [
@@ -90,7 +90,7 @@
       "callers": [
         {
           "function": "backend.app.admin_users_page",
-          "line": 1907
+          "line": 1910
         }
       ],
       "variables": [
@@ -105,7 +105,7 @@
       "callers": [
         {
           "function": "backend.app.admin_logins_page",
-          "line": 2099
+          "line": 2102
         }
       ],
       "variables": [
@@ -130,7 +130,7 @@
       "callers": [
         {
           "function": "backend.app.admin_reagents_page",
-          "line": 2365
+          "line": 2368
         }
       ],
       "variables": [
@@ -174,7 +174,7 @@
       "callers": [
         {
           "function": "backend.app.admin_reagents_inventory_page",
-          "line": 2574
+          "line": 2577
         }
       ],
       "variables": [
@@ -194,7 +194,7 @@
       "callers": [
         {
           "function": "backend.app.well_page",
-          "line": 3347
+          "line": 3350
         }
       ],
       "variables": [
@@ -245,7 +245,7 @@
       "callers": [
         {
           "function": "backend.app.admin_reagents_import_page",
-          "line": 4181
+          "line": 4325
         }
       ],
       "variables": [
@@ -256,11 +256,12 @@
       "callers": [
         {
           "function": "backend.routers.adaptation_report._build_html_response",
-          "line": 2037
+          "line": 2368
         }
       ],
       "variables": [
         "adaptation",
+        "brief_segments",
         "comparison",
         "comparison_charts",
         "conclusions",
@@ -270,6 +271,8 @@
         "include_sections",
         "observation",
         "optimal_regime",
+        "report_lang",
+        "report_profile",
         "request",
         "warnings",
         "well"
@@ -279,7 +282,7 @@
       "callers": [
         {
           "function": "backend.routers.adaptation_report.adaptation_report_page",
-          "line": 2092
+          "line": 2426
         }
       ],
       "variables": [
@@ -292,7 +295,7 @@
       "callers": [
         {
           "function": "backend.routers.adaptation_report.adaptation_wizard_page",
-          "line": 2108
+          "line": 2442
         }
       ],
       "variables": [
@@ -329,7 +332,7 @@
       "callers": [
         {
           "function": "backend.routers.customer_daily.customer_daily_page",
-          "line": 99
+          "line": 101
         }
       ],
       "variables": [
@@ -346,7 +349,7 @@
       "callers": [
         {
           "function": "backend.routers.customer_daily.customer_daily_upload_page",
-          "line": 125
+          "line": 127
         }
       ],
       "variables": [
@@ -360,7 +363,7 @@
       "callers": [
         {
           "function": "backend.routers.customer_daily.customer_daily_preview_popout_page",
-          "line": 148
+          "line": 150
         }
       ],
       "variables": [
@@ -391,8 +394,12 @@
     "doc_control.html": {
       "callers": [
         {
+          "function": "backend.routers.doc_control 2.doc_control_page",
+          "line": 90
+        },
+        {
           "function": "backend.routers.doc_control.doc_control_page",
-          "line": 87
+          "line": 95
         }
       ],
       "variables": []
@@ -588,7 +595,7 @@
       "callers": [
         {
           "function": "backend.routers.financial_acts.financial_acts_page",
-          "line": 124
+          "line": 127
         }
       ],
       "variables": []
@@ -641,7 +648,7 @@
       "callers": [
         {
           "function": "backend.routers.pressure.pressure_admin_page",
-          "line": 1119
+          "line": 1155
         }
       ],
       "variables": [
@@ -654,7 +661,7 @@
       "callers": [
         {
           "function": "backend.routers.pressure_masks.pressure_masks_page",
-          "line": 71
+          "line": 69
         }
       ],
       "variables": [
@@ -725,8 +732,12 @@
     "documents/work_plan.html": {
       "callers": [
         {
-          "function": "backend.routers.work_plan.work_plans_page",
+          "function": "backend.routers.work_plan 2.work_plans_page",
           "line": 62
+        },
+        {
+          "function": "backend.routers.work_plan.work_plans_page",
+          "line": 92
         }
       ],
       "variables": []
@@ -734,6 +745,6 @@
   },
   "stats": {
     "total_templates": 43,
-    "total_variables": 297
+    "total_variables": 300
   }
 }

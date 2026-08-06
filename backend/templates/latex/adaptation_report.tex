@@ -1636,9 +1636,9 @@ $L_{\text{простой}}$ & \VAR{observation.downtime_loss_fmt} & тыс.м$^3
 \hline
 \textbf{Тип} & \textbf{Количество} & \textbf{Расход} \\
 \hline
-Продувки & \VAR{observation.purge_count} & --- \\
+Продувки & \VAR{observation.purge_count_fmt} & --- \\
 \hline
-Вбросы реагентов (всего) & \VAR{observation.reagent_count} & \VAR{observation.reagent_qty_fmt} \\
+Вбросы реагентов (всего) & \VAR{observation.reagent_count_fmt} & \VAR{observation.reagent_qty_fmt} \\
 \hline
 \BLOCK{ for r in observation.reagent_stats }
 \quad \VAR{r.name} & \VAR{r.count} & \VAR{r.total_qty_fmt} \\
@@ -2217,14 +2217,19 @@ $P_\text{лин}$, кгс/см$^2$   & \VAR{ob.b_pline.mean} & \VAR{ob.b_pline.m
 \BLOCK{ if ob.is_b2 }
 \BLOCK{ if _lang == 'en' }\textbf{\textcolor{blue!70!black}{Approved observation baseline (B2).}}\BLOCK{ else }\textbf{\textcolor{blue!70!black}{Утверждённый baseline наблюдения (B2).}}\BLOCK{ endif } \\
 \BLOCK{ endif }
+\BLOCK{ if ob.is_manual }
+\BLOCK{ if _lang == 'en' }\textbf{\textcolor{orange!80!black}{Indicators entered manually}} --- pressure-gauge data for the period are missing; values are taken from a third-party report. Blank indicators are marked ``---''.\BLOCK{ else }\textbf{\textcolor{orange!80!black}{Показатели введены вручную}} --- данные манометров за период отсутствуют; значения взяты из стороннего отчёта. Незаполненные показатели отмечены <<--->>.\BLOCK{ endif } \\
+\BLOCK{ endif }
 \textbf{Период:} \VAR{ob.date_from}~--~\VAR{ob.date_to}
 \BLOCK{ if _lang == 'en' }(\VAR{ob.days}~days).\BLOCK{ else }(\VAR{ob.days}~сут.).\BLOCK{ endif }
 }
 
 \vspace{0.2em}
-{\footnotesize \BLOCK{ if _lang == 'en' }For the period in question, the actual operating regime of the well was analysed from the minute pressure-sensor data (UniTool). Below are the key regime indicators, their summary tables and dynamics charts over time.\BLOCK{ else }За указанный период по минутным данным датчиков давления (UniTool)
+{\footnotesize \BLOCK{ if ob.is_manual }\BLOCK{ if _lang == 'en' }For the period in question, pressure-sensor data are unavailable. The operating-regime indicators were entered manually by the operator from a third-party report; dynamics charts over time are not plotted.\BLOCK{ else }За указанный период данные датчиков давления отсутствуют. Показатели режима
+работы скважины внесены оператором вручную по стороннему отчёту; графики
+динамики во времени не строятся.\BLOCK{ endif }\BLOCK{ else }\BLOCK{ if _lang == 'en' }For the period in question, the actual operating regime of the well was analysed from the minute pressure-sensor data (UniTool). Below are the key regime indicators, their summary tables and dynamics charts over time.\BLOCK{ else }За указанный период по минутным данным датчиков давления (UniTool)
 выполнен анализ фактического режима работы скважины. Ниже приведены ключевые
-показатели режима, их сводные таблицы и графики динамики во времени.\BLOCK{ endif }}
+показатели режима, их сводные таблицы и графики динамики во времени.\BLOCK{ endif }\BLOCK{ endif }}
 
 \BLOCK{ if ob.description_paragraphs and ob.description_paragraphs|length > 0 }
 \vspace{0.3em}
@@ -2977,7 +2982,7 @@ $Q$ max, тыс.м$^3$/сут & \VAR{observation.q_max_fmt} & \VAR{adaptation.q_
 \hline
 КИВ, \% & \VAR{observation.utilization_pct_fmt} & \VAR{adaptation.utilization_pct_fmt} & \VAR{comparison.delta_utilization_pct_fmt} & --- & \VAR{optimal_regime.utilization_pct_fmt} & \VAR{comparison_optimal.delta_utilization_pct_fmt} & --- \\
 \hline
-Продувок & \VAR{observation.purge_count} & \VAR{adaptation.purge_count} & \VAR{comparison.delta_purge_count_fmt} & --- & \VAR{optimal_regime.purge_count} & --- & --- \\
+Продувок & \VAR{observation.purge_count_fmt} & \VAR{adaptation.purge_count_fmt} & \VAR{comparison.delta_purge_count_fmt} & --- & \VAR{optimal_regime.purge_count} & --- & --- \\
 \hline
 Длительность & \VAR{observation.duration_label} & \VAR{adaptation.duration_label} & --- & --- & \VAR{optimal_regime.duration_label} & --- & --- \\
 \hline
@@ -2999,7 +3004,7 @@ $Q$ ср., тыс.м$^3$/сут & \VAR{observation.flow_avg_fmt} & \VAR{adaptati
 \hline
 КИВ, \% & \VAR{observation.utilization_pct_fmt} & \VAR{adaptation.utilization_pct_fmt} & \VAR{comparison.delta_utilization_pct_fmt} & --- \\
 \hline
-Продувок & \VAR{observation.purge_count} & \VAR{adaptation.purge_count} & \VAR{comparison.delta_purge_count_fmt} & --- \\
+Продувок & \VAR{observation.purge_count_fmt} & \VAR{adaptation.purge_count_fmt} & \VAR{comparison.delta_purge_count_fmt} & --- \\
 \hline
 Длительность & \VAR{observation.duration_label} & \VAR{adaptation.duration_label} & --- & --- \\
 \hline

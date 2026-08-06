@@ -1121,6 +1121,8 @@
         <select id="wz-well-select">
           <option value="">— выбрать —</option>
         </select>
+        <!-- Цикл исследования — контекст всего мастера, виден на всех шагах -->
+        <span id="wz-cycle-head" style="display:inline-flex; align-items:center; gap:6px;"></span>
         <button onclick="openSegmentDemoTest()" class="wz-btn-test" title="Тестирование универсального модуля сегментного анализа">
           Сегментный анализ ТЕСТ
         </button>
@@ -1267,6 +1269,66 @@
   </div>
 </div>
 
+<!-- ═══ Модалка ручного ввода показателей Наблюдения (архивные скважины) ═══ -->
+<div id="wz3-manual-modal"
+     style="display:none; position:fixed; inset:0; z-index:9999;
+            background:rgba(0,0,0,0.55); overflow-y:auto; padding:30px 20px;">
+  <div style="max-width:760px; margin:0 auto; background:#fff;
+              border-radius:8px; padding:20px 24px;
+              box-shadow:0 10px 40px rgba(0,0,0,0.3);">
+    <div style="display:flex; align-items:center; gap:12px; margin-bottom:14px;
+                padding-bottom:12px; border-bottom:2px solid #e5e7eb;">
+      <h2 style="margin:0; flex:1; font-size:1.15rem;">
+        ✍️ Ручной ввод показателей Наблюдения</h2>
+      <button id="wz3-manual-close" class="wz-btn wz-btn-secondary"
+              style="padding:6px 14px;">✕ Закрыть</button>
+    </div>
+    <div style="font-size:0.78rem; color:#92400e; margin-bottom:14px; padding:8px 10px;
+                background:#fffbeb; border-radius:4px; border-left:3px solid #f59e0b;">
+      ⓘ Для архивных скважин, где данные манометров утеряны. Значения берутся из
+      сторонних отчётов и помечаются в главе и в PDF как <b>введённые вручную</b>.<br>
+      Незаполненные поля остаются пустыми («—») — нулём они НЕ считаются.
+      Обязателен только <b>медианный дебит</b>: без него сравнение эффективности
+      не считается.
+    </div>
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px 16px;
+                font-size:0.85rem;">
+      <label>Период с<br><input type="date" id="wz3m-from" style="width:100%;"></label>
+      <label>Период по<br><input type="date" id="wz3m-to" style="width:100%;"></label>
+      <label>Дебит средний, тыс.м³/сут<br>
+        <input type="number" step="0.01" id="wz3m-q-avg" style="width:100%;"></label>
+      <label>Дебит медианный, тыс.м³/сут <b style="color:#b91c1c;">*</b><br>
+        <input type="number" step="0.01" id="wz3m-q-med" style="width:100%;"></label>
+      <label>P устья среднее, атм<br>
+        <input type="number" step="0.01" id="wz3m-pt-avg" style="width:100%;"></label>
+      <label>P устья медианное, атм<br>
+        <input type="number" step="0.01" id="wz3m-pt-med" style="width:100%;"></label>
+      <label>P шлейфа среднее, атм<br>
+        <input type="number" step="0.01" id="wz3m-pl-avg" style="width:100%;"></label>
+      <label>P шлейфа медианное, атм<br>
+        <input type="number" step="0.01" id="wz3m-pl-med" style="width:100%;"></label>
+      <label>ΔP среднее, атм <span style="color:#6b7280;">(пусто → авто)</span><br>
+        <input type="number" step="0.01" id="wz3m-dp-avg" style="width:100%;"></label>
+      <label>ΔP медианное, атм <span style="color:#6b7280;">(пусто → авто)</span><br>
+        <input type="number" step="0.01" id="wz3m-dp-med" style="width:100%;"></label>
+      <label>Количество продувок, шт<br>
+        <input type="number" step="1" min="0" id="wz3m-purge" style="width:100%;"></label>
+      <label>Нерабочее время (простой), ч<br>
+        <input type="number" step="0.1" min="0" id="wz3m-down" style="width:100%;"></label>
+      <label style="grid-column:1 / -1;">Название baseline<br>
+        <input type="text" id="wz3m-name" style="width:100%;"></label>
+      <label style="grid-column:1 / -1;">Источник данных / примечание (попадёт в отчёт)<br>
+        <textarea id="wz3m-notes" rows="2" style="width:100%;"
+                  placeholder="Например: отчёт подрядчика за январь 2025, стр. 4"></textarea></label>
+    </div>
+    <div style="margin-top:16px; display:flex; gap:8px; justify-content:flex-end;">
+      <button id="wz3-manual-cancel" class="wz-btn wz-btn-secondary">Отмена</button>
+      <button id="wz3-manual-save" class="wz-btn wz-btn-success">
+        ✓ Сохранить как baseline B2 (вручную)</button>
+    </div>
+  </div>
+</div>
+
 <!-- ═══ Модалка анализа наблюдения ═══ -->
 <div id="wz3-analysis-modal"
      style="display:none; position:fixed; inset:0; z-index:9998;
@@ -1363,6 +1425,8 @@
     well: null,            // {id, number, name, horizon, choke_mm}
     currentStep: 1,
     lastMainStep: 1,       // для возврата из aux-шагов
+    cycleId: null,         // выбранный цикл исследования (шаг 1) — контекст мастера
+    cycleList: [],         // циклы скважины (/api/service-cycles/{well_id}/list)
     steps: {
       // Основные шаги (group: 'main') с displayOrder 1-6
       1: { title: 'Скважина', sub: 'описание объекта',
@@ -1755,6 +1819,18 @@
       <h2 class="wz-step-title"><span class="step-num">1</span>Описание скважины</h2>
       <div class="wz-step-hint">Базовые данные об объекте, дата начала работ, описание.</div>
 
+      <div class="wz-section" id="wz1-cycle-sec">
+        <h3>🔄 Цикл исследования</h3>
+        <div id="wz1-cycle-box">
+          <div style="color:#888; font-style:italic; font-size:0.85rem;">Загрузка циклов…</div>
+        </div>
+        <div class="wz-step-hint" style="margin:6px 0 0;">
+          Цикл — независимое исследование по скважине. Всё, что создаётся дальше
+          (Наблюдение, Заказчик, Адаптация, Периоды), привязывается к выбранному циклу.
+          Циклов может быть сколько угодно; переключение показывает только «свои» данные.
+        </div>
+      </div>
+
       <div class="wz-section">
         <h3>Параметры скважины (из БД)</h3>
         <div class="wz-preview-card">
@@ -1983,7 +2059,262 @@
     $('wz-desc').addEventListener('input', e => { d.desc = e.target.value; markStatus(1, 'done'); });
     bindIncludeBlock(1);
 
+    wz1RenderCycles();
+
     markStatus(1, 'done');
+  }
+
+  // Суффикс запроса блоков: ВСЕ списки блоков в мастере читаются в контексте
+  // выбранного цикла (шаг 1). Без него шаги показывают блоки прошлых заходов.
+  function _wzCyc() {
+    return state.cycleId ? ('&cycle_id=' + state.cycleId) : '';
+  }
+
+  // Мост для виджетов в отдельных файлах (observation_segment_widget,
+  // criteria_rose_widget) — они не видят state мастера.
+  function _wzSyncCycleGlobal() {
+    window.wzCycleId = state.cycleId || null;
+  }
+
+  // То же, но для URL без query-строки (создание блока: POST .../blocks).
+  function _wzCycQ() {
+    return state.cycleId ? ('?cycle_id=' + state.cycleId) : '';
+  }
+
+  // ═══ Циклы исследования (шаг 1) ═══
+  // Цикл — заход на скважину. Выбранный цикл = контекст всего мастера:
+  // блоки привязываются к нему (params.cycle_id), отчёт собирается по нему.
+  // Источник истины — well_service_cycle (/api/service-cycles).
+
+  function _wz1CycleLabel(c) {
+    const per = [c.date_from || '…', c.date_to || 'открыт'].join(' → ');
+    const cnt = `блоков: ${c.blocks_count || 0}, отчётов: ${c.period_reports_count || 0}`;
+    return `${c.title} · ${per} · ${cnt}`;
+  }
+
+  // Ключ сохранения выбранного цикла (переживает перезагрузку страницы).
+  function _wz1CycleLsKey() {
+    return 'wz-cycle-' + (state.well?.id || 0);
+  }
+
+  // Загрузка списка циклов + восстановление выбора. Вызывается ПРИ ВЫБОРЕ
+  // СКВАЖИНЫ, до подтягивания baseline-ов и блоков: иначе они успевают
+  // загрузиться без цикла и шаги показывают чужие данные.
+  async function wz1LoadCycles() {
+    if (!state.well?.id) { state.cycleList = []; state.cycleId = null; return; }
+    let cycles = [];
+    try {
+      const r = await fetch('/api/service-cycles/' + state.well.id + '/list');
+      if (r.ok) cycles = await r.json();
+    } catch (e) { console.warn('wz1 cycles', e); }
+    state.cycleList = cycles;
+
+    // Выбранный цикл: сохранённый в localStorage → последний в списке.
+    let saved = null;
+    try { saved = parseInt(localStorage.getItem(_wz1CycleLsKey()), 10) || null; } catch (e) {}
+    if (saved && cycles.some(c => c.id === saved)) {
+      state.cycleId = saved;
+    } else if (!cycles.some(c => c.id === state.cycleId)) {
+      state.cycleId = cycles.length ? cycles[cycles.length - 1].id : null;
+    }
+    _wzSyncCycleGlobal();
+    wz1RenderHeaderCycle();
+  }
+
+  // Обновить счётчики блоков в шапке (после создания/удаления блока).
+  // Только перечитывает список и перерисовывает — состояние не трогает.
+  async function wz1RefreshCycleCounts() {
+    if (!state.well?.id || !state.cycleId) return;
+    try {
+      const r = await fetch('/api/service-cycles/' + state.well.id + '/list');
+      if (r.ok) {
+        state.cycleList = await r.json();
+        wz1RenderHeaderCycle();
+      }
+    } catch (e) { /* счётчик не критичен */ }
+  }
+
+  // Компактный селектор цикла в шапке мастера — виден на ВСЕХ шагах.
+  function wz1RenderHeaderCycle() {
+    const box = document.getElementById('wz-cycle-head');
+    if (!box) return;
+    const cycles = state.cycleList || [];
+    if (!state.well?.id) { box.innerHTML = ''; return; }
+    if (!cycles.length) {
+      box.innerHTML = '<span style="font-size:0.8rem; color:#b26a00;">цикл не создан — шаг 1</span>';
+      return;
+    }
+    let opts = '';
+    for (const c of cycles) {
+      opts += `<option value="${c.id}" ${c.id === state.cycleId ? 'selected' : ''}>` +
+              `${c.title} (блоков: ${c.blocks_count || 0})</option>`;
+    }
+    box.innerHTML =
+      '<span style="font-size:0.85rem; color:#666;">🔄 Цикл:</span>' +
+      `<select id="wz-cycle-head-sel" style="padding:3px 6px; font-size:0.82rem;` +
+      ` border:1px solid #ddd; border-radius:5px; max-width:260px;">${opts}</select>`;
+    document.getElementById('wz-cycle-head-sel')?.addEventListener('change', e => {
+      wz1SwitchCycle(parseInt(e.target.value, 10) || null);
+    });
+  }
+
+  // Единая точка переключения цикла (шапка и шаг 1).
+  async function wz1SwitchCycle(next) {
+    if (!next || next === state.cycleId) return;
+    state.cycleId = next;
+    _wzSyncCycleGlobal();
+    try { localStorage.setItem(_wz1CycleLsKey(), String(next)); } catch (e) {}
+    wz1ResetStagesForCycle();
+    // Перечитать «утверждённые» B2/B1 уже в контексте нового цикла.
+    try { await wz3LoadExistingBaseline(); } catch (e) {}
+    try { await wz4LoadExistingB1(); } catch (e) {}
+    try { await wz5LoadCycles(); } catch (e) {}
+    wz1RenderHeaderCycle();
+    renderOverview();
+    renderTiles();
+    renderStepper();
+    renderStep(state.currentStep);
+    markPdfStaleSafe();
+  }
+
+  async function wz1RenderCycles() {
+    const box = document.getElementById('wz1-cycle-box');
+    if (!box || !state.well?.id) return;
+    await wz1LoadCycles();
+    const cycles = state.cycleList || [];
+
+    const selStyle = 'flex:1; min-width:280px; padding:5px 8px; font-size:0.85rem;' +
+                     ' border:1px solid #ddd; border-radius:5px;';
+    let opts = '';
+    for (const c of cycles) {
+      opts += `<option value="${c.id}" ${c.id === state.cycleId ? 'selected' : ''}>${_wz1CycleLabel(c)}</option>`;
+    }
+    const empty = !cycles.length;
+
+    box.innerHTML = `
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        ${empty
+          ? '<span style="font-size:0.86rem; color:#b26a00;">⚠ Циклов ещё нет — создайте первый.</span>'
+          : `<select id="wz1-cycle-sel" style="${selStyle}">${opts}</select>`}
+        <button type="button" id="wz1-cycle-new" class="wz-btn wz-btn-primary"
+                style="padding:5px 12px; font-size:0.82rem; white-space:nowrap;">➕ Новый цикл</button>
+        ${empty ? '' : `
+        <button type="button" id="wz1-cycle-attach" class="wz-btn wz-btn-secondary"
+                style="padding:5px 12px; font-size:0.82rem; white-space:nowrap;"
+                title="Привязать к этому циклу блоки без цикла, попадающие в его даты">
+          🔗 Привязать блоки
+        </button>`}
+      </div>
+      <div id="wz1-cycle-form" style="display:none; margin-top:8px; padding:8px 10px;
+           border:1px solid #cfe3ff; background:#f3f8ff; border-radius:6px;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end;">
+          <label style="font-size:0.8rem;">Название<br>
+            <input type="text" id="wz1-cycle-title" style="padding:4px 6px; font-size:0.85rem;"
+                   value="Цикл ${new Date().getFullYear()}"></label>
+          <label style="font-size:0.8rem;">Начало цикла<br>
+            <input type="date" id="wz1-cycle-from" style="padding:4px 6px; font-size:0.85rem;"
+                   value="${new Date().toISOString().slice(0, 10)}"></label>
+          <button type="button" id="wz1-cycle-save" class="wz-btn wz-btn-success"
+                  style="padding:5px 12px; font-size:0.82rem;">Создать</button>
+          <button type="button" id="wz1-cycle-cancel" class="wz-btn wz-btn-outline"
+                  style="padding:5px 12px; font-size:0.82rem;">Отмена</button>
+        </div>
+        <div style="font-size:0.78rem; color:#555; margin-top:5px;">
+          Циклов может быть сколько угодно — они независимы, не закрывают друг друга
+          и могут перекрываться по датам (сравнение 2024 и 2026 — это один цикл).
+          Дата начала — только метка цикла. Всё, что создаётся при выбранном цикле,
+          привязывается именно к нему.
+        </div>
+      </div>
+    `;
+
+    document.getElementById('wz1-cycle-sel')?.addEventListener('change', e => {
+      wz1SwitchCycle(parseInt(e.target.value, 10) || null);
+    });
+    document.getElementById('wz1-cycle-new')?.addEventListener('click', () => {
+      const f = document.getElementById('wz1-cycle-form');
+      if (f) f.style.display = f.style.display === 'none' ? 'block' : 'none';
+    });
+    document.getElementById('wz1-cycle-cancel')?.addEventListener('click', () => {
+      const f = document.getElementById('wz1-cycle-form');
+      if (f) f.style.display = 'none';
+    });
+    document.getElementById('wz1-cycle-save')?.addEventListener('click', async () => {
+      const title = (document.getElementById('wz1-cycle-title')?.value || '').trim();
+      const from  = document.getElementById('wz1-cycle-from')?.value || null;
+      if (!title) { alert('Укажите название цикла.'); return; }
+      if (!from)  { alert('Укажите дату начала цикла.'); return; }
+      try {
+        const r = await fetch('/api/service-cycles/' + state.well.id, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title, date_from: from, equipment_installed_at: from,
+            date_to: null, comment: null,
+          }),
+        });
+        if (!r.ok) {
+          const err = await r.json().catch(() => ({}));
+          throw new Error(err.detail || ('HTTP ' + r.status));
+        }
+        const created = await r.json();
+        state.cycleId = created.id;
+        _wzSyncCycleGlobal();
+        try { localStorage.setItem(_wz1CycleLsKey(), String(created.id)); } catch (e2) {}
+        wz1ResetStagesForCycle();
+        // Новый цикл пуст: сбрасываем подтянутые B2/B1 прошлого цикла.
+        try { await wz3LoadExistingBaseline(); } catch (e2) {}
+        try { await wz4LoadExistingB1(); } catch (e2) {}
+        try { await wz5LoadCycles(); } catch (e2) {}
+        await wz1RenderCycles();
+        renderOverview();
+        renderTiles();
+        markPdfStaleSafe();
+        alert('Цикл «' + created.title + '» создан и выбран.\n\n' +
+              'Этапы (Наблюдение, Адаптация, Периоды) очищены — заполняйте их заново,\n' +
+              'всё созданное дальше привяжется к этому циклу.');
+      } catch (e) {
+        alert('Не удалось создать цикл: ' + e.message);
+      }
+    });
+    document.getElementById('wz1-cycle-attach')?.addEventListener('click', async () => {
+      if (!state.cycleId) return;
+      if (!confirm('Привязать к выбранному циклу блоки без цикла, попадающие в его даты?')) return;
+      try {
+        const r = await fetch('/api/service-cycles/' + state.cycleId + '/attach', { method: 'POST' });
+        if (!r.ok) {
+          const err = await r.json().catch(() => ({}));
+          throw new Error(err.detail || ('HTTP ' + r.status));
+        }
+        const res = await r.json();
+        alert(`Привязано блоков: ${res.attached_blocks || 0}, ` +
+              `отчётов за период: ${res.attached_period_reports || 0}`);
+        await wz1RenderCycles();
+      } catch (e) {
+        alert('Не удалось привязать блоки: ' + e.message);
+      }
+    });
+  }
+
+  function markPdfStaleSafe() {
+    if (typeof markPdfStale === 'function') { try { markPdfStale(); } catch (e) {} }
+  }
+
+  // Смена цикла = смена захода на скважину: периоды этапов принадлежали
+  // прежнему циклу, поэтому очищаем их. Блоки в БД не трогаем — они остаются
+  // за своим циклом и вернутся, если переключиться обратно.
+  function wz1ResetStagesForCycle() {
+    const s3 = state.steps[3].data || (state.steps[3].data = {});
+    const s5 = state.steps[5].data || (state.steps[5].data = {});
+    const s8 = state.steps[8].data || (state.steps[8].data = {});
+    s3.from = ''; s3.to = ''; s3.approvedStats = null; s3.lastResult = null;
+    s5.from = ''; s5.to = ''; s5.lastResult = null;
+    s5.cycle_key = null; s5.period_key = null;
+    s5.cycle_id = state.cycleId || null;
+    s8.from = ''; s8.to = '';
+    markStatus(3, 'todo');
+    markStatus(5, 'todo');
+    markStatus(8, 'todo');
   }
 
   // ═══ STEP 2: Заказчик (B1) — встраивает /customer-daily в iframe ═══
@@ -2685,7 +3016,7 @@
       // после «Утвердить как baseline B2», иначе Safari может отдать
       // закэшированный список и плитка покажет старые цифры.
       const r = await fetch(
-        '/api/adaptation-report/baselines?well_id=' + state.well.id
+        '/api/adaptation-report/baselines?well_id=' + state.well.id + _wzCyc()
         + '&_=' + Date.now(),
         { cache: 'no-store' },
       );
@@ -3276,7 +3607,7 @@
     if (!state.well?.id) { alert('Сначала выберите скважину.'); return; }
     let blocks = [];
     try {
-      const r = await fetch('/api/observation/blocks?well_id=' + state.well.id);
+      const r = await fetch('/api/observation/blocks?well_id=' + state.well.id + _wzCyc());
       const d = await r.json();
       blocks = (d.items || []).map(b => ({ id: b.block_id || b.id, title: b.title || '' }));
     } catch (e) { alert('Не удалось получить список блоков: ' + e.message); return; }
@@ -3301,12 +3632,13 @@
   // Подгружает ТОЛЬКО observation-блоки скважины (source='observation'),
   // отображает как карточки (аналогично customer_daily). Используем /api/observation/blocks.
   async function wz3LoadAttachedBlocks() {
+    wz1RefreshCycleCounts();
     if (!state.well?.id) return;
     const list = $('wz3-attached-list');
     const cnt  = $('wz3-attached-count');
     if (!list) return;
     try {
-      const r = await fetch('/api/observation/blocks?well_id=' + state.well.id);
+      const r = await fetch('/api/observation/blocks?well_id=' + state.well.id + _wzCyc());
       const d = await r.json();
       // Нормализуем: API возвращает block_id, код использует id
       const blocks = (d.items || []).map(b => ({ ...b, id: b.block_id || b.id }));
@@ -4867,6 +5199,22 @@
             </div>
           </div>
 
+          <!-- Плитка: Ручной ввод показателей (архивные скважины без датчиков) -->
+          <div id="wz3-manual-bl-btn" class="wz3-tool-tile wz3-tool-tile--amber"
+               onclick="wz3OpenManualBaseline()"
+               title="Данных манометров за период нет — внести показатели наблюдения вручную из стороннего отчёта. Значения помечаются в главе и в PDF как введённые вручную."
+               style="background:linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+                      border:2px solid #fcd34d; border-radius:8px; padding:14px;
+                      cursor:pointer; transition:all 0.15s;">
+            <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px;">
+              <span style="font-size:1.3rem;">✍️</span>
+              <span style="font-size:0.95rem; font-weight:600; color:#92400e;">Ручной ввод B2</span>
+            </div>
+            <div style="font-size:0.78rem; color:#b45309; line-height:1.3;">
+              Архив без датчиков → показатели из отчёта
+            </div>
+          </div>
+
         </div>
       </div>
       <style>
@@ -5557,14 +5905,20 @@
     if (typeof window.initChapterPanel === 'function') {
       // Функция для получения актуальных дат из state (этапы наблюдения/адаптации)
       const _getObsDates = () => {
+        // Период берём из шагов мастера — это период ТЕКУЩЕГО цикла.
+        // state.stageData не заполняется нигде (мертво), а well_status на
+        // сервере отдаёт этап последнего захода: в старом цикле §3.1 и
+        // таблица датчиков показывали чужие даты.
         const sd = state.stageData || {};
         const obs = sd.observation || {};
         const adp = sd.adaptation || {};
+        const s3 = (state.steps[3] && state.steps[3].data) || {};
+        const s5 = (state.steps[5] && state.steps[5].data) || {};
         return {
-          obs_from: obs.date_from || '2025-01-01T00:00',
-          obs_to: obs.date_to || '2025-12-31T23:59',
-          adapt_from: adp.date_from || '2025-01-01T00:00',
-          adapt_to: adp.date_to || '2025-12-31T23:59',
+          obs_from: s3.from || obs.date_from || '2025-01-01T00:00',
+          obs_to: s3.to || obs.date_to || '2025-12-31T23:59',
+          adapt_from: s5.from || adp.date_from || '2025-01-01T00:00',
+          adapt_to: s5.to || adp.date_to || '2025-12-31T23:59',
           with_charts: true, with_reagent: false,
           include_customer_chapter: false, customer_periods: [],
         };
@@ -5587,6 +5941,8 @@
         pdf_endpoint:     '/api/adaptation-report/preview-pdf',
         pdf_only_chapter: 'observation',
         get_well_id:      () => state.well?.id || null,
+        // Цикл исследования (шаг 1) — панель показывает только его блоки.
+        get_cycle_id:     () => state.cycleId || null,
         // Динамические даты из state.stageData
         get_pdf_extra_body: _getObsDates,
         // Завершающий текст раздела «Наблюдение» (checkbox + textarea)
@@ -5670,6 +6026,17 @@
       _wz3AnalyzeBtn.addEventListener('click', wz3RunAnalysis);
     } else {
       console.warn('wz3-analyze button not found in DOM at binding time');
+    }
+    // Плитка «Ручной ввод B2» открывает модалку через onclick в разметке.
+    // Модалка ручного ввода живёт вне renderStep3 (статичная разметка), поэтому
+    // её обработчики вешаем ОДИН раз — иначе повторный заход на шаг 3 сохранял
+    // бы baseline дважды.
+    const _mm = $('wz3-manual-modal');
+    if (_mm && !_mm.dataset.bound) {
+      _mm.dataset.bound = '1';
+      $('wz3-manual-close')?.addEventListener('click', wz3CloseManualBaseline);
+      $('wz3-manual-cancel')?.addEventListener('click', wz3CloseManualBaseline);
+      $('wz3-manual-save')?.addEventListener('click', wz3SaveManualBaseline);
     }
     $('wz3-desc')?.addEventListener('input', e => { d.description = e.target.value; });
 
@@ -7163,7 +7530,7 @@
     };
 
     try {
-      const r = await fetch('/api/customer-daily/blocks', {
+      const r = await fetch('/api/customer-daily/blocks' + _wzCycQ(), {
         method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({
           well_id: state.well.id,
@@ -7196,6 +7563,209 @@
       }, 800);
     } catch (e) {
       if (status) { status.textContent = '✗ Сетевая ошибка: ' + e.message; status.style.color = '#dc2626'; }
+    }
+  }
+
+  // Открепить прежние B2-baseline-ы и удалить прежние B2-блоки, чтобы в главе
+  // и в PDF остался ровно один актуальный B2. Общее для расчётного B2 и для
+  // ручного ввода (архивные скважины).
+  async function wz3ClearOldB2() {
+    try {
+      const cur = await fetch(
+        '/api/adaptation-report/baselines?well_id=' + state.well.id + _wzCyc()
+        + '&_=' + Date.now(),
+        { cache: 'no-store' },
+      );
+      const curData = await cur.json();
+      const oldPinned = (curData.baselines || []).filter(
+        b => b.source === 'observation' && b.is_pinned
+      );
+      for (const b of oldPinned) {
+        await fetch('/api/adaptation-report/baselines/' + b.id, {
+          method: 'PATCH',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({is_pinned: false}),
+        });
+      }
+    } catch (e) {
+      console.warn('unpin old B2 failed:', e);
+    }
+
+    try {
+      const blocksResp = await fetch(
+        '/api/customer-daily/blocks?well_id=' + state.well.id + '&kind=observation_analysis' + _wzCyc(),
+        { cache: 'no-store' },
+      );
+      const blocksData = await blocksResp.json();
+      const oldB2Blocks = (blocksData.items || []).filter(b => {
+        const snap = b.data_snapshot || {};
+        return snap.is_b2 === true;
+      });
+      for (const b of oldB2Blocks) {
+        await fetch('/api/customer-daily/blocks/' + b.id, { method: 'DELETE' });
+      }
+    } catch (e) {
+      console.warn('delete old B2 blocks failed:', e);
+    }
+  }
+
+  // ═══ Ручной ввод показателей Наблюдения (архивные скважины) ═══
+  // Данные манометров утеряны — оператор вводит значения из стороннего отчёта.
+  // Сохраняем ДВЕ записи, ровно как расчётный B2: customer_baseline и парный
+  // блок observation_analysis (именно из него PDF берёт статистику Наблюдения).
+  function wz3OpenManualBaseline() {
+    if (!state.well?.id) { alert('Скважина не выбрана.'); return; }
+    const d = state.steps[3].data;
+    const from = (d.from || '').slice(0, 10);
+    const to = (d.to || '').slice(0, 10);
+    $('wz3m-from').value = from;
+    $('wz3m-to').value = to;
+    $('wz3m-name').value = `B2 Наблюдение (вручную) ${from} — ${to}`;
+    $('wz3-manual-modal').style.display = '';
+  }
+
+  function wz3CloseManualBaseline() {
+    $('wz3-manual-modal').style.display = 'none';
+  }
+
+  async function wz3SaveManualBaseline() {
+    // Пустое поле → null («неизвестно»), НЕ ноль.
+    const num = (id) => {
+      const raw = ($(id).value || '').trim();
+      if (raw === '') return null;
+      const v = Number(raw);
+      return isNaN(v) ? null : v;
+    };
+    const fromDate = ($('wz3m-from').value || '').slice(0, 10);
+    const toDate = ($('wz3m-to').value || '').slice(0, 10);
+    if (!fromDate || !toDate) { alert('Укажите период наблюдения.'); return; }
+    if (fromDate > toDate) { alert('Начало периода позже окончания.'); return; }
+
+    const qMed = num('wz3m-q-med');
+    if (qMed === null) {
+      alert('Медианный дебит обязателен: без него сравнение эффективности не считается.');
+      return;
+    }
+
+    const ptAvg = num('wz3m-pt-avg'), ptMed = num('wz3m-pt-med');
+    const plAvg = num('wz3m-pl-avg'), plMed = num('wz3m-pl-med');
+    // ΔP не введён — считаем из давлений (как везде на фронте: max(0, Pу − Pшл))
+    const dpAvg = num('wz3m-dp-avg') ?? (
+      (ptAvg !== null && plAvg !== null) ? Math.max(0, ptAvg - plAvg) : null
+    );
+    const dpMed = num('wz3m-dp-med') ?? (
+      (ptMed !== null && plMed !== null) ? Math.max(0, ptMed - plMed) : null
+    );
+    const downH = num('wz3m-down');
+    const days = Math.round(
+      (new Date(toDate) - new Date(fromDate)) / 86400000,
+    ) + 1;
+
+    const stats = {
+      days_count: days,
+      q_total_avg: num('wz3m-q-avg'),
+      q_total_median: qMed,
+      q_working_avg: null,
+      q_working_median: null,
+      p_wellhead_avg: ptAvg,
+      p_wellhead_median: ptMed,
+      p_flowline_avg: plAvg,
+      p_flowline_median: plMed,
+      dp_avg: dpAvg,
+      dp_median: dpMed,
+      shutdown_min_total: downH === null ? null : downH * 60,
+      shutdown_min_avg: null,
+      shutdown_days_count: null,
+      purge_count: num('wz3m-purge'),
+    };
+
+    const name = ($('wz3m-name').value || '').trim() || 'B2 Наблюдение (вручную)';
+    const notes = ($('wz3m-notes').value || '').trim();
+    const btn = $('wz3-manual-save');
+    btn.disabled = true;
+    try {
+      await wz3ClearOldB2();
+
+      const r = await fetch('/api/adaptation-report/baselines', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          well_id: state.well.id,
+          name, source: 'observation',
+          period_from: fromDate, period_to: toDate,
+          notes: notes || null,
+          precomputed_stats: stats,
+          is_pinned: true,
+          cycle_id: state.cycleId || null,
+          is_manual: true,
+        }),
+      });
+      const res = await r.json();
+      if (!res.ok) { alert(res.detail || 'Ошибка сохранения baseline'); return; }
+
+      // Парный блок observation_analysis — именно из его снапшота PDF берёт
+      // статистику Наблюдения (_stats_from_observation_snapshot).
+      const snap = {
+        _v: 2,
+        kind_detail: 'observation_b2',
+        source: 'observation',
+        is_b2: true,
+        is_manual: true,                    // ← метрики введены оператором
+        baseline_id: res.baseline.id,
+        date_from: fromDate,
+        date_to: toDate,
+        days,
+        q_total_avg: stats.q_total_avg,
+        q_total_median: stats.q_total_median,
+        q_working_avg: null,
+        q_working_median: null,
+        p_wellhead_avg: stats.p_wellhead_avg,
+        p_wellhead_median: stats.p_wellhead_median,
+        p_flowline_avg: stats.p_flowline_avg,
+        p_flowline_median: stats.p_flowline_median,
+        dp_avg: stats.dp_avg,
+        dp_median: stats.dp_median,
+        shutdown_min_total: stats.shutdown_min_total,
+        shutdown_days_count: null,
+        purge_count: stats.purge_count,
+        reagent_count: null,
+        // Рядов по времени нет — графики не строятся (данные утеряны)
+        chart: null,
+        description: notes || null,
+        events: [],
+        downtime_periods: [],
+      };
+      const comment = (
+        'Показатели введены вручную (данные манометров за период отсутствуют).'
+        + (notes ? ' Источник: ' + notes : '')
+      );
+      const blockResp = await fetch('/api/customer-daily/blocks' + _wzCycQ(), {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          well_id: state.well.id,
+          kind: 'observation_analysis',
+          title: `B2 · ${fromDate} — ${toDate} (${days} сут., вручную)`,
+          params: { date_from: fromDate, date_to: toDate, days },
+          data_snapshot: snap,
+          comment,
+          in_report: true,
+        }),
+      });
+      const blockData = await blockResp.json();
+      if (!blockResp.ok || blockData.detail) {
+        alert('Baseline сохранён, но блок наблюдения не создан: '
+              + (blockData.detail || blockResp.status)
+              + '. Без блока сравнение в PDF будет пустым.');
+      }
+
+      wz3CloseManualBaseline();
+      if (typeof wz3LoadBaselineTiles === 'function') await wz3LoadBaselineTiles();
+      if (typeof wz3LoadAttachedBlocks === 'function') await wz3LoadAttachedBlocks();
+      alert('Ручной baseline B2 сохранён.');
+    } catch (e) {
+      console.error('manual baseline save failed', e);
+      alert('Ошибка сохранения: ' + e);
+    } finally {
+      btn.disabled = false;
     }
   }
 
@@ -7233,46 +7803,8 @@
     const toDate = d.to.slice(0, 10);
     const days = s.duration_days || Math.round((new Date(d.to) - new Date(d.from)) / 86400000);
 
-    // ═══ Шаг 1: Открепить старые B2 ═══
-    try {
-      const cur = await fetch(
-        '/api/adaptation-report/baselines?well_id=' + state.well.id
-        + '&_=' + Date.now(),
-        { cache: 'no-store' },
-      );
-      const curData = await cur.json();
-      const oldPinned = (curData.baselines || []).filter(
-        b => b.source === 'observation' && b.is_pinned
-      );
-      for (const b of oldPinned) {
-        await fetch('/api/adaptation-report/baselines/' + b.id, {
-          method: 'PATCH',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({is_pinned: false}),
-        });
-      }
-    } catch (e) {
-      console.warn('unpin old B2 failed:', e);
-    }
-
-    // ═══ Шаг 2: Удалить старые B2-блоки (is_b2: true) ═══
-    // Чтобы в PDF был только один актуальный B2-блок.
-    try {
-      const blocksResp = await fetch(
-        '/api/customer-daily/blocks?well_id=' + state.well.id + '&kind=observation_analysis',
-        { cache: 'no-store' },
-      );
-      const blocksData = await blocksResp.json();
-      const oldB2Blocks = (blocksData.items || []).filter(b => {
-        const snap = b.data_snapshot || {};
-        return snap.is_b2 === true;
-      });
-      for (const b of oldB2Blocks) {
-        await fetch('/api/customer-daily/blocks/' + b.id, { method: 'DELETE' });
-      }
-    } catch (e) {
-      console.warn('delete old B2 blocks failed:', e);
-    }
+    // ═══ Шаги 1-2: Открепить старые B2 и удалить старые B2-блоки ═══
+    await wz3ClearOldB2();
 
     // Формируем объект для _wz3AutoDesc — с теми же полями что customer_baseline
     const blForDesc = {
@@ -7302,6 +7834,7 @@
         notes: autoDesc, // описание для PDF и плитки
         precomputed_stats: stats,
         is_pinned: true,
+        cycle_id: state.cycleId || null,
       }),
     });
     const res = await r.json();
@@ -7375,7 +7908,7 @@
 
     const title = `B2 · ${fromDate} — ${toDate} (${days} сут.)`;
     try {
-      const blockResp = await fetch('/api/customer-daily/blocks', {
+      const blockResp = await fetch('/api/customer-daily/blocks' + _wzCycQ(), {
         method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({
           well_id: state.well.id,
@@ -7426,7 +7959,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
   async function wz3LoadExistingBaseline() {
     if (!state.well || !state.well.id) return;
     try {
-      const r = await fetch(`/api/adaptation-report/baselines?well_id=${state.well.id}`);
+      const r = await fetch(`/api/adaptation-report/baselines?well_id=${state.well.id}${_wzCyc()}`);
       const data = await r.json();
       const baselines = data.baselines || [];
       // Берём последний baseline источника 'observation'
@@ -8173,6 +8706,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
         source: 'customer',
         period_from: cand.from, period_to: cand.to,
         notes, precomputed_stats: stats,
+        cycle_id: state.cycleId || null,
       }),
     });
     const res = await r.json();
@@ -8189,7 +8723,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
   async function wz4LoadExistingB1() {
     if (!state.well || !state.well.id) return;
     try {
-      const r = await fetch(`/api/adaptation-report/baselines?well_id=${state.well.id}`);
+      const r = await fetch(`/api/adaptation-report/baselines?well_id=${state.well.id}${_wzCyc()}`);
       const data = await r.json();
       const b1 = (data.baselines || []).filter(b => b.source === 'customer');
       if (b1.length > 0) state.steps[4].data.approvedB1 = b1[0];
@@ -9170,6 +9704,8 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
         pdf_endpoint:     '/api/adaptation-report/preview-pdf',
         pdf_only_chapter: 'adaptation',
         get_well_id:      () => state.well?.id || null,
+        // Цикл исследования (шаг 1) — панель показывает только его блоки.
+        get_cycle_id:     () => state.cycleId || null,
         get_pdf_extra_body: _getAdaptDates,
       });
     }
@@ -9601,7 +10137,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       }).then(r => r.json());
 
       // 2) baselines — для актуального B1 (закреплённого заказчиком)
-      const blReq = fetch('/api/adaptation-report/baselines?well_id=' + state.well.id)
+      const blReq = fetch('/api/adaptation-report/baselines?well_id=' + state.well.id + _wzCyc())
         .then(r => r.json()).catch(() => ({baselines: []}));
 
       // 3) reagent ИРВ детально (для таблицы ИРВ + Score)
@@ -9686,7 +10222,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     if (!state.well?.id || (state.steps[5].data && state.steps[5].data.lastResult)) return false;
     try {
       const kinds = 'adaptation_period_analysis,reagent_irv_summary';
-      const resp = await fetch('/api/customer-daily/blocks?well_id=' + state.well.id + '&kinds=' + kinds);
+      const resp = await fetch('/api/customer-daily/blocks?well_id=' + state.well.id + '&kinds=' + kinds + _wzCyc());
       const j = await resp.json();
       const blocks = (j.blocks || []).filter(wz5IsAdaptationBlock).sort((a, b) => (b.id || 0) - (a.id || 0));
       const r = wz5BuildResultFromBlocks(blocks);
@@ -11123,7 +11659,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       const d = state.steps[5].data;
       const st = $('wz5-eff-tile-status');
       try {
-        const resp = await fetch('/api/customer-daily/blocks', {
+        const resp = await fetch('/api/customer-daily/blocks' + _wzCycQ(), {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             well_id: state.well.id, kind: 'adaptation_effectiveness',
@@ -11223,7 +11759,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     const sTo = (d.to || '').slice(0, 10);
     try {
       const kindsParam = ADAPT_UNIQUE_KINDS.concat(ADAPT_SHARED_KINDS).join(',');
-      const existResp = await fetch('/api/customer-daily/blocks?well_id=' + state.well.id + '&kinds=' + kindsParam);
+      const existResp = await fetch('/api/customer-daily/blocks?well_id=' + state.well.id + '&kinds=' + kindsParam + _wzCyc());
       if (existResp.ok) {
         const existData = await existResp.json();
         const existing = (existData.blocks || []).filter(b => {
@@ -11327,7 +11863,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     const status = $('wz5-attach-status');
     if (status) status.textContent = '⏳ Сохраняю...';
     try {
-      const resp = await fetch('/api/customer-daily/blocks', {
+      const resp = await fetch('/api/customer-daily/blocks' + _wzCycQ(), {
         method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({
           well_id: state.well.id, kind, title,
@@ -11426,7 +11962,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
 
     let obsBaselines = [];
     try {
-      const rb = await fetch('/api/adaptation-report/baselines?well_id=' + state.well.id);
+      const rb = await fetch('/api/adaptation-report/baselines?well_id=' + state.well.id + _wzCyc());
       if (rb.ok) {
         const jb = await rb.json();
         obsBaselines = (jb.baselines || []).filter(
@@ -11438,7 +11974,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     try {
       const kindsParam = ADAPT_UNIQUE_KINDS.concat(ADAPT_SHARED_KINDS).join(',');
       const r = await fetch('/api/customer-daily/blocks?well_id=' + state.well.id +
-                            '&kinds=' + kindsParam);
+                            '&kinds=' + kindsParam + _wzCyc());
       if (!r.ok) return;
       const j = await r.json();
       // Фильтруем блоки с датами — проверяем ОБА формата:
@@ -11456,24 +11992,53 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     }
     if (!blocks.length && !obsBaselines.length) return;
 
-    // 1) Циклы = перекрывающиеся периоды наблюдения, схлопнутые в один.
-    const sortedObs = obsBaselines.slice().sort(
-      (a, b) => String(a.period_from).localeCompare(String(b.period_from)));
+    // 1) Циклы. Источник истины — таблица well_service_cycle: цикл открывается
+    // утверждением Наблюдения, и по нему же изолируются блоки в PDF
+    // (params.cycle_id). Схлопывание перекрытий делает сервер.
     const cycles = [];
-    for (const b of sortedObs) {
-      const from = String(b.period_from).slice(0, 10);
-      const to = String(b.period_to).slice(0, 10);
-      const last = cycles[cycles.length - 1];
-      // Перекрытие с предыдущим циклом → то же наблюдение, переутверждённое.
-      if (last && from <= last.obs_to) {
-        if (to > last.obs_to) last.obs_to = to;
-        if (String(b.created_at || '') >= String(last.baseline?.created_at || '')) {
-          last.baseline = b;
-        }
-        continue;
+    let realCycles = [];
+    try {
+      const rc = await fetch('/api/service-cycles/' + state.well.id + '/list');
+      if (rc.ok) realCycles = await rc.json();
+    } catch (e) { /* ниже — вывод циклов из наблюдений, как раньше */ }
+
+    if (realCycles.length) {
+      for (const rcyc of realCycles) {
+        // B2 цикла: явная ссылка цикла ИЛИ baseline, привязанный к нему
+        // (cycle_id) — вторая ветка нужна для циклов, созданных вручную.
+        const bl = obsBaselines.find(b => b.id === rcyc.baseline_id)
+               || obsBaselines.find(b => b.cycle_id === rcyc.id)
+               || null;
+        cycles.push({
+          id: rcyc.id,
+          obs_from: bl ? String(bl.period_from).slice(0, 10)
+                       : (rcyc.date_from ? String(rcyc.date_from).slice(0, 10) : null),
+          obs_to: bl ? String(bl.period_to).slice(0, 10)
+                     : (rcyc.date_from ? String(rcyc.date_from).slice(0, 10) : null),
+          baseline: bl,
+          periods: [],
+        });
       }
-      cycles.push({ obs_from: from, obs_to: to, baseline: b, periods: [] });
+    } else {
+      // Циклов в БД ещё нет (Наблюдение не утверждали) — выводим из наблюдений.
+      const sortedObs = obsBaselines.slice().sort(
+        (a, b) => String(a.period_from).localeCompare(String(b.period_from)));
+      for (const b of sortedObs) {
+        const from = String(b.period_from).slice(0, 10);
+        const to = String(b.period_to).slice(0, 10);
+        const last = cycles[cycles.length - 1];
+        // Перекрытие с предыдущим циклом → то же наблюдение, переутверждённое.
+        if (last && from <= last.obs_to) {
+          if (to > last.obs_to) last.obs_to = to;
+          if (String(b.created_at || '') >= String(last.baseline?.created_at || '')) {
+            last.baseline = b;
+          }
+          continue;
+        }
+        cycles.push({ obs_from: from, obs_to: to, baseline: b, periods: [] });
+      }
     }
+    cycles.sort((a, b) => String(a.obs_from || '').localeCompare(String(b.obs_from || '')));
     // Цикл-«сирота» для блоков, созданных до первого наблюдения (или без него).
     const orphan = { obs_from: null, obs_to: null, baseline: null, periods: [] };
 
@@ -11512,16 +12077,23 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     // Свежие — сверху; пустые циклы без наблюдения не показываем.
     for (const c of cycles) {
       c.periods.sort((a, b) => String(b.from).localeCompare(String(a.from)));
-      c.key = c.obs_from ? _wz5Key(c.obs_from, c.obs_to) : '__no_obs__';
+      // Ключ по id цикла: два цикла с одинаковыми датами наблюдения (переутверждение
+      // задним числом) иначе схлопнулись бы в один пункт списка.
+      c.key = c.id ? ('cyc:' + c.id)
+                   : (c.obs_from ? _wz5Key(c.obs_from, c.obs_to) : '__no_obs__');
     }
-    const usable = cycles.filter(c => c.obs_from || c.periods.length);
+    const usable = cycles.filter(c => c.id || c.obs_from || c.periods.length);
     usable.sort((a, b) => String(b.obs_from || '').localeCompare(String(a.obs_from || '')));
     state.cycles = usable;
     if (!usable.length) return;
 
-    // Активный цикл и период: сохранённый выбор, иначе самые свежие.
+    // Активный цикл и период. ПРИОРИТЕТ — цикл, выбранный оператором на шаге 1
+    // (state.cycleId): иначе список шага 5 подставлял самый свежий заход и
+    // перетирал период шага 3 чужими датами (наблюдение другого цикла).
     const d = state.steps[5].data;
-    const cur = usable.find(c => c.key === d.cycle_key) || usable[0];
+    const cur = (state.cycleId && usable.find(c => c.id === state.cycleId))
+             || usable.find(c => c.key === d.cycle_key)
+             || usable[0];
     wz5ApplyCycle(cur, { silent: true });
   }
 
@@ -11532,6 +12104,16 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     const silent = !!(opts && opts.silent);
     const d = state.steps[5].data;
     d.cycle_key = c.key;
+    // id цикла — по нему изолируются блоки в PDF (params.cycle_id).
+    d.cycle_id = c.id || null;
+    // Мастер-контекст (шаг 1 / шапка) перетираем ТОЛЬКО реальным id цикла.
+    // У производных записей списка шага 5 (сироты без цикла) id = null —
+    // обнулять им выбор оператора нельзя, иначе фильтр по циклу отключается.
+    if (c.id) {
+      state.cycleId = c.id;
+      _wzSyncCycleGlobal();
+      wz1RenderHeaderCycle();
+    }
 
     // Наблюдение цикла → шаг 3 (период + утверждённый B2).
     if (c.obs_from) state.steps[3].data.from = String(c.obs_from).slice(0, 10) + 'T00:00';
@@ -11640,25 +12222,10 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
   // если его date_from/date_to совпадают с выбранным в state.steps[5].data.
   // Это предотвращает смешение блоков из разных периодов (напр., март и май).
   function wz5IsCurrentPeriodBlock(b) {
-    // Сначала проверяем, что блок вообще принадлежит Адаптации
-    if (!wz5IsAdaptationBlock(b)) return false;
-    // Текущий период из state
-    const d = state.steps[5]?.data;
-    if (!d || !d.from || !d.to) return true;  // Если период не выбран — показываем всё
-    // Даты блока (из params) — проверяем оба формата:
-    // 1. date_from/date_to (adaptation_period_analysis, reagent_irv_summary и др.)
-    // 2. period.from/to (segment_analysis из ObservationSegmentWidget)
-    let bFrom = (b.params?.date_from || '').slice(0, 10);
-    let bTo = (b.params?.date_to || '').slice(0, 10);
-    // Fallback на params.period.from/to для segment_analysis
-    if (!bFrom && b.params?.period?.from) bFrom = String(b.params.period.from).slice(0, 10);
-    if (!bTo && b.params?.period?.to) bTo = String(b.params.period.to).slice(0, 10);
-    // Блоки без дат (legacy) — показываем
-    if (!bFrom && !bTo) return true;
-    // Сравниваем только дату (без времени)
-    const sFrom = (d.from || '').slice(0, 10);
-    const sTo = (d.to || '').slice(0, 10);
-    return bFrom === sFrom && bTo === sTo;
+    // Единственный критерий — метка цикла (params.cycle_id): блоки уже
+    // приходят отфильтрованными сервером по выбранному циклу. Здесь остаётся
+    // только проверка принадлежности главе «Адаптация».
+    return wz5IsAdaptationBlock(b);
   }
 
   // Реестр артефактов блока (что попадает в отчёт). Зеркало PART_LABELS
@@ -11800,6 +12367,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
   }
 
   async function wz5LoadAttachedBlocks() {
+    wz1RefreshCycleCounts();
     if (!state.well?.id) return;
     const list = $('wz5-attached-list');
     const cnt  = $('wz5-attached-count');
@@ -11809,7 +12377,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       // chapter='adaptation' на клиенте (изоляция глав: иначе утащим
       // segment_analysis главы Заказчик/Наблюдение).
       const kindsParam = ADAPT_UNIQUE_KINDS.concat(ADAPT_SHARED_KINDS).join(',');
-      const r = await fetch('/api/customer-daily/blocks?well_id=' + state.well.id + '&kinds=' + kindsParam);
+      const r = await fetch('/api/customer-daily/blocks?well_id=' + state.well.id + '&kinds=' + kindsParam + _wzCyc());
       const j = await r.json();
       // Изоляция периодов: показываем только блоки ТЕКУЩЕГО периода адаптации.
       // wz5IsCurrentPeriodBlock проверяет: kind + chapter + совпадение дат.
@@ -12434,7 +13002,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     if (!state.well?.id) return;
 
     try {
-      const r = await fetch('/api/customer-daily/blocks?well_id=' + state.well.id);
+      const r = await fetch('/api/customer-daily/blocks?well_id=' + state.well.id + _wzCyc());
       const j = await r.json();
       const blocks = j.blocks || [];
 
@@ -12510,7 +13078,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       return;
     }
     try {
-      const r = await fetch('/api/customer-daily/blocks?well_id=' + state.well.id);
+      const r = await fetch('/api/customer-daily/blocks?well_id=' + state.well.id + _wzCyc());
       const j = await r.json();
       const blocks = j.blocks || [];
       if (!blocks.length) {
@@ -12584,7 +13152,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     try {
       const [reports, blocksResp] = await Promise.all([
         fetch('/api/period-report/' + state.well.id + '/list').then(r => r.json()),
-        fetch('/api/customer-daily/blocks?well_id=' + state.well.id).then(r => r.json()),
+        fetch('/api/customer-daily/blocks?well_id=' + state.well.id + _wzCyc()).then(r => r.json()),
       ]);
       const list = Array.isArray(reports) ? reports : [];
       state.steps[7].data.availablePeriods = list;
@@ -12744,6 +13312,10 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       customer_periods: customerPeriods,
       sections: sectionsAtomic,
       period_report_ids: _selPeriodIds,
+      // Цикл обслуживания: в отчёт идут блоки только этого захода на скважину.
+      // Источник — выбор на шаге 1 (контекст всего мастера); селектор шага 5
+      // пишет в то же state.cycleId. Фолбэк — старое поле шага 5.
+      cycle_id: state.cycleId || state.steps[5].data.cycle_id || null,
       only_chapter,
       only_block_id,
       // Кэш PDF глав (только для полной сборки, only_chapter=null на backend
@@ -13150,6 +13722,8 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
 
     try {
       await loadWellMetadata(id);
+      // Цикл — ПЕРВЫМ: baseline-ы и блоки ниже читаются уже в его контексте.
+      await wz1LoadCycles();
       await wz3LoadExistingBaseline();  // подтягиваем утверждённый B2 если есть
       await wz4LoadExistingB1();        // подтягиваем утверждённый B1 (заказчика) если есть
       await wz5LoadCycles();            // циклы работ + активный период адаптации
@@ -13724,6 +14298,8 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
         pdf_endpoint:     '/api/adaptation-report/preview-pdf',
         pdf_only_chapter: 'period',
         get_well_id:      () => state.well?.id || null,
+        // Цикл исследования (шаг 1) — панель показывает только его блоки.
+        get_cycle_id:     () => state.cycleId || null,
         get_pdf_extra_body: _getPeriodDates,
       });
       console.log('[Step8] ChapterPanel initialized');
@@ -13869,7 +14445,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       if (!snap) return;
       const st = $('wz9-attach-status');
       try {
-        const resp = await fetch('/api/customer-daily/blocks', {
+        const resp = await fetch('/api/customer-daily/blocks' + _wzCycQ(), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -14005,7 +14581,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     let blocks = [];
     try {
       const kindsParam = PERIOD_UNIQUE_KINDS.concat(PERIOD_SHARED_KINDS).join(',');
-      const r = await fetch('/api/customer-daily/blocks?well_id=' + wellId + '&kinds=' + kindsParam);
+      const r = await fetch('/api/customer-daily/blocks?well_id=' + wellId + '&kinds=' + kindsParam + _wzCyc());
       const j = await r.json();
       blocks = (j.blocks || (Array.isArray(j) ? j : [])).filter(prIsCurrentReportBlock);
     } catch (e) { console.warn('delete-all fetch', e); alert('Ошибка загрузки блоков'); return; }
@@ -14032,7 +14608,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     if (!list) return;
     try {
       const kindsParam = PERIOD_UNIQUE_KINDS.concat(PERIOD_SHARED_KINDS).join(',');
-      const r = await fetch('/api/customer-daily/blocks?well_id=' + wellId + '&kinds=' + kindsParam);
+      const r = await fetch('/api/customer-daily/blocks?well_id=' + wellId + '&kinds=' + kindsParam + _wzCyc());
       if (!r.ok) throw new Error('Failed to load blocks');
       const j = await r.json();
       const allBlocks = j.blocks || (Array.isArray(j) ? j : []);
@@ -14303,7 +14879,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       }).then(r => r.json());
 
       // 2) baselines — для B1
-      const blReq = fetch('/api/adaptation-report/baselines?well_id=' + wellId)
+      const blReq = fetch('/api/adaptation-report/baselines?well_id=' + wellId + _wzCyc())
         .then(r => r.json()).catch(() => ({baselines: []}));
 
       // 3) reagent ИРВ
@@ -14343,7 +14919,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
       let histAdaptation = null;
       let _histAdaptBlock = null;  // для обновления snapshot
       try {
-        const adaptResp = await fetch('/api/customer-daily/blocks?well_id=' + wellId + '&kinds=adaptation_period_analysis');
+        const adaptResp = await fetch('/api/customer-daily/blocks?well_id=' + wellId + '&kinds=adaptation_period_analysis' + _wzCyc());
         const adaptJson = await adaptResp.json();
         const adaptBlocks = (adaptJson.blocks || []).filter(b => b.params?.chapter === 'adaptation');
         if (adaptBlocks.length) {
@@ -14537,7 +15113,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
 
     if (wellId) {
       try {
-        const resp = await fetch('/api/adaptation-report/baselines?well_id=' + wellId);
+        const resp = await fetch('/api/adaptation-report/baselines?well_id=' + wellId + _wzCyc());
         const j = await resp.json();
         const baselines = j.baselines || [];
         console.log('[PR-Eff] Loaded', baselines.length, 'baselines');
@@ -14826,7 +15402,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     $('pr-eff-attach')?.addEventListener('click', async () => {
       const st = $('pr-eff-status');
       try {
-        const resp = await fetch('/api/customer-daily/blocks', {
+        const resp = await fetch('/api/customer-daily/blocks' + _wzCycQ(), {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             well_id: state.well.id, kind: 'adaptation_effectiveness',
@@ -14928,7 +15504,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     // 2) ИСТОРИЧЕСКИЕ ЭТАПЫ из сохранённого блока адаптации (готовое в базе)
     let st = null;
     try {
-      const resp = await fetch('/api/customer-daily/blocks?well_id=' + wellId + '&kinds=adaptation_period_analysis');
+      const resp = await fetch('/api/customer-daily/blocks?well_id=' + wellId + '&kinds=adaptation_period_analysis' + _wzCyc());
       const j = await resp.json();
       const blocks = (j.blocks || (Array.isArray(j) ? j : [])).filter(b => (b.params && b.params.chapter) === 'adaptation');
       if (blocks.length) st = blocks[0].data_snapshot || {};
@@ -14941,7 +15517,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     let b1Obj = null, obsObj = null;
     if (wellId) {
       try {
-        const resp = await fetch('/api/adaptation-report/baselines?well_id=' + wellId);
+        const resp = await fetch('/api/adaptation-report/baselines?well_id=' + wellId + _wzCyc());
         const j = await resp.json();
         const baselines = j.baselines || [];
         const b1Raw = _prPickPinnedB1(baselines);
@@ -15069,7 +15645,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
     if (status) status.textContent = '⏳ Сохраняю…';
     try {
       const labels = (_prCmpSnapshot.targets || []).map(t => t.label).join(', ');
-      const resp = await fetch('/api/customer-daily/blocks', {
+      const resp = await fetch('/api/customer-daily/blocks' + _wzCycQ(), {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           well_id: wellId, kind: 'period_comparison',
@@ -16691,7 +17267,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
           data_snapshot: block.data_snapshot,
           in_report: true,
         };
-        await fetch('/api/customer-daily/blocks', {
+        await fetch('/api/customer-daily/blocks' + _wzCycQ(), {
           method: 'POST',
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify(blockForChapter)
@@ -16699,7 +17275,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
 
         // Отдельный блок ИРВ реагентов для главы «Периоды».
         if (irvBlock) {
-          await fetch('/api/customer-daily/blocks', {
+          await fetch('/api/customer-daily/blocks' + _wzCycQ(), {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({
@@ -16729,7 +17305,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
             if (segSnap) {
               const segFrom = segWidget.getPeriodFrom() || _prCurrentReport.period_start;
               const segTo = segWidget.getPeriodTo() || _prCurrentReport.period_end;
-              await fetch('/api/customer-daily/blocks', {
+              await fetch('/api/customer-daily/blocks' + _wzCycQ(), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -16758,7 +17334,7 @@ P тр мед=${fmt(s.p_tube_median)} · P лин мед=${fmt(s.p_line_median)}
         if (_prCmpSnapshot && _prCmpSnapshot.targets && _prCmpSnapshot.targets.length) {
           try {
             const labels = (_prCmpSnapshot.targets || []).map(t => t.label).join(', ');
-            await fetch('/api/customer-daily/blocks', {
+            await fetch('/api/customer-daily/blocks' + _wzCycQ(), {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({

@@ -484,6 +484,9 @@ class CustomDatesRequest(BaseModel):
     # документ (раздел «Отчёты за периоды», подразделы по каждому, хронологически).
     # Пусто/None → period-раздел не выводится. Имеет приоритет над period_report_id.
     period_report_ids: list[int] | None = None
+    # Цикл обслуживания (заход на скважину). Цикл открывается Наблюдением и
+    # владеет своими блоками всех глав. None → все блоки скважины (как раньше).
+    cycle_id: int | None = None
     # Кэширование PDF по главам (ускорение финальной сборки): при полной сборке
     # (only_chapter=None) главы, чей PDF уже закэширован и не устарел (см.
     # chapter_pdf_cache), подключаются через \includepdf вместо пересчёта.
@@ -618,10 +621,14 @@ def api_observation_intro(
 @router.get("/baselines")
 def api_baselines_list(
     well_id: int = Query(...),
+    cycle_id: int | None = Query(None, description="Фильтр по циклу обслуживания"),
     db: Session = Depends(get_db),
 ):
-    """Список baseline-ов для скважины."""
-    return {"well_id": well_id, "baselines": bsvc.list_baselines(db, well_id)}
+    """Список baseline-ов для скважины (cycle_id — только этого захода)."""
+    return {
+        "well_id": well_id,
+        "baselines": bsvc.list_baselines(db, well_id, cycle_id=cycle_id),
+    }
 
 
 class PeriodAnalysisRequest(BaseModel):
@@ -667,6 +674,11 @@ class BaselineCreateRequest(BaseModel):
     notes: str | None = None
     is_pinned: bool = False
     precomputed_stats: dict | None = None  # для source='observation'
+    cycle_id: int | None = None            # цикл исследования (шаг 1 мастера)
+    # Значения введены оператором вручную (архивные скважины без данных
+    # манометров). Метрики приходят в precomputed_stats; незаполненные
+    # остаются None и НЕ подставляются нулём.
+    is_manual: bool = False
 
 
 @router.post("/baselines")
@@ -691,6 +703,8 @@ def api_baseline_create(
             created_by=current_user,
             is_pinned=req.is_pinned,
             precomputed_stats=req.precomputed_stats,
+            cycle_id=req.cycle_id,
+            is_manual=req.is_manual,
         )
         return {"ok": True, "baseline": bl}
     except ValueError as e:
@@ -704,6 +718,7 @@ class ObservationBaselineRequest(BaseModel):
     name: str = "Этап наблюдения"
     notes: str | None = None
     is_pinned: bool = True
+    cycle_id: int | None = None            # цикл исследования (шаг 1 мастера)
 
 
 @router.post("/baselines/observation")
@@ -731,6 +746,7 @@ def api_baseline_observation(
             notes=req.notes,
             created_by=current_user,
             is_pinned=req.is_pinned,
+            cycle_id=req.cycle_id,
         )
         return {"ok": True, "baseline": bl}
     except ValueError as e:
@@ -1163,6 +1179,7 @@ def _build_pdf_response(
     period_section_no: str | None = None,
     period_report_id: int | None = None,
     period_report_ids: list[int] | None = None,
+    cycle_id: int | None = None,
     use_cached_chapters: bool = False,
     report_profile: str = "full",
     brief_segments: bool = True,
@@ -1291,6 +1308,8 @@ def _build_pdf_response(
             # Все period-блоки (всех отчётов); фильтр/группировка по
             # resolved_period_ids выполняется в _finalize_pdf_response.
             period_report_id=None,
+            # Цикл обслуживания: блоки чужих заходов на скважину в отчёт не идут.
+            cycle_id=cycle_id,
             report_profile=report_profile,
             brief_segments=brief_segments,
             report_lang=report_lang,
@@ -2241,6 +2260,7 @@ def preview_pdf_post(
         period_section_no=req.period_section_no,
         period_report_id=req.period_report_id,
         period_report_ids=req.period_report_ids,
+        cycle_id=req.cycle_id,
         use_cached_chapters=req.use_cached_chapters,
         report_profile=req.report_profile,
         brief_segments=req.brief_segments,

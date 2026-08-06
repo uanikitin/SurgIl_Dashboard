@@ -14,7 +14,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from sqlalchemy import text
+from sqlalchemy import or_ as sa_or, text
 from sqlalchemy.orm import Session
 
 from backend.models.customer_baseline import CustomerBaseline
@@ -619,14 +619,37 @@ def _detect_best_window(
 # CRUD baseline
 # ═══════════════════════════════════════════════════════════════════
 
-def list_baselines(db: Session, well_id: int) -> list[dict[str, Any]]:
-    """Список baseline-ов для скважины (закреплённые сверху)."""
-    rows = db.query(CustomerBaseline).filter(
+def list_baselines(
+    db: Session, well_id: int, cycle_id: int | None = None,
+) -> list[dict[str, Any]]:
+    """Список baseline-ов для скважины (закреплённые сверху).
+
+    cycle_id — цикл исследования. Задан → остаются только baseline-ы,
+    ЯВНО привязанные к этому циклу (customer_baseline.cycle_id), плюс тот,
+    что записан в well_service_cycle.baseline_id (B2 цикла).
+
+    По датам не фильтруем: циклы независимы и могут перекрываться
+    (напр. в одном цикле сравнивают 2024 и 2026 годы).
+    """
+    q = db.query(CustomerBaseline).filter(
         CustomerBaseline.well_id == well_id,
-    ).order_by(
+    )
+
+    if cycle_id is not None:
+        from backend.models.well_service_cycle import WellServiceCycle
+        cur = db.query(WellServiceCycle).filter(
+            WellServiceCycle.id == cycle_id,
+        ).first()
+        cond = CustomerBaseline.cycle_id == cycle_id
+        if cur is not None and cur.baseline_id:
+            cond = sa_or(cond, CustomerBaseline.id == cur.baseline_id)
+        q = q.filter(cond)
+
+    rows = q.order_by(
         CustomerBaseline.is_pinned.desc(),
         CustomerBaseline.created_at.desc(),
     ).all()
+
     return [_baseline_to_dict(b) for b in rows]
 
 
@@ -639,13 +662,20 @@ def save_baseline(
     created_by: str | None = None,
     is_pinned: bool = False,
     precomputed_stats: dict | None = None,
+    cycle_id: int | None = None,
+    is_manual: bool = False,
 ) -> dict[str, Any]:
     """Создать baseline: посчитать статистику и записать в БД.
 
     precomputed_stats (опционально) — готовый словарь с ключами
     q_total_avg/median, q_working_avg/median, p_wellhead_*, p_flowline_*,
-    dp_avg/median, shutdown_min_*, days_count. Используется для source='observation',
-    когда статистика считается на наших данных, а не на well_daily.
+    dp_avg/median, shutdown_min_*, purge_count, days_count. Используется для
+    source='observation', когда статистика считается на наших данных, а не
+    на well_daily.
+
+    is_manual=True — значения введены оператором вручную (архивные скважины
+    без данных манометров). Незаполненные метрики остаются None и НЕ
+    подставляются нулём.
     """
     well = db.query(Well).filter(Well.id == well_id).first()
     if not well:
@@ -684,13 +714,20 @@ def save_baseline(
         shutdown_min_total=stats.get("shutdown_min_total"),
         shutdown_min_avg=stats.get("shutdown_min_avg"),
         shutdown_days_count=stats.get("shutdown_days_count"),
+        purge_count=stats.get("purge_count"),
         notes=notes,
         created_by=created_by,
         is_pinned=is_pinned,
+        cycle_id=cycle_id,
+        is_manual=is_manual,
     )
     db.add(bl)
     db.commit()
     db.refresh(bl)
+    # B2, сохранённый этим путём (source='observation' с готовой статистикой),
+    # тоже должен стать точкой отсчёта своего цикла — иначе цикл остаётся без
+    # baseline_id и мастер берёт период наблюдения из чужого захода.
+    ensure_cycle_for_baseline(db, bl)
     return _baseline_to_dict(bl)
 
 
@@ -701,6 +738,7 @@ def save_observation_baseline(
     notes: str | None = None,
     created_by: str | None = None,
     is_pinned: bool = True,
+    cycle_id: int | None = None,
 ) -> dict[str, Any]:
     """Зафиксировать baseline на основании НАШИХ данных за этап наблюдения.
 
@@ -790,11 +828,91 @@ def save_observation_baseline(
         notes=notes,
         created_by=created_by,
         is_pinned=is_pinned,
+        cycle_id=cycle_id,
     )
     db.add(bl)
     db.commit()
     db.refresh(bl)
+
+    ensure_cycle_for_baseline(db, bl)
+
     return _baseline_to_dict(bl)
+
+
+def ensure_cycle_for_baseline(db: Session, bl: CustomerBaseline) -> int | None:
+    """
+    Наблюдение открывает цикл обслуживания.
+
+    Утвердили Наблюдение — появился цикл, к которому дальше относятся
+    Адаптация и Периоды. Перекрывающееся Наблюдение (переутверждение того же)
+    цикл не плодит: оно расширяет существующий и становится его точкой отсчёта.
+
+    Возвращает id цикла или None (не observation-baseline).
+    """
+    if bl.source != "observation":
+        return None
+
+    from backend.models.well_service_cycle import WellServiceCycle
+
+    # Циклы создаёт оператор явно (шаг 1 мастера). Если baseline уже привязан
+    # к циклу — просто фиксируем его как B2 этого цикла. Новый цикл НЕ создаём:
+    # циклы независимы, плодить их по факту утверждения Наблюдения нельзя.
+    if bl.cycle_id:
+        cyc = db.query(WellServiceCycle).filter(
+            WellServiceCycle.id == bl.cycle_id,
+        ).first()
+        if cyc is not None:
+            cyc.baseline_id = bl.id
+            db.commit()
+            return cyc.id
+        return None
+
+    last = (
+        db.query(WellServiceCycle)
+        .filter(WellServiceCycle.well_id == bl.well_id)
+        .order_by(WellServiceCycle.date_from.desc().nullslast())
+        .first()
+    )
+
+    # Перекрытие с НАБЛЮДЕНИЕМ последнего цикла → то же наблюдение,
+    # переутверждённое. Сравниваем именно с периодом наблюдения, а не с
+    # концом цикла: цикл открыт (date_to = NULL), и по его концу любое
+    # новое наблюдение выглядело бы перекрытием.
+    if last is not None:
+        prev_obs_to = None
+        if last.baseline_id:
+            prev = db.query(CustomerBaseline).filter(
+                CustomerBaseline.id == last.baseline_id,
+            ).first()
+            prev_obs_to = prev.period_to if prev else None
+        if prev_obs_to is None:
+            prev_obs_to = last.date_from
+
+        if prev_obs_to is not None and bl.period_from <= prev_obs_to:
+            last.baseline_id = bl.id
+            if last.date_from and bl.period_from < last.date_from:
+                last.date_from = bl.period_from
+            db.commit()
+            return last.id
+
+        # Новый заход на скважину — предыдущий цикл закрывается этой датой.
+        if last.date_to is None:
+            last.date_to = bl.period_from
+
+    cyc = WellServiceCycle(
+        well_id=bl.well_id,
+        baseline_id=bl.id,
+        title=f"Цикл {bl.period_from.year}",
+        equipment_installed_at=bl.period_from,
+        date_from=bl.period_from,
+        date_to=None,
+    )
+    db.add(cyc)
+    db.commit()
+    db.refresh(cyc)
+    log.info("Наблюдение #%s открыло цикл #%s (скв. well_id=%s)",
+             bl.id, cyc.id, bl.well_id)
+    return cyc.id
 
 
 def delete_baseline(db: Session, baseline_id: int) -> bool:
@@ -836,6 +954,7 @@ def _baseline_to_dict(bl: CustomerBaseline) -> dict[str, Any]:
     return {
         "id": bl.id,
         "well_id": bl.well_id,
+        "cycle_id": bl.cycle_id,
         "name": bl.name,
         "source": bl.source,
         "period_from": bl.period_from.isoformat() if bl.period_from else None,
@@ -854,6 +973,8 @@ def _baseline_to_dict(bl: CustomerBaseline) -> dict[str, Any]:
         "shutdown_min_total": bl.shutdown_min_total,
         "shutdown_min_avg": bl.shutdown_min_avg,
         "shutdown_days_count": bl.shutdown_days_count,
+        "purge_count": bl.purge_count,
+        "is_manual": bool(bl.is_manual),
         "notes": bl.notes,
         "created_at": bl.created_at.isoformat() if bl.created_at else None,
         "created_by": bl.created_by,

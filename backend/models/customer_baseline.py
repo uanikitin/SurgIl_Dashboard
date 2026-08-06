@@ -27,6 +27,14 @@ class CustomerBaseline(Base):
     source = Column(String(32), nullable=False, server_default="customer")
     # 'customer' / 'observation' / 'manual'
 
+    # Цикл исследования (независимый контейнер в рамках скважины).
+    # Принадлежность ЯВНАЯ: циклы могут перекрываться по датам, поэтому
+    # определять её по period_from нельзя. NULL — baseline вне циклов.
+    cycle_id = Column(
+        Integer, ForeignKey("well_service_cycle.id", ondelete="SET NULL"),
+        nullable=True, index=True,
+    )
+
     period_from = Column(Date, nullable=False)
     period_to = Column(Date, nullable=False)
 
@@ -47,6 +55,12 @@ class CustomerBaseline(Base):
     shutdown_min_total = Column(Float, nullable=True)
     shutdown_min_avg = Column(Float, nullable=True)
     shutdown_days_count = Column(Integer, nullable=True)
+
+    purge_count = Column(Integer, nullable=True)
+
+    # Значения введены оператором вручную (архивные скважины без данных
+    # манометров), а не измерены. Незаполненные метрики остаются NULL.
+    is_manual = Column(Boolean, nullable=False, server_default="false")
 
     notes = Column(Text, nullable=True)
     created_at = Column(DateTime, nullable=False, server_default=func.now())

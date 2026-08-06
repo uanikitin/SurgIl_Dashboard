@@ -2920,16 +2920,35 @@
 
     let html = '';
 
+    // Показатели введены оператором вручную (архивные скважины без данных
+    // манометров). Пометка обязательна и в HTML, и в PDF — нельзя выдавать
+    // ручной ввод за измерение.
+    const isManual = snap.is_manual === true;
+    if (isManual) {
+      html += `<div style="margin-bottom:8px; padding:6px 10px; background:#fffbeb;
+                           border-left:3px solid #f59e0b; border-radius:4px;
+                           font-size:0.85rem; color:#92400e;">
+        ✍️ <b>Показатели введены вручную</b> — данные манометров за период
+        отсутствуют. Значения взяты из стороннего отчёта; незаполненные
+        показатели отмечены «—».
+      </div>`;
+    }
+
     // ─── Intro / Period header ───
     if (on('intro')) {
       html += `<div style="margin-bottom:8px; padding:6px 10px; background:#f0f9ff;
                            border-left:3px solid #0284c7; border-radius:4px;
                            font-size:0.85rem; color:#0c4a6e;">
         Период: <b>${_escHtml(dFrom)}</b> → <b>${_escHtml(dTo)}</b> (${days} сут.)
-        <br>Источник: данные датчиков давления.
+        <br>Источник: ${isManual ? 'ручной ввод оператора (сторонний отчёт).'
+                                 : 'данные датчиков давления.'}
       </div>`;
       // Аналитический вводный абзац (паритет с .tex §3.4.N интро).
-      html += `<div style="font-size:0.85rem; color:#374151; margin-bottom:8px;">
+      html += isManual ? `<div style="font-size:0.85rem; color:#374151; margin-bottom:8px;">
+        За указанный период данные датчиков давления отсутствуют. Показатели режима
+        работы скважины внесены оператором вручную по стороннему отчёту; графики
+        динамики во времени не строятся.
+      </div>` : `<div style="font-size:0.85rem; color:#374151; margin-bottom:8px;">
         За указанный период по минутным данным датчиков давления (UniTool) выполнен
         анализ фактического режима работы скважины. Ниже приведены ключевые показатели
         режима, их сводные таблицы и графики динамики во времени.
@@ -3019,7 +3038,10 @@
         } else {
           // observation_analysis: полная таблица метрик и КИВ
           const utilPct = snap.utilization_pct;
-          const purgeCount = snap.purge_count ?? 0;
+          // Ручной ввод: не заполнено → «—», а не «0 продувок»
+          const purgeCount = isManual
+            ? (snap.purge_count ?? '—')
+            : (snap.purge_count ?? 0);
           const days = snap.days || 0;
 
           // Лид-ин перед таблицей (паритет с .tex «В таблице сведены…»).

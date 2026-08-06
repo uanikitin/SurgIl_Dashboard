@@ -167,28 +167,6 @@ def _duration_hours(dt_from: datetime, dt_to: datetime) -> float:
     return max((dt_to - dt_from).total_seconds() / 3600.0, 0)
 
 
-def _is_current_adaptation_period_block(params: dict, d_from, d_to) -> bool:
-    """Зеркало wz5IsCurrentPeriodBlock (adaptation_wizard.html:11251).
-
-    Блок главы «Адаптация» относится к ТЕКУЩЕМУ периоду, если даты в params
-    совпадают с периодом адаптации (сравнение по дате, без времени —
-    первые 10 символов ISO). Блоки без обеих дат (legacy) и случай
-    «период не задан» — пропускаем (видны всегда).
-
-    Нужно, чтобы состав главы в PDF совпадал с HTML (инвариант PARITY).
-    """
-    if not d_from or not d_to:
-        return True
-    p = params or {}
-    b_from = str(p.get("date_from") or "")[:10]
-    b_to = str(p.get("date_to") or "")[:10]
-    if not b_from and not b_to:
-        return True
-    s_from = (d_from.isoformat() if hasattr(d_from, "isoformat") else str(d_from))[:10]
-    s_to = (d_to.isoformat() if hasattr(d_to, "isoformat") else str(d_to))[:10]
-    return b_from == s_from and b_to == s_to
-
-
 def _convert_chart_to_chart_data(chart: dict | None) -> list[dict] | None:
     """Конвертирует snapshot.chart (column-arrays) в chart_data (row-objects).
 
@@ -1244,41 +1222,47 @@ def _percentile_rank(value: float, all_values: list[float], higher_is_better: bo
 
 
 def _score_candidates(cands: list[dict]) -> list[dict]:
-    """Ранжировать окна по максимальному Q_median.
+    """Ранжировать окна по Q_median × utilization.
 
-    Логика простая: оптимум = окно с наивысшим медианным дебитом.
-    Окна с CV > OPTIMAL_MAX_CV (резкие колебания) отбрасываются.
-    КИВ должен быть ≥ 70% (иначе окно содержит слишком много простоев).
+    Оптимум = окно с максимальным СТАБИЛЬНЫМ дебитом при высокой утилизации.
+    Окна с CV > OPTIMAL_MAX_CV (резкие колебания) штрафуются.
+    КИВ напрямую влияет на score: низкая утилизация = низкий score.
     """
     if not cands:
         return []
 
-    # Фильтрация по CV и КИВ (явные отсечки, а не мягкий штраф)
-    viable = [
+    # Убираем окна с явно невалидными данными
+    valid = [
         c for c in cands
-        if (c.get("cv_q") is not None and c["cv_q"] <= OPTIMAL_MAX_CV)
-        and (c.get("utilization_pct") is not None and c["utilization_pct"] >= 70)
+        if c.get("q_median") is not None and c["q_median"] > 0
+        and c.get("utilization_pct") is not None and c["utilization_pct"] > 0
     ]
-    # Если всё отсеклось — возвращаемся к исходному (с маяком в rationale)
-    source = viable if viable else cands
+    if not valid:
+        return []
 
-    # Назначим псевдо-score = нормализованный Q_median (0..1), чтобы UI продолжил
-    # отображать "Score", но на самом деле это просто ранг по Q.
-    qs = [c["q_median"] for c in source]
-    q_min = min(qs)
-    q_max = max(qs)
-    q_span = (q_max - q_min) or 1.0
-    for c in source:
-        c["score"] = (c["q_median"] - q_min) / q_span
-        # Заполняем rank-поля на всякий случай (используются в UI/PDF)
-        c["rank_q"] = c["score"]
+    # Composite score: Q × утилизация × штраф за нестабильность
+    for c in valid:
+        util_factor = c["utilization_pct"] / 100.0  # 0..1
+        # Штраф за высокий CV: если CV > OPTIMAL_MAX_CV, штраф растёт
+        cv = c.get("cv_q", 0) or 0
+        stability_factor = max(0.3, 1.0 - cv / (OPTIMAL_MAX_CV * 2))
+        # Итоговый score = Q_median × utilization × stability
+        c["composite_score"] = c["q_median"] * util_factor * stability_factor
+
+    # Нормализуем в диапазон 0..1 для UI
+    scores = [c["composite_score"] for c in valid]
+    s_min, s_max = min(scores), max(scores)
+    s_span = (s_max - s_min) or 1.0
+    for c in valid:
+        c["score"] = (c["composite_score"] - s_min) / s_span
+        c["rank_q"] = c["q_median"] / max(cc["q_median"] for cc in valid)
         c["rank_stability"] = 1.0 - min(1.0, c.get("cv_q", 0) / OPTIMAL_MAX_CV)
-        c["rank_utilization"] = (c.get("utilization_pct") or 0) / 100.0
+        c["rank_utilization"] = c["utilization_pct"] / 100.0
         c["rank_purge"] = 1.0 if (c.get("purge_freq_per_day") or 0) == 0 else 0.0
 
-    # Сортировка по убыванию Q_median
-    source.sort(key=lambda x: x["q_median"], reverse=True)
-    return source
+    # Сортировка по composite_score (Q × utilization × stability)
+    valid.sort(key=lambda x: x["composite_score"], reverse=True)
+    return valid
 
 
 def detect_optimal_windows(
@@ -1996,9 +1980,18 @@ def _stats_from_observation_snapshot(
     ]):
         return None
 
+    # Ручной ввод (архивные скважины без данных манометров): незаполненная
+    # метрика — это «неизвестно», а не «ноль». Для снапшотов, посчитанных по
+    # датчикам, поведение остаётся прежним (0 как раньше).
+    is_manual = bool(snap.get("is_manual"))
+
     # Конвертируем shutdown_min_total → downtime_hours
-    sd_min = snap.get("shutdown_min_total") or 0
-    downtime_hours = float(sd_min) / 60.0 if sd_min else 0.0
+    sd_min = snap.get("shutdown_min_total")
+    if sd_min is None and is_manual:
+        downtime_hours = None
+    else:
+        sd_min = sd_min or 0
+        downtime_hours = float(sd_min) / 60.0 if sd_min else 0.0
 
     # working_hours из snapshot или расчёт из duration_days и utilization_pct
     working_hours = snap.get("working_hours")
@@ -2008,6 +2001,9 @@ def _stats_from_observation_snapshot(
         util = snap.get("utilization_pct")
         if util is not None and duration_hours > 0:
             working_hours = duration_hours * util / 100.0
+        elif downtime_hours is None:
+            # Нет ни простоя, ни КИВ — считать нечего, не выдумываем 100%
+            working_hours = None
         else:
             working_hours = max(0, duration_hours - downtime_hours)
 
@@ -2041,9 +2037,9 @@ def _stats_from_observation_snapshot(
         "downtime_hours": downtime_hours,
         "hours_with_data": snap.get("hours_with_data") or int(duration_h),
         "utilization_pct": snap.get("utilization_pct"),
-        # События
-        "purge_count": snap.get("purge_count") or 0,
-        "reagent_count": snap.get("reagent_count") or 0,
+        # События (для ручного ввода None = «не заполнено», не «ноль продувок»)
+        "purge_count": snap.get("purge_count") if is_manual else (snap.get("purge_count") or 0),
+        "reagent_count": snap.get("reagent_count") if is_manual else (snap.get("reagent_count") or 0),
         "reagent_qty": snap.get("reagent_qty") or 0.0,
         "reagent_stats": snap.get("reagent_stats") or [],
         # Тренды (из snapshot, если есть)
@@ -2132,9 +2128,11 @@ def build_comparison(obs: dict, adapt: dict) -> dict[str, Any]:
         "delta_utilization_pct": _delta(
             adapt["utilization_pct"], obs["utilization_pct"],
         ),
-        # События
-        "delta_purge_count": adapt["purge_count"] - obs["purge_count"],
-        "delta_reagent_count": adapt["reagent_count"] - obs["reagent_count"],
+        # События (None-safe: метрика может быть не заполнена — ручной ввод)
+        "delta_purge_count": _delta(adapt.get("purge_count"), obs.get("purge_count")),
+        "delta_reagent_count": _delta(
+            adapt.get("reagent_count"), obs.get("reagent_count"),
+        ),
     }
 
 
@@ -2457,8 +2455,10 @@ def generate_conclusions(
                 )
 
     # Продувки — чем меньше, тем лучше для скважины и реагента
-    dpurge = comparison["delta_purge_count"]
-    if dpurge < 0:
+    dpurge = comparison.get("delta_purge_count")
+    if dpurge is None:
+        pass  # метрика не заполнена — вывод о продувках не делаем
+    elif dpurge < 0:
         out.append(
             f"Количество продувок уменьшилось на {abs(dpurge)} — "
             f"положительный признак эффективности реагента."
@@ -3516,6 +3516,10 @@ def collect_report_data(
     # только period-блоки этого сохранённого отчёта (params.period_report_id).
     # None → все period-блоки скважины (обратная совместимость).
     period_report_id: int | None = None,
+    # cycle_id — цикл обслуживания (заход на скважину). Цикл открывается
+    # Наблюдением и владеет своими блоками всех глав. Задан → в отчёт идут
+    # только блоки этого цикла. None → все блоки скважины (как было раньше).
+    cycle_id: int | None = None,
     # report_profile — "full" (по умолчанию, поведение не меняется) | "brief"
     # (сокращённый отчёт): гасит текстовые описания/методики в period-блоках
     # (sensor_customer_comparison / segment_analysis / pressure_spectrum),
@@ -3997,7 +4001,7 @@ def collect_report_data(
     try:
         from backend.services import customer_daily_service as csvc
         csvc.ensure_blocks_table(db)
-        _early_blocks = csvc.get_blocks_for_report(db, well.id)
+        _early_blocks = csvc.get_blocks_for_report(db, well.id, cycle_id=cycle_id)
     except Exception:
         log.warning("Early blocks fetch failed for well %s, will use live calculation", well.id)
 
@@ -4221,6 +4225,9 @@ def collect_report_data(
     # Используем _early_blocks, уже загруженные выше (для snapshot obs_stats).
     blocks: list[dict] = _early_blocks
 
+    # Изоляция главы «Адаптация» — ТОЛЬКО по метке цикла (params.cycle_id),
+    # она применяется в get_blocks_for_report. Никаких фильтров по датам.
+
     for b in blocks:
         p = b.get("params") or {}
         snap = b.get("data_snapshot") or {}
@@ -4314,11 +4321,7 @@ def collect_report_data(
                     "suffix_note":   p.get("suffix_note") or "",
                 })
             elif p.get("chapter") == "adaptation":
-                # Сегментный анализ для главы Адаптация.
-                # Изоляция периодов: в главу идут только блоки ТЕКУЩЕГО периода
-                # адаптации — как в HTML (wz5IsCurrentPeriodBlock).
-                if not _is_current_adaptation_period_block(p, adapt_from, adapt_to):
-                    continue
+                # Сегментный анализ для главы Адаптация
                 adaptation_blocks.append({
                     "block_id":      b.get("id"),
                     "well_id":       well.id,
@@ -4393,9 +4396,6 @@ def collect_report_data(
                     "suffix_note":   p.get("suffix_note") or "",
                 })
             elif p.get("chapter") == "adaptation":
-                # Изоляция периодов — см. wz5IsCurrentPeriodBlock в HTML.
-                if not _is_current_adaptation_period_block(p, adapt_from, adapt_to):
-                    continue
                 adaptation_blocks.append({
                     "block_id":      b.get("id"),
                     "well_id":       well.id,
@@ -4486,12 +4486,6 @@ def collect_report_data(
             _eff_target = (period_blocks
                            if p.get("chapter") == "period"
                            else adaptation_blocks)
-            # Изоляция периодов — только для главы «Адаптация» (как в HTML,
-            # wz5IsCurrentPeriodBlock). period_blocks изолируются отдельно,
-            # по params.period_report_id — их фильтровать здесь нельзя.
-            if (_eff_target is adaptation_blocks
-                    and not _is_current_adaptation_period_block(p, adapt_from, adapt_to)):
-                continue
             _eff_target.append({
                 "block_id":      b.get("id"),
                 "well_id":       well.id,
@@ -4548,9 +4542,6 @@ def collect_report_data(
             elif p.get("chapter") == "works":
                 works_blocks.append(block_data)
             else:
-                # Изоляция периодов — см. wz5IsCurrentPeriodBlock в HTML.
-                if not _is_current_adaptation_period_block(p, adapt_from, adapt_to):
-                    continue
                 adaptation_blocks.append(block_data)
 
     # ── Автогенерация chapter_intro, если пользователь не создал свой ──
@@ -5381,6 +5372,9 @@ def _add_formatted_fields(stage: dict) -> dict:
     stage["utilization_pct_fmt"] = _fmt_num(stage.get("utilization_pct"), 1)
     stage["downtime_loss_fmt"] = _fmt_num(stage.get("downtime_loss"), 2)
     stage["reagent_qty_fmt"] = _fmt_num(stage.get("reagent_qty"), 1)
+    # Счётчики: None (метрика не заполнена при ручном вводе) → «---», не «0»
+    stage["purge_count_fmt"] = _fmt_num(stage.get("purge_count"), 0)
+    stage["reagent_count_fmt"] = _fmt_num(stage.get("reagent_count"), 0)
 
     # Описание этапа (из well_status.note) — экранируем
     if stage.get("description"):
@@ -5436,10 +5430,18 @@ def _format_comparison(comparison: dict) -> dict:
         comparison.get("delta_utilization_pct"), 1,
     )
 
-    dpurge = comparison.get("delta_purge_count", 0)
-    out["delta_purge_count_fmt"] = f"{dpurge:+d}" if dpurge else "0"
-    dreag = comparison.get("delta_reagent_count", 0)
-    out["delta_reagent_count_fmt"] = f"{dreag:+d}" if dreag else "0"
+    # None = метрика не заполнена → «---», а не «0» (ноль = «изменений нет»)
+    def _fmt_count_delta(v):
+        if v is None:
+            return "---"
+        return f"{int(v):+d}" if v else "0"
+
+    out["delta_purge_count_fmt"] = _fmt_count_delta(
+        comparison.get("delta_purge_count"),
+    )
+    out["delta_reagent_count_fmt"] = _fmt_count_delta(
+        comparison.get("delta_reagent_count"),
+    )
     return out
 
 
@@ -7839,7 +7841,12 @@ def _format_observation_block(b: dict, *, render_charts: bool = True,
         p = raw_p or {}
 
     parts = p.get("parts") or {}
+    # Ручной ввод: незаполненная метрика = «неизвестно» («---»), не ноль.
+    # Для снапшотов по датчикам поведение прежнее.
+    obs_is_manual = bool(snap.get("is_manual"))
     sd_min = snap.get("shutdown_min_total") or snap.get("downtime_hours", 0) * 60 or 0
+    if obs_is_manual and snap.get("shutdown_min_total") is None:
+        sd_min = None
 
     # ═══ Fallback-геттеры для поддержки v1 (_avg) и v2 (_mean) форматов ═══
     # Snapshot может приходить с разными именами полей:
@@ -7914,8 +7921,11 @@ def _format_observation_block(b: dict, *, render_charts: bool = True,
     # Дополнительные поля с fallback (v1 → v2)
     days = snap.get("days") or snap.get("duration_days") or p.get("days") or 0
     utilization_pct = _get("utilization_pct")
-    purge_count = _get("purge_count", "purge_count_total") or 0
-    reagent_count = snap.get("reagent_count") or 0
+    purge_count = _get("purge_count", "purge_count_total")
+    reagent_count = snap.get("reagent_count")
+    if not obs_is_manual:
+        purge_count = purge_count or 0
+        reagent_count = reagent_count or 0
     working_hours = _get("working_hours", "downtime_hours")  # fallback на инверсию
 
     return {
@@ -7938,11 +7948,17 @@ def _format_observation_block(b: dict, *, render_charts: bool = True,
         "p_flowline_median_fmt":_fmt_num(p_flowline_median, 2),
         "dp_avg_fmt":           _fmt_num(dp_avg,    2),
         "dp_median_fmt":        _fmt_num(dp_median, 2),
-        "shutdown_min_total":   int(sd_min) if sd_min else 0,
-        "shutdown_hours_fmt":   _fmt_num((sd_min or 0) / 60.0, 1),
+        "shutdown_min_total":   (
+            "---" if sd_min is None else (int(sd_min) if sd_min else 0)
+        ),
+        "shutdown_hours_fmt":   (
+            "---" if sd_min is None else _fmt_num(sd_min / 60.0, 1)
+        ),
         "utilization_pct_fmt":  _fmt_num(utilization_pct, 1),
-        "purge_count":          purge_count,
-        "reagent_count":        reagent_count,
+        "purge_count":          _fmt_num(purge_count, 0) if obs_is_manual else purge_count,
+        "reagent_count":        _fmt_num(reagent_count, 0) if obs_is_manual else reagent_count,
+        # Пометка «введено вручную» — обязательна в HTML и PDF (PARITY)
+        "is_manual":            obs_is_manual,
         # Графики — только если часть включена в params.parts
         "chart_pressures":      chart_pressures,
         "chart_dp":             chart_dp,

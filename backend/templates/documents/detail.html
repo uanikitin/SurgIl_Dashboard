@@ -104,6 +104,11 @@
         <a href="/static/{{ doc.pdf_filename }}" download class="btn" style="display:inline-flex; align-items:center; gap:6px;">
           ⬇️ Скачать
         </a>
+        {% if doc.doc_type and doc.doc_type.code in ("reagent_expense", "reagent_dosing_monthly") %}
+          <a href="/documents/{{ doc.id }}/download.docx" class="btn" style="display:inline-flex; align-items:center; gap:6px;">
+            📝 DOCX
+          </a>
+        {% endif %}
         <span style="border-left:1px solid #ddd; margin:0 8px;"></span>
         <button type="button" class="btn" onclick="openSendTelegramModal()" style="display:inline-flex; align-items:center; gap:6px;">
           📲 Telegram

@@ -153,10 +153,17 @@
   <section style="margin:16px 0;">
     <h3 style="margin:0 0 10px;">Акты и счета-фактуры</h3>
     {% if docs %}
-    <div style="margin-bottom:8px;">
+    <div style="margin-bottom:8px;display:flex;align-items:center;gap:8px;">
       <button type="button" onclick="faBulkDelete()"
               style="padding:5px 12px;background:#dc2626;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:13px;">
         🗑 Удалить выбранные</button>
+      <button type="button" id="fa-save-btn" onclick="faShowSaveModal()" disabled
+              style="padding:5px 12px;background:#059669;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:13px;opacity:.5;">
+        📁 Сохранить в папку</button>
+      <button type="button" id="fa-excel-btn" onclick="faExportExcel()" disabled
+              style="padding:5px 12px;background:#2563eb;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:13px;opacity:.5;">
+        📊 Выгрузить в Excel</button>
+      <span id="fa-sel-count" style="color:#6b7280;font-size:12px;"></span>
     </div>
     <table style="width:100%;border-collapse:collapse;font-size:13px;">
       <thead><tr style="background:#f3f4f6;text-align:left;">
@@ -212,6 +219,40 @@
     <p style="color:#6b7280;">Пока ничего нет.</p>
     {% endif %}
   </section>
+
+  {# ── Модалка «Сохранить в папку» (мультивыбор) ── #}
+  <style>
+    .fa-modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.45);display:none;z-index:60;}
+    .fa-modal{position:fixed;top:8vh;left:50%;transform:translateX(-50%);width:min(560px,94vw);
+      background:#fff;border-radius:12px;padding:18px;box-shadow:0 10px 40px rgba(0,0,0,.25);z-index:61;display:none;
+      max-height:82vh;overflow-y:auto;}
+  </style>
+  <div id="fa-save-bg" class="fa-modal-bg" onclick="faHideSaveModal()"></div>
+  <div id="fa-save-modal" class="fa-modal">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+      <h3 style="margin:0;">📁 Сохранить в папку</h3>
+      <button onclick="faHideSaveModal()" style="background:none;border:none;font-size:20px;cursor:pointer;color:#6b7280;">×</button>
+    </div>
+    <div id="fa-save-form">
+      <p id="fa-save-count-line" style="font-size:13px;color:#374151;margin:0 0 10px;"></p>
+      <label style="font-size:14px;color:#374151;">Папка назначения:</label>
+      <div style="display:flex;gap:8px;margin:8px 0;">
+        <input type="text" id="fa-save-path" placeholder="/mnt/backup/акты" value=""
+               style="flex:1;padding:10px;border:1px solid #d1d5db;border-radius:8px;font-size:14px;">
+        <button onclick="faBrowseFolder()" style="padding:10px 14px;background:#6366f1;color:#fff;border:none;border-radius:8px;cursor:pointer;white-space:nowrap;">📂 Обзор</button>
+      </div>
+      <div id="fa-folder-browser" style="display:none;border:1px solid #e5e7eb;border-radius:8px;margin-bottom:12px;max-height:200px;overflow-y:auto;"></div>
+      <p style="font-size:12px;color:#6b7280;margin:0 0 14px;">
+        Файлы: <code>&lt;номер документа&gt;.pdf</code> (+ .docx, если уже был сгенерирован). PDF генерируется при необходимости.</p>
+      <button onclick="faRunSave()" style="padding:10px 20px;background:#059669;color:#fff;border:none;border-radius:8px;cursor:pointer;font-size:14px;">
+        Сохранить</button>
+    </div>
+    <div id="fa-save-progress" style="display:none;text-align:center;padding:30px 0;">
+      <div style="font-size:24px;">⏳</div>
+      <div style="margin-top:8px;color:#6b7280;">Сохраняю...</div>
+    </div>
+    <div id="fa-save-result" style="display:none;"></div>
+  </div>
 
   {# ── Прайс ── #}
   <section style="margin:16px 0;padding:16px;border:1px solid #e5e7eb;border-radius:10px;">
@@ -432,6 +473,36 @@
         +'</tr>';
     }
     usdRateInput && usdRateInput.addEventListener('input', function(){ if(window._lastCatalogData) renderSummary(window._lastCatalogData); });
+    // Подсказка «продолжить/прекратить»: сверка с составом Оптимизации следующего
+    // месяца (ТЗ docs/tz/TZ_work_termination_control.md §3). Ничего не блокирует.
+    function faNpBadge(np, checked){
+      if(!np) return '';
+      var main;
+      if(np.status === 'stop'){
+        main = checked
+          ? '<span style="color:#047857;">✅ верно: в следующем месяце скважины нет в Оптимизации</span>'
+          : '<span style="color:#b45309;">⚠️ в следующем месяце скважины нет в Оптимизации — вероятно, нужно «прекратить»</span>';
+      } else if(np.status === 'continue'){
+        main = checked
+          ? '<span style="color:#b45309;">⚠️ но в следующем месяце скважина снова в Оптимизации</span>'
+          : '<span style="color:#047857;">✅ верно: работы продолжаются в следующем месяце</span>';
+      } else {
+        main = '<span style="color:#6b7280;">❓ данных за следующий месяц пока нет</span>';
+      }
+      var info = '';
+      if(np.other_stage_active){
+        info += ' <span style="color:#6b7280;">ℹ️ осталась в '
+          + (np.other_stage_active === 'adaptation' ? 'Адаптации' : 'Наблюдении') + '</span>';
+      }
+      if(np.returned_in){
+        info += ' <span style="color:#6b7280;">ℹ️ вернулась в Оптимизацию в '+esc(np.returned_in)+'</span>';
+      }
+      return '<div style="font-size:11px;margin:1px 0 3px 22px;">'+main+info+'</div>';
+    }
+    window.faNpUpdate = function(well, checked){
+      var box = document.getElementById('fa-np-'+well);
+      if(box) box.innerHTML = faNpBadge((window._faNextPeriod||{})[well], checked);
+    };
     function renderDecisions(data){
       warnBox.innerHTML = (data.warnings && data.warnings.length)
         ? '<div style="background:#fef3c7;color:#92400e;border-radius:8px;padding:8px;margin-bottom:8px;font-size:13px;">⚠ '+data.warnings.map(esc).join('<br>⚠ ')+'</div>' : '';
@@ -444,10 +515,17 @@
       // Оптимизация — продолжить / прекратить
       if(opts.length){
         optBlock.style.display='block';
+        window._faNextPeriod = {};
+        opts.forEach(function(c){ window._faNextPeriod[c.well] = c.next_period || null; });
         optRows.innerHTML = opts.map(function(c){
-          return '<label style="display:block;padding:2px 0;border-top:1px solid #f1f5f9;">'
-            + '<input type="checkbox" name="stop_'+esc(c.well)+'"'+(stopSet[c.well]?' checked':'')+'> '
-            + '<b>скв '+esc(c.well)+'</b> '+esc(c.period)+' ('+c.days+' сут) — <b>прекратить</b> (иначе продолжить)</label>';
+          var w = esc(c.well);
+          return '<div style="padding:2px 0;border-top:1px solid #f1f5f9;">'
+            + '<label style="display:block;">'
+            + '<input type="checkbox" name="stop_'+w+'"'+(stopSet[c.well]?' checked':'')
+            + ' onchange="faNpUpdate(\''+w+'\',this.checked)"> '
+            + '<b>скв '+w+'</b> '+esc(c.period)+' ('+c.days+' сут) — <b>прекратить</b> (иначе продолжить)</label>'
+            + '<div id="fa-np-'+w+'">'+faNpBadge(c.next_period, !!stopSet[c.well])+'</div>'
+            + '</div>';
         }).join('');
       } else { optBlock.style.display='none'; optRows.innerHTML=''; }
       // Адаптация — эффективность (пункты договора + гибкие галочки)
@@ -511,10 +589,135 @@
           .then(function(data){ if(data) renderDecisions(data); })
           .catch(function(){});
       }
-      frame.src = '/documents/financial-acts/'+id+'/download.pdf';
+      // ?t=… — cache-bust: без него браузер показывает свою старую копию PDF
+      // после пересборки акта (URL не меняется).
+      frame.src = '/documents/financial-acts/'+id+'/download.pdf?t='+Date.now();
     };
     window.faToggleAll = function(src){
       document.querySelectorAll('.fa-bulk-cb').forEach(function(cb){ cb.checked = src.checked; });
+      faUpdateSelCount();
+    };
+    function faUpdateSelCount(){
+      var n = document.querySelectorAll('.fa-bulk-cb:checked').length;
+      var countEl = document.getElementById('fa-sel-count');
+      var btn = document.getElementById('fa-save-btn');
+      var excelBtn = document.getElementById('fa-excel-btn');
+      if(countEl) countEl.textContent = n ? ('Выбрано: '+n) : '';
+      if(btn){ btn.disabled = !n; btn.style.opacity = n ? '1' : '.5'; }
+      if(excelBtn){ excelBtn.disabled = !n; excelBtn.style.opacity = n ? '1' : '.5'; }
+    }
+    window.faExportExcel = function(){
+      var ids = Array.prototype.slice.call(document.querySelectorAll('.fa-bulk-cb:checked'))
+        .map(function(cb){ return parseInt(cb.value, 10); });
+      if(!ids.length){ alert('Не выбрано ни одного документа'); return; }
+      fetch('/documents/financial-acts/export-excel', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({doc_ids: ids})
+      })
+        .then(function(r){ if(!r.ok) return r.text().then(function(t){ throw new Error(t); }); return r.blob(); })
+        .then(function(blob){
+          var url = window.URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url; a.download = 'financial_acts.xlsx';
+          document.body.appendChild(a); a.click(); a.remove();
+          window.URL.revokeObjectURL(url);
+        })
+        .catch(function(e){ alert('Ошибка выгрузки: '+e.message); });
+    };
+    document.addEventListener('change', function(e){
+      if(e.target.classList && e.target.classList.contains('fa-bulk-cb')) faUpdateSelCount();
+    });
+    // ─── Сохранить в папку (мультивыбор) ───
+    window.faShowSaveModal = function(){
+      var ids = Array.prototype.slice.call(document.querySelectorAll('.fa-bulk-cb:checked'));
+      if(!ids.length){ alert('Не выбрано ни одного документа'); return; }
+      document.getElementById('fa-save-count-line').textContent = 'Выбрано документов: '+ids.length;
+      document.getElementById('fa-save-form').style.display = 'block';
+      document.getElementById('fa-save-progress').style.display = 'none';
+      document.getElementById('fa-save-result').style.display = 'none';
+      document.getElementById('fa-folder-browser').style.display = 'none';
+      document.getElementById('fa-save-bg').style.display = 'block';
+      document.getElementById('fa-save-modal').style.display = 'block';
+    };
+    window.faHideSaveModal = function(){
+      document.getElementById('fa-save-bg').style.display = 'none';
+      document.getElementById('fa-save-modal').style.display = 'none';
+    };
+    window.faBrowseFolder = function(startPath){
+      var browser = document.getElementById('fa-folder-browser');
+      var path = startPath || document.getElementById('fa-save-path').value || '/';
+      fetch('/documents/financial-acts/browse?path='+encodeURIComponent(path))
+        .then(function(r){ if(!r.ok) throw new Error('Ошибка обзора папок'); return r.json(); })
+        .then(function(data){
+          var html = '<div style="padding:8px;background:#f8fafc;border-bottom:1px solid #e5e7eb;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">'
+            + '<span style="font-size:12px;color:#6b7280;">📂</span>'
+            + '<code style="font-size:12px;flex:1;overflow:hidden;text-overflow:ellipsis;">'+esc(data.current)+'</code>'
+            + '<button onclick="faSelectFolder(\''+data.current.replace(/'/g,"\\'")+'\')" style="padding:4px 10px;font-size:11px;background:#059669;color:#fff;border:none;border-radius:4px;cursor:pointer;">Выбрать</button>'
+            + '</div><div style="padding:6px;">';
+          if(data.parent){
+            html += '<div onclick="faBrowseFolder(\''+data.parent.replace(/'/g,"\\'")+'\')" style="padding:6px 8px;cursor:pointer;border-radius:4px;font-size:13px;">⬆️ <span style="color:#6b7280;">..</span></div>';
+          }
+          data.dirs.forEach(function(d){
+            html += '<div onclick="faBrowseFolder(\''+d.path.replace(/'/g,"\\'")+'\')" style="padding:6px 8px;cursor:pointer;border-radius:4px;font-size:13px;">📁 '+esc(d.name)+'</div>';
+          });
+          if(!data.dirs.length && !data.parent){
+            html += '<div style="padding:10px;color:#9ca3af;font-size:13px;">Пустая папка</div>';
+          }
+          html += '</div>';
+          browser.innerHTML = html;
+          browser.style.display = 'block';
+        })
+        .catch(function(e){
+          browser.innerHTML = '<div style="padding:12px;color:#dc2626;font-size:13px;">Ошибка: '+esc(e.message)+'</div>';
+          browser.style.display = 'block';
+        });
+    };
+    window.faSelectFolder = function(path){
+      document.getElementById('fa-save-path').value = path;
+      document.getElementById('fa-folder-browser').style.display = 'none';
+    };
+    window.faRunSave = function(){
+      var path = document.getElementById('fa-save-path').value.trim();
+      if(!path){ alert('Укажите путь к папке'); return; }
+      var ids = Array.prototype.slice.call(document.querySelectorAll('.fa-bulk-cb:checked'))
+        .map(function(cb){ return parseInt(cb.value, 10); });
+      if(!ids.length){ alert('Не выбрано ни одного документа'); return; }
+      document.getElementById('fa-save-form').style.display = 'none';
+      document.getElementById('fa-save-progress').style.display = 'block';
+      fetch('/documents/financial-acts/export-selected', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({path: path, doc_ids: ids})
+      })
+        .then(function(r){ if(!r.ok) return r.text().then(function(t){ throw new Error(t); }); return r.json(); })
+        .then(function(data){
+          document.getElementById('fa-save-progress').style.display = 'none';
+          var resBox = document.getElementById('fa-save-result');
+          resBox.style.display = 'block';
+          var html = '<div style="margin-bottom:10px;"><b>Путь:</b> <code>'+esc(data.base_path)+'</code></div>';
+          html += '<div style="margin-bottom:10px;color:#166534;">✅ Сохранено: '+data.exported.length+'</div>';
+          if(data.exported.length){
+            html += '<ul style="font-size:12px;color:#374151;margin:0 0 10px;padding-left:18px;">'
+              + data.exported.map(function(e){ return '<li>'+esc(e.doc_number)+(e.docx ? ' (pdf+docx)' : ' (pdf)')+'</li>'; }).join('')
+              + '</ul>';
+          }
+          if(data.errors.length){
+            html += '<div style="color:#b91c1c;margin-bottom:6px;">⚠ Ошибки: '+data.errors.length+'</div>';
+            html += '<ul style="font-size:12px;color:#991b1b;margin:0;padding-left:18px;">'
+              + data.errors.map(function(e){ return '<li>'+esc(e.doc_number)+': '+esc(e.error)+'</li>'; }).join('')
+              + '</ul>';
+          }
+          html += '<button onclick="faHideSaveModal()" style="margin-top:14px;padding:8px 16px;background:#374151;color:#fff;border:none;border-radius:6px;cursor:pointer;">Закрыть</button>';
+          resBox.innerHTML = html;
+        })
+        .catch(function(e){
+          document.getElementById('fa-save-progress').style.display = 'none';
+          var resBox = document.getElementById('fa-save-result');
+          resBox.style.display = 'block';
+          resBox.innerHTML = '<div style="color:#dc2626;">Ошибка: '+esc(e.message)+'</div>'
+            + '<button onclick="faHideSaveModal()" style="margin-top:14px;padding:8px 16px;background:#374151;color:#fff;border:none;border-radius:6px;cursor:pointer;">Закрыть</button>';
+        });
     };
     window.faBulkDelete = function(){
       var ids = Array.prototype.slice.call(document.querySelectorAll('.fa-bulk-cb:checked'))

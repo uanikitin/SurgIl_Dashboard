@@ -6,14 +6,15 @@
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+import re
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote
 from calendar import monthrange
 from io import BytesIO
 
 import sqlalchemy as sa
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, Body, Depends, Form, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -22,12 +23,13 @@ from backend.web.templates import templates, base_context
 from backend.documents.models import Document, DocumentItem, DocumentType
 from backend.documents.generator import DocumentGenerator
 from backend.documents.services.financial_act import (
-    build_financial_act, get_well_catalog, create_invoice_from_act, _DEFAULT_SIGS,
+    build_financial_act, get_well_catalog, create_invoice_from_act, _DEFAULT_SIGS, VAT_RATE,
 )
 from backend.models.reagent_catalog import ReagentCatalog
 from backend.models.wells import Well
 from backend.models.well_status import WellStatus
 from backend.models.act_signatory import ActSignatory, SIDE_CONTRACTOR, SIDE_CUSTOMER
+from backend.services.doc_control_service import browse_directories, export_documents_by_ids
 
 router = APIRouter()
 
@@ -284,8 +286,12 @@ async def financial_act_rebuild(doc_id: int, request: Request, db: Session = Dep
         }
     # оптимизация: продолжить (по умолч.) / прекратить (stop_<well> отмечен)
     stop_opt = [w for w in opt_wells if form.get(f"stop_{w}") is not None]
-    # адаптация: mode="4.3.2" (Неэффективна) → тоже прекратить
-    stop_adapt = [w for w in adapt_wells if decisions.get(w, {}).get("mode") == "4.3.2"]
+    # адаптация: mode="4.3.2" (Неэффективна) → тоже прекратить, НО только если у
+    # скважины нет строки Оптимизации: там решение задаёт галочка stop_<well>
+    # явно, и автоправило не должно её перезатирать (иначе снятая галочка
+    # возвращается при каждой пересборке).
+    stop_adapt = [w for w in adapt_wells
+                  if decisions.get(w, {}).get("mode") == "4.3.2" and w not in opt_wells]
     excluded = stop_opt + stop_adapt
     cont_clause = (form.get("continue_clause") or "3.9").strip() or "3.9"
     stop_clause = (form.get("stop_clause") or "3.17").strip() or "3.17"
@@ -346,7 +352,9 @@ def financial_act_docx(doc_id: int, request: Request, db: Session = Depends(get_
 
 
 @router.get("/documents/financial-acts/{doc_id}/download.pdf")
-def financial_act_pdf(doc_id: int, request: Request, db: Session = Depends(get_db)):
+def financial_act_pdf(doc_id: int, request: Request, fresh: int = 0, db: Session = Depends(get_db)):
+    """fresh=1 — принудительно обойти кэш PDF (страховка на случай "залипшего"
+    кэша); обычное превью в iframe кэш использует."""
     _require_admin(request)
     doc = db.query(Document).filter(Document.id == doc_id).first()
     if not doc:
@@ -355,9 +363,9 @@ def financial_act_pdf(doc_id: int, request: Request, db: Session = Depends(get_d
         # Счёт-фактура → PDF через xelatex/longtable (решает разрыв таблицы и
         # вертикальные линии). Акт → прежний путь docx→LibreOffice.
         if doc.doc_type and doc.doc_type.code == "financial_invoice":
-            rel = DocumentGenerator().generate_invoice_pdf(doc)
+            rel = DocumentGenerator().generate_invoice_pdf(doc, force=bool(fresh))
         else:
-            rel = DocumentGenerator().generate_pdf_from_docx(doc)
+            rel = DocumentGenerator().generate_pdf_from_docx(doc, force=bool(fresh))
         db.commit()
     except Exception as e:
         import traceback
@@ -372,8 +380,12 @@ def financial_act_pdf(doc_id: int, request: Request, db: Session = Depends(get_d
         )
     path = Path("backend/static") / rel
     fn = f"{doc.doc_number}.pdf"
+    # no-store: URL превью не меняется при пересборке акта, и браузер иначе
+    # показывает в iframe свою старую копию PDF (запрос до сервера не доходит).
+    # Скорость от этого не страдает — на сервере PDF отдаётся из кэша по подписи.
     return FileResponse(str(path), media_type="application/pdf",
-                        headers={"Content-Disposition": f"inline; filename*=UTF-8''{quote(fn)}"})
+                        headers={"Content-Disposition": f"inline; filename*=UTF-8''{quote(fn)}",
+                                 "Cache-Control": "no-store, must-revalidate"})
 
 
 def _delete_documents(db: Session, ids: list[int]) -> int:
@@ -406,6 +418,152 @@ def financial_acts_bulk_delete(request: Request, ids: list[int] = Form([]),
     n = _delete_documents(db, ids)
     db.commit()
     return _redirect(f"Удалено документов: {n}")
+
+
+# ─────────────────── Сохранение выбранных в папку ───────────────────
+
+@router.get("/documents/financial-acts/browse")
+def financial_acts_browse(request: Request, path: str = "/"):
+    """Просмотр директорий на сервере для выбора папки выгрузки (мультивыбор).
+    Переиспользует ту же функцию листинга, что и /api/doc-control/browse, но
+    под обычным admin-доступом страницы актов (без второго пароля /doc-control)."""
+    _require_admin(request)
+    return browse_directories(path)
+
+
+@router.post("/documents/financial-acts/export-selected")
+def financial_acts_export_selected(request: Request,
+                                   path: str = Body(...),
+                                   doc_ids: list[int] = Body(...),
+                                   db: Session = Depends(get_db)):
+    """Выгрузка выбранных документов (акты + СФ) плоским списком в папку."""
+    _require_admin(request)
+    if not path or not path.strip():
+        raise HTTPException(status_code=400, detail="Путь не указан")
+    if not doc_ids:
+        raise HTTPException(status_code=400, detail="Не выбрано ни одного документа")
+    try:
+        return export_documents_by_ids(db, path.strip(), doc_ids)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post("/documents/financial-acts/export-excel")
+def financial_acts_export_excel(request: Request,
+                                doc_ids: list[int] = Body(..., embed=True),
+                                db: Session = Depends(get_db)):
+    """Excel-выгрузка выбранных документов (акты/СФ): по листу на документ
+    (строки из document_items, формулы Сумма/НДС/С НДС + ИТОГО) + сводный
+    лист первым (формулы-ссылки на итоги листов)."""
+    _require_admin(request)
+    import openpyxl
+    from openpyxl.styles import Font, PatternFill, Alignment
+    from openpyxl.utils import get_column_letter
+
+    doc_ids = [int(i) for i in doc_ids]
+    if not doc_ids:
+        raise HTTPException(status_code=400, detail="Не выбрано ни одного документа")
+    docs = (db.query(Document)
+            .filter(Document.id.in_(doc_ids), Document.deleted_at.is_(None))
+            .order_by(Document.period_year.asc(), Document.period_month.asc(), Document.doc_type_id.asc())
+            .all())
+    if not docs:
+        raise HTTPException(status_code=404, detail="Документы не найдены")
+
+    vat_pct = float(VAT_RATE) * 100
+    HEADERS = ["Работа", "Скв", "Период", "Кол", "Цена", "Сумма", f"НДС {vat_pct:g}%", "С НДС"]
+    header_fill = PatternFill("solid", fgColor="D9E2F3")
+    header_font = Font(bold=True, size=10)
+    money_fmt = "#,##0.00"
+
+    wb = openpyxl.Workbook()
+    ws_sum = wb.active
+    ws_sum.title = "Сводка"
+
+    sheet_totals = []  # (doc, sheet_title, totals_row)
+    for doc in docs:
+        title = re.sub(r'[\\/*?:\[\]]', "_", doc.doc_number or f"doc{doc.id}")[:31] or f"doc{doc.id}"
+        ws = wb.create_sheet(title)
+        for col, h in enumerate(HEADERS, 1):
+            c = ws.cell(row=1, column=col, value=h)
+            c.font = header_font
+            c.fill = header_fill
+            c.alignment = Alignment(horizontal="center")
+        items = sorted(doc.items, key=lambda it: it.line_number or 0)
+        row = 2
+        for it in items:
+            ws.cell(row=row, column=1, value=it.work_type)
+            ws.cell(row=row, column=2, value=it.well_number)
+            ws.cell(row=row, column=3, value=it.period_label)
+            ws.cell(row=row, column=4, value=it.quantity)
+            price_cell = ws.cell(row=row, column=5,
+                                 value=float(it.price_per_unit) if it.price_per_unit is not None else 0)
+            price_cell.number_format = money_fmt
+            # ROUND до копеек — иначе итог в Excel расходится с подписанным
+            # актом/PDF в третьем знаке (там суммы уже округлены).
+            amount_cell = ws.cell(row=row, column=6, value=f"=ROUND(D{row}*E{row},2)")
+            amount_cell.number_format = money_fmt
+            vat_cell = ws.cell(row=row, column=7, value=f"=ROUND(F{row}*{float(VAT_RATE)},2)")
+            vat_cell.number_format = money_fmt
+            total_cell = ws.cell(row=row, column=8, value=f"=F{row}+G{row}")
+            total_cell.number_format = money_fmt
+            row += 1
+        totals_row = row
+        ws.cell(row=totals_row, column=1, value="ИТОГО").font = Font(bold=True)
+        for col in (6, 7, 8):
+            letter = get_column_letter(col)
+            value = f"=SUM({letter}2:{letter}{totals_row - 1})" if items else 0
+            cell = ws.cell(row=totals_row, column=col, value=value)
+            cell.font = Font(bold=True)
+            cell.number_format = money_fmt
+
+        widths = [len(h) for h in HEADERS]
+        for it in items:
+            for idx, val in enumerate((it.work_type, it.well_number, it.period_label, it.quantity)):
+                widths[idx] = max(widths[idx], len(str(val)) if val is not None else 0)
+        for col, w in enumerate(widths, 1):
+            ws.column_dimensions[get_column_letter(col)].width = min(max(w + 2, 10), 60)
+
+        sheet_totals.append((doc, title, totals_row))
+
+    # ── Сводный лист (первый) ──
+    sum_headers = ["Документ", "Год", "Месяц", "Сумма", "НДС", "С НДС"]
+    for col, h in enumerate(sum_headers, 1):
+        c = ws_sum.cell(row=1, column=col, value=h)
+        c.font = header_font
+        c.fill = header_fill
+        c.alignment = Alignment(horizontal="center")
+    r = 2
+    for doc, title, totals_row in sheet_totals:
+        ws_sum.cell(row=r, column=1, value=doc.doc_number)
+        ws_sum.cell(row=r, column=2, value=doc.period_year)
+        ws_sum.cell(row=r, column=3, value=doc.period_month)
+        for col, letter in ((4, "F"), (5, "G"), (6, "H")):
+            c = ws_sum.cell(row=r, column=col, value=f"='{title}'!{letter}{totals_row}")
+            c.number_format = money_fmt
+        r += 1
+    if len(sheet_totals) > 1:
+        c = ws_sum.cell(row=r, column=1, value="ИТОГО")
+        c.font = Font(bold=True)
+        for col, letter in ((4, "D"), (5, "E"), (6, "F")):
+            cc = ws_sum.cell(row=r, column=col, value=f"=SUM({letter}2:{letter}{r - 1})")
+            cc.font = Font(bold=True)
+            cc.number_format = money_fmt
+    widths_sum = [max(len(h), 12) for h in sum_headers]
+    for doc, _title, _totals_row in sheet_totals:
+        widths_sum[0] = max(widths_sum[0], len(str(doc.doc_number or "")))
+    for col, w in enumerate(widths_sum, 1):
+        ws_sum.column_dimensions[get_column_letter(col)].width = min(w + 2, 40)
+
+    buf = BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    filename = f"financial_acts_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"
+    return StreamingResponse(
+        buf,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"},
+    )
 
 
 # ─────────────────── Прайс контракта ───────────────────
@@ -483,7 +641,7 @@ def export_periods(request: Request, db: Session = Depends(get_db)):
 
     # Загружаем периоды
     result = db.execute(sa.text('''
-        SELECT w.name as well, ws.status, ws.dt_start, ws.dt_end
+        SELECT ws.well_id, w.name as well, ws.status, ws.dt_start, ws.dt_end
         FROM well_status ws
         JOIN wells w ON ws.well_id = w.id
         WHERE ws.status IN ('Наблюдение', 'Адаптация', 'Оптимизация')
@@ -493,6 +651,16 @@ def export_periods(request: Request, db: Session = Depends(get_db)):
 
     if not periods:
         raise HTTPException(status_code=404, detail="Нет данных о периодах")
+
+    # Множество (well_id, дата) стартов ЛЮБЫХ статусов скважин (включая
+    # «Простой» и др.) — то же правило, что в financial_act._last_status_day:
+    # dt_end статуса — момент перехода, но последний факт. день = dt_end.date()
+    # только если ДРУГОЙ статус той же скважины не стартует в тот же день
+    # (иначе день уже принадлежит следующему статусу → dt_end.date() - 1).
+    transition_starts = {
+        (r.well_id, r.dt_start.date())
+        for r in db.execute(sa.text('SELECT well_id, dt_start FROM well_status'))
+    }
 
     now = datetime.now(timezone.utc)
     STATUS_ORDER = {'Наблюдение': 1, 'Адаптация': 2, 'Оптимизация': 3}
@@ -517,13 +685,22 @@ def export_periods(request: Request, db: Session = Depends(get_db)):
         month_end = datetime(month_start.year, month_start.month, last_day, 23, 59, 59, tzinfo=timezone.utc)
         month_name = month_start.strftime('%Y %B')
 
+        month_start_d = month_start.date()
+        month_end_d = month_end.date()
+
         active_periods = []
         for p in periods:
-            p_start = p.dt_start
-            p_end = p.dt_end or now
-            if p_start <= month_end and p_end >= month_start:
-                effective_start = max(p_start, month_start)
-                effective_end = min(p_end, month_end)
+            p_start_d = p.dt_start.date()
+            if p.dt_end is None:
+                p_end_d = now.date()
+            else:
+                end_date = p.dt_end.date()
+                # день перехода принадлежит следующему статусу только если
+                # у этой же скважины другой статус стартует в тот же день
+                p_end_d = end_date - timedelta(days=1) if (p.well_id, end_date) in transition_starts else end_date
+            if p_start_d <= month_end_d and p_end_d >= month_start_d:
+                effective_start = max(p_start_d, month_start_d)
+                effective_end = min(p_end_d, month_end_d)
                 days_in_month = (effective_end - effective_start).days + 1
                 if days_in_month < 1:
                     days_in_month = 1
@@ -538,8 +715,8 @@ def export_periods(request: Request, db: Session = Depends(get_db)):
                     'well': p.well or 'Без имени',
                     'status': p.status,
                     'status_order': STATUS_ORDER.get(p.status, 99),
-                    'period_start': p_start.strftime('%d.%m.%Y'),
-                    'period_end': p_end.strftime('%d.%m.%Y') if p.dt_end else 'по н.в.',
+                    'period_start': p_start_d.strftime('%d.%m.%Y'),
+                    'period_end': p_end_d.strftime('%d.%m.%Y') if p.dt_end else 'по н.в.',
                     'days_in_month': days_in_month,
                     'cost': cost,
                     'cost_usd': cost / USD_RATE

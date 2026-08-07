@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Сводный акт дозирования реагентов · Мастер{% endblock %}
+
+{% block content %}
+<h1 style="margin: 0 0 16px 0;">Мастер: Сводный акт дозирования реагентов за месяц</h1>
+
+<div class="card" style="padding:16px; margin-bottom:16px; font-size:13px; opacity:.85;">
+  Один документ на месяц по ВСЕМ скважинам месторождения. Строка таблицы — скважина:
+  количество и перечень пенных/ингибирующих реагентов за период. Без well_id
+  (документ общий, не привязан к конкретной скважине).
+</div>
+
+<form method="post" action="/documents/reagent-dosing-summary/create" class="card" style="padding:16px; display:grid; gap:12px;">
+
+  <div style="display:grid; grid-template-columns: 180px 160px 220px; gap:12px; align-items:end;">
+    <div>
+      <label style="display:block; font-weight:600; margin-bottom:6px;">Год</label>
+      <input type="number" name="year" value="{{ default_year }}" min="2000" max="2100" required>
+    </div>
+
+    <div>
+      <label style="display:block; font-weight:600; margin-bottom:6px;">Месяц</label>
+      <input type="number" name="month" value="{{ default_month }}" min="1" max="12" required>
+    </div>
+
+    <div>
+      <label style="display:block; font-weight:600; margin-bottom:6px;">Дата акта</label>
+      <input type="date" name="act_date">
+      <div style="font-size:12px; opacity:.75; margin-top:4px;">Если пусто — возьмём последний день месяца</div>
+    </div>
+  </div>
+
+  <div style="display:flex; gap:12px; align-items:center;">
+    <button class="btn btn-primary" type="submit">Создать сводный акт</button>
+    <a class="btn" href="/documents">Отмена</a>
+  </div>
+</form>
+{% endblock %}

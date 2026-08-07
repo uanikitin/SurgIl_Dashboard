@@ -5,6 +5,8 @@
 
 import os
 import subprocess
+import hashlib
+import json
 from typing import Optional
 from pathlib import Path
 from jinja2 import Template, Environment, FileSystemLoader
@@ -339,10 +341,10 @@ class DocumentGenerator:
 
         d.save(path)
 
-    def generate_docx(self, document: Document) -> str:
-        """.docx по docxtpl-шаблону (реальный файл клиента). Иначе — программно (fallback)."""
-        # шаблон по имени из типа; страховка — по коду (чтобы неверное имя в БД
-        # не роняло в программный fallback)
+    def _docx_template_path(self, document: Document) -> Path:
+        """Путь к .docx-шаблону, из которого строится документ. Общий для
+        generate_docx и для сигнатуры кэша PDF (_content_signature) — правка
+        шаблона обязана инвалидировать кэш."""
         code = getattr(document.doc_type, "code", "")
         default_tpl = ("financial_invoice_template.docx" if code == "financial_invoice"
                        else "financial_act_template.docx")
@@ -350,6 +352,22 @@ class DocumentGenerator:
         tpl_path = self.templates_dir / "docx" / tpl_name
         if not tpl_path.exists():
             tpl_path = self.templates_dir / "docx" / default_tpl
+        return tpl_path
+
+    def generate_docx(self, document: Document) -> str:
+        """.docx по docxtpl-шаблону (реальный файл клиента). Иначе — программно (fallback)."""
+        # шаблон по имени из типа; страховка — по коду (чтобы неверное имя в БД
+        # не роняло в программный fallback)
+        code = getattr(document.doc_type, "code", "")
+        # Акты дозирования реагентов — своих .docx-шаблонов клиента нет
+        # (docx_template_name=None), поэтому дефолт _docx_template_path()
+        # молча подставил бы financial_act_template.docx — перехватываем ДО
+        # этого, отдельные программные генераторы (инвариант PARITY с PDF).
+        if code == "reagent_expense":
+            return self._generate_reagent_expense_docx(document)
+        if code == "reagent_dosing_monthly":
+            return self._generate_reagent_dosing_monthly_docx(document)
+        tpl_path = self._docx_template_path(document)
         if tpl_path.exists():
             from docxtpl import DocxTemplate
             tpl = DocxTemplate(str(tpl_path))
@@ -364,6 +382,9 @@ class DocumentGenerator:
             tpl.save(str(out))
             if code in ("financial_act", "financial_invoice"):
                 self._style_work_table(str(out))  # жирные разделители + merge названий групп
+                kind = "Счёт-фактура" if code == "financial_invoice" else "Акт"
+                self._add_running_footer(
+                    str(out), f"{kind} № {document.doc_number} от {ctx.get('act_date', '')}")
             elif code == "work_plan":
                 self._overlay_seal_signature(str(out), document)  # печать+подпись ЗА текст
             return f"generated/docx/{out.name}"
@@ -372,7 +393,8 @@ class DocumentGenerator:
     @staticmethod
     def _style_work_table(path: str) -> None:
         """Постобработка таблицы работ: жирная линия перед каждой группой +
-        вертикальное объединение ячейки «Наименование» по группам."""
+        вертикальное объединение ячейки «Наименование» по группам + правила
+        вёрстки P1/P2/P3 (CODEMAP.md «Вёрстка актов и счетов-фактур»)."""
         from docx import Document as Docx
         from docx.oxml import OxmlElement
         from docx.oxml.ns import qn
@@ -417,6 +439,36 @@ class DocumentGenerator:
             b.set(qn("w:space"), "0"); b.set(qn("w:color"), "000000")
             borders.append(b)
 
+        def _trPr(tr):
+            trPr = tr.find(W + "trPr")
+            if trPr is None:
+                trPr = OxmlElement("w:trPr"); tr.insert(0, trPr)  # w:trPr обязан быть первым
+            return trPr
+
+        def cant_split(tr):   # строка не разрывается между страницами
+            trPr = _trPr(tr)
+            if trPr.find(W + "cantSplit") is None:
+                trPr.append(OxmlElement("w:cantSplit"))
+
+        def drop_tbl_header(tr):   # не повторять эту строку как шапку на след. странице
+            trPr = tr.find(W + "trPr")
+            if trPr is None:
+                return
+            for old in trPr.findall(W + "tblHeader"):
+                trPr.remove(old)
+
+        def keep_next_p(p):   # абзац держится вместе со следующим блоком
+            pPr = p.find(W + "pPr")
+            if pPr is None:
+                pPr = OxmlElement("w:pPr"); p.insert(0, pPr)
+            if pPr.find(W + "keepNext") is None:
+                pPr.append(OxmlElement("w:keepNext"))
+
+        def keep_next(row):   # держать содержимое строки вместе со следующей строкой
+            for tc in row._tr.findall(W + "tc"):
+                for p in tc.findall(W + "p"):
+                    keep_next_p(p)
+
         d = Docx(path)
         t = d.tables[1]
         rows = t.rows
@@ -448,6 +500,99 @@ class DocumentGenerator:
             for tc in rows[n - 1]._tr.findall(W + "tc"):
                 thick_top(tc)
                 close_bottom(tc)
+
+        # P3: на странице-продолжении повторяем ТОЛЬКО строку номеров колонок
+        # (rows[1]), полную шапку с названиями (rows[0]) — не дублируем.
+        drop_tbl_header(rows[0]._tr)
+        # P1: строка таблицы работ не разрывается между страницами.
+        for r in rows:
+            cant_split(r._tr)
+
+        # P2: блок подписей атомарен — заголовок «ПОДПИСИ СТОРОН» держится за
+        # строкой с подписями, сама строка не рвётся (иначе должность последнего
+        # подписанта повисает одна на следующей странице).
+        sig_idx = next((i for i, tb in enumerate(d.tables)
+                        if tb.rows and "SIGNATURES OF THE PARTIES" in tb.rows[0].cells[0].text), None)
+        sig = d.tables[sig_idx] if sig_idx is not None else None
+        if sig is not None:
+            for r in sig.rows:
+                cant_split(r._tr)
+            for r in sig.rows[:-1]:
+                keep_next(r)
+            # шаблон повторяет 2 пустых абзаца после КАЖДОГО подписанта; хвостовые
+            # (после последнего) — мёртвая высота, из-за неё блок чаще не влезает
+            # в остаток страницы и уезжает на отдельный лист (нарушение P2)
+            for c in sig.rows[-1].cells:
+                while len(c.paragraphs) > 1 and not c.paragraphs[-1].text.strip():
+                    el = c.paragraphs[-1]._p
+                    el.getparent().remove(el)
+            # Если блок подписей не влез в остаток страницы, он уходит на отдельный
+            # лист — лист «только с подписями» недопустим. Привязываем к нему
+            # последнюю строку блока выводов: она уедет вместе с подписями, и на
+            # последней странице всегда будет текст перед ними.
+            if sig_idx:
+                body = list(d.element.body)
+                j = body.index(sig._tbl) - 1
+                while j >= 0 and body[j].tag == W + "p":   # пустые абзацы-разделители
+                    keep_next_p(body[j]); j -= 1           # тоже должны ехать следом
+                keep_next(d.tables[sig_idx - 1].rows[-1])
+
+        # Хвостовой пустой абзац после последней таблицы выдавливает лишнюю
+        # пустую страницу — ужимаем его до 1pt (удалить нельзя: OOXML требует
+        # абзац в конце body).
+        tail = [c for c in d.element.body if c.tag == W + "p"]
+        if tail and not "".join(tail[-1].itertext()).strip():
+            pPr = tail[-1].find(W + "pPr")
+            if pPr is None:
+                pPr = OxmlElement("w:pPr"); tail[-1].insert(0, pPr)
+            for old in pPr.findall(W + "spacing"):
+                pPr.remove(old)
+            sp = OxmlElement("w:spacing")
+            sp.set(qn("w:before"), "0"); sp.set(qn("w:after"), "0")
+            sp.set(qn("w:line"), "20"); sp.set(qn("w:lineRule"), "exact")
+            pPr.append(sp)
+            rPr = pPr.find(W + "rPr")
+            if rPr is None:
+                rPr = OxmlElement("w:rPr"); pPr.append(rPr)
+            for old in rPr.findall(W + "sz"):
+                rPr.remove(old)
+            szel = OxmlElement("w:sz"); szel.set(qn("w:val"), "2")
+            rPr.append(szel)
+        d.save(path)
+
+    @staticmethod
+    def _add_running_footer(path: str, title: str) -> None:
+        """Колонтитул на каждой странице: номер+дата документа слева, «стр. N»
+        справа — как в СФ (financial_invoice.tex, \\fancyfoot)."""
+        from docx import Document as Docx
+        from docx.shared import Pt
+        from docx.enum.text import WD_TAB_ALIGNMENT
+        from docx.oxml import OxmlElement
+        from docx.oxml.ns import qn
+
+        d = Docx(path)
+        for section in d.sections:
+            section.footer.is_linked_to_previous = False
+            p = (section.footer.paragraphs[0] if section.footer.paragraphs
+                 else section.footer.add_paragraph())
+            for r in list(p.runs):
+                r._r.getparent().remove(r._r)
+            pf = p.paragraph_format
+            pf.tab_stops.clear_all()
+            pf.tab_stops.add_tab_stop(
+                section.page_width - section.left_margin - section.right_margin,
+                WD_TAB_ALIGNMENT.RIGHT)
+            run = p.add_run(f"{title}\tстр. ")
+            run.font.size = Pt(8)
+            fld = OxmlElement("w:fldSimple")          # поле PAGE — номер страницы
+            fld.set(qn("w:instr"), "PAGE")
+            fr = OxmlElement("w:r")
+            frPr = OxmlElement("w:rPr")
+            fsz = OxmlElement("w:sz"); fsz.set(qn("w:val"), "16")
+            frPr.append(fsz); fr.append(frPr)
+            ft = OxmlElement("w:t"); ft.text = "1"
+            fr.append(ft); fld.append(fr)
+            p._p.append(fld)
         d.save(path)
 
     def _generate_docx_programmatic(self, document: Document) -> str:
@@ -526,6 +671,323 @@ class DocumentGenerator:
         d.save(str(out))
         return f"generated/docx/{out.name}"
 
+    # ==========================================
+    # АКТЫ ДОЗИРОВАНИЯ РЕАГЕНТОВ (.docx программно — шаблона клиента нет)
+    # ==========================================
+    # Контент ОБЯЗАН совпадать со своим PDF (инвариант PARITY, CLAUDE.md):
+    # источник данных — document.items, группировка/итоги продублированы из
+    # PDF-генераторов backend/routers/documents_pages.py
+    # (document_generate_pdf для reagent_expense,
+    # _generate_reagent_dosing_monthly_pdf для reagent_dosing_monthly) —
+    # при правке PDF-логики обновить и здесь.
+
+    @staticmethod
+    def _dosing_act_ctx(document: Document) -> dict:
+        """Общие поля шапки акта дозирования: номер/месяц/дата/период/стороны —
+        та же fallback-цепочка, что у PDF-генераторов."""
+        from calendar import monthrange as _monthrange
+        m = document.meta or {}
+        theactnum = document.doc_number or f"ID{document.id}"
+        theactmonth = (f"{document.period_month:02d}.{document.period_year}"
+                       if document.period_month and document.period_year else "")
+        theactdate = m.get("act_date") or ""
+
+        ps = m.get("period_start")
+        pe = m.get("period_end")
+        if not ps and getattr(document, "period_start", None):
+            ps = str(document.period_start)
+        if not pe and getattr(document, "period_end", None):
+            pe = str(document.period_end)
+        if (not ps or not pe) and document.period_year and document.period_month:
+            last_day = _monthrange(document.period_year, document.period_month)[1]
+            ps = str(date(document.period_year, document.period_month, 1))
+            pe = str(date(document.period_year, document.period_month, last_day))
+
+        def _fmt_ru(d):
+            return d.strftime("%d.%m.%Y") if d else ""
+
+        def _parse_iso(x):
+            try:
+                return date.fromisoformat(str(x))
+            except Exception:
+                return None
+
+        return {
+            "theactnum": theactnum,
+            "theactmonth": theactmonth,
+            "theactdate": theactdate,
+            "period_start_str": _fmt_ru(_parse_iso(ps)),
+            "period_end_str": _fmt_ru(_parse_iso(pe)),
+            "field_name": m.get("field_name", "Сургил"),
+            "company_executor": m.get("company_executor", "ООО «UNITOOL»"),
+            "company_client": m.get("company_client", "СП ООО «Uz-Kor Gas Chemical»"),
+        }
+
+    def _generate_reagent_expense_docx(self, document: Document) -> str:
+        """.docx акта расхода реагентов по скважине — контент = reagent_expense.tex:
+        таблица № | Вид работ | Дата и время вброса | К-во | Тип реагента | Этап,
+        «Всего вбросов — N», «Итоги по видам работ» (пенные/ингибирующие)."""
+        from docx import Document as Docx
+        from docx.enum.text import WD_ALIGN_PARAGRAPH
+        from backend.documents.services.reagent_expense import WORK_TYPE_INHIBITOR
+
+        ctx = self._dosing_act_ctx(document)
+        theactwell = document.well.number if document.well else ""
+        items = sorted(document.items, key=lambda x: x.line_number)
+
+        summary_foam = 0
+        summary_inhibitor = 0
+        for it in items:
+            qty = int(it.quantity or 0)
+            if it.work_type == WORK_TYPE_INHIBITOR:
+                summary_inhibitor += qty
+            else:
+                summary_foam += qty
+
+        d = Docx()
+        h = d.add_paragraph()
+        h.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        h.add_run(
+            f"Акт №{ctx['theactnum']}-{ctx['theactmonth']}\n"
+            f"дозирования реагентов на скважине №{theactwell}\n"
+            f"месторождения {ctx['field_name']}\n"
+            f"в период с {ctx['period_start_str']} по {ctx['period_end_str']}"
+        ).bold = True
+
+        d.add_paragraph(
+            f"Дата: {ctx['theactdate']}    Скважина №{theactwell} месторождение {ctx['field_name']}"
+        )
+        d.add_paragraph(
+            f"Мы, нижеподписавшиеся, представитель Исполнителя компании {ctx['company_executor']}"
+        )
+        d.add_paragraph("_" * 90)
+        d.add_paragraph(f"представитель Заказчика {ctx['company_client']}")
+        d.add_paragraph("_" * 90)
+        d.add_paragraph(
+            f"составили настоящий акт о том, что в период с {ctx['period_start_str']} года "
+            f"по {ctx['period_end_str']} года на скважине №{theactwell} месторождения "
+            f"{ctx['field_name']} были выполнены следующие операции дозирования:"
+        )
+
+        headers = ["№", "Вид работ", "Дата и время вброса", "К-во", "Тип реагента", "Этап"]
+        table = d.add_table(rows=1, cols=len(headers))
+        table.style = "Table Grid"
+        for c, txt in zip(table.rows[0].cells, headers):
+            c.paragraphs[0].add_run(txt).bold = True
+
+        for it in items:
+            cells = table.add_row().cells
+            vals = [str(it.line_number), it.work_type or "", it.event_time_str or "",
+                    str(it.quantity or 0), it.reagent_name or "", it.stage or ""]
+            for cell, v in zip(cells, vals):
+                cell.paragraphs[0].add_run(v)
+
+        tr = table.add_row().cells
+        tr[0].merge(tr[len(headers) - 1])
+        tr[0].paragraphs[0].add_run(f"Всего вбросов — {len(items)}").bold = True
+
+        d.add_paragraph()
+        d.add_paragraph().add_run("Итоги по видам работ:").bold = True
+        sum_table = d.add_table(rows=1, cols=2)
+        sum_table.style = "Table Grid"
+        for c, txt in zip(sum_table.rows[0].cells, ["Вид работ", "Сумма (К-во)"]):
+            c.paragraphs[0].add_run(txt).bold = True
+        for label, val in (("Всего дозирование пенных реагентов", summary_foam),
+                           ("Всего дозирование ингибирующих реагентов", summary_inhibitor)):
+            cells = sum_table.add_row().cells
+            cells[0].paragraphs[0].add_run(label)
+            cells[1].paragraphs[0].add_run(str(val))
+
+        d.add_paragraph()
+        d.add_paragraph(f"Представитель Исполнителя {ctx['company_executor']}")
+        d.add_paragraph("_" * 60)
+        d.add_paragraph()
+        d.add_paragraph(f"Представитель Заказчика {ctx['company_client']}")
+        d.add_paragraph("_" * 45)
+
+        base_name = document.doc_number.replace("/", "-")
+        (self.output_dir / "docx").mkdir(exist_ok=True)
+        out = self.output_dir / "docx" / f"{base_name}.docx"
+        d.save(str(out))
+        return f"generated/docx/{out.name}"
+
+    def _generate_reagent_dosing_monthly_docx(self, document: Document) -> str:
+        """.docx сводного акта дозирования за месяц — контент =
+        reagent_dosing_monthly.tex: 2 таблицы (пенные/ингибирующие),
+        № | Скважина | Количество, шт | Тип реагента, «Итого …», «Всего скважин»."""
+        from docx import Document as Docx
+        from docx.enum.text import WD_ALIGN_PARAGRAPH
+
+        ctx = self._dosing_act_ctx(document)
+        m = document.meta or {}
+        items = sorted(document.items, key=lambda x: x.line_number)
+
+        rows_by_well: dict[str, dict] = {}
+        order: list[str] = []
+        for it in items:
+            wn = it.well_number or "—"
+            if wn not in rows_by_well:
+                rows_by_well[wn] = {"foam_qty": 0, "foam_names": "—", "inh_qty": 0, "inh_names": "—"}
+                order.append(wn)
+            if it.work_group == "inhibitor":
+                rows_by_well[wn]["inh_qty"] = int(it.quantity or 0)
+                rows_by_well[wn]["inh_names"] = it.reagent_name or "—"
+            else:
+                rows_by_well[wn]["foam_qty"] = int(it.quantity or 0)
+                rows_by_well[wn]["foam_names"] = it.reagent_name or "—"
+
+        total_foam = m.get("total_foam", sum(r["foam_qty"] for r in rows_by_well.values()))
+        total_inhibitor = m.get("total_inhibitor", sum(r["inh_qty"] for r in rows_by_well.values()))
+
+        d = Docx()
+        h = d.add_paragraph()
+        h.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        h.add_run(
+            f"Акт №{ctx['theactnum']}-{ctx['theactmonth']}\n"
+            "дозирования реагентов за месяц (сводный, все скважины)\n"
+            f"месторождения {ctx['field_name']}\n"
+            f"в период с {ctx['period_start_str']} по {ctx['period_end_str']}"
+        ).bold = True
+
+        d.add_paragraph(f"Дата: {ctx['theactdate']}    Месторождение {ctx['field_name']}")
+        d.add_paragraph(
+            f"Мы, нижеподписавшиеся, представитель Исполнителя компании {ctx['company_executor']}"
+        )
+        d.add_paragraph("_" * 90)
+        d.add_paragraph(f"представитель Заказчика {ctx['company_client']}")
+        d.add_paragraph("_" * 90)
+        d.add_paragraph(
+            f"составили настоящий акт о том, что в период с {ctx['period_start_str']} года "
+            f"по {ctx['period_end_str']} года на скважинах месторождения {ctx['field_name']} "
+            "были выполнены следующие операции дозирования реагентов:"
+        )
+
+        def _add_group_table(title, qty_key, names_key, total_label, total_val):
+            d.add_paragraph().add_run(title).bold = True
+            table = d.add_table(rows=1, cols=4)
+            table.style = "Table Grid"
+            for c, txt in zip(table.rows[0].cells, ["№", "Скважина", "Количество, шт", "Тип реагента"]):
+                c.paragraphs[0].add_run(txt).bold = True
+            n = 0
+            for wn in order:
+                row = rows_by_well[wn]
+                if not row[qty_key]:
+                    continue
+                n += 1
+                cells = table.add_row().cells
+                vals = [str(n), wn, str(row[qty_key]), row[names_key] or "—"]
+                for cell, v in zip(cells, vals):
+                    cell.paragraphs[0].add_run(v)
+            if n == 0:
+                cells = table.add_row().cells
+                cells[0].merge(cells[3])
+                cells[0].paragraphs[0].add_run("—")
+            tr = table.add_row().cells
+            tr[0].merge(tr[1])
+            tr[0].paragraphs[0].add_run(total_label).bold = True
+            tr[2].paragraphs[0].add_run(str(total_val)).bold = True
+
+        _add_group_table("1. Дозирование пенных реагентов", "foam_qty", "foam_names",
+                         "Итого пенных", total_foam)
+        d.add_paragraph()
+        _add_group_table("2. Дозирование ингибирующих реагентов", "inh_qty", "inh_names",
+                         "Итого ингибирующих", total_inhibitor)
+
+        d.add_paragraph()
+        d.add_paragraph(f"Всего скважин — {len(rows_by_well)}.")
+
+        d.add_paragraph()
+        d.add_paragraph(f"Представитель Исполнителя {ctx['company_executor']}")
+        d.add_paragraph("_" * 60)
+        d.add_paragraph()
+        d.add_paragraph(f"Представитель Заказчика {ctx['company_client']}")
+        d.add_paragraph("_" * 45)
+
+        base_name = document.doc_number.replace("/", "-")
+        (self.output_dir / "docx").mkdir(exist_ok=True)
+        out = self.output_dir / "docx" / f"{base_name}.docx"
+        d.save(str(out))
+        return f"generated/docx/{out.name}"
+
+    # ==========================================
+    # КЭШ PDF ПО ПОДПИСИ ДОКУМЕНТА (финансовый акт / СФ)
+    # ==========================================
+    # .docx→PDF (LibreOffice) и СФ (xelatex) — тяжёлая конвертация (5-20 с),
+    # раньше запускалась при КАЖДОМ открытии превью, даже если акт не менялся
+    # с прошлого раза. Кэш: готовый PDF валиден, пока сигнатура совпадает —
+    # тогда LibreOffice/xelatex не запускаются вовсе. Хранится sidecar-файлом
+    # `<pdf_stem>.sig` рядом с PDF (без миграций/полей БД).
+    #
+    # В сигнатуру входят: doc_number, updated_at, meta (JSONB), строки items,
+    # mtime+размер шаблона (.docx/.tex). updated_at УЖЕ меняется при любом
+    # содержательном действии над актом (build_financial_act/
+    # financial_doc_status всегда делают `doc.meta = {...}` — переприсвоение,
+    # а не мутацию на месте, поэтому onupdate срабатывает) — это покрывает
+    # «Пересобрать», правки строк/подписантов/пунктов/курса/решений по
+    # скважинам. meta/items хэшируются дополнительно (defense-in-depth), файл
+    # шаблона — чтобы правка .docx/.tex-шаблона тоже сбрасывала кэш.
+
+    @staticmethod
+    def _item_sig_fields(it) -> dict:
+        return {
+            "line_number": it.line_number, "work_type": it.work_type, "work_group": it.work_group,
+            "well_number": it.well_number, "period_label": it.period_label, "unit": it.unit,
+            "quantity": it.quantity, "price_per_unit": str(it.price_per_unit),
+            "amount": str(it.amount), "vat_amount": str(it.vat_amount),
+            "amount_with_vat": str(it.amount_with_vat),
+        }
+
+    def _content_signature(self, document: Document, template_paths: list) -> str:
+        """sha256 подписи содержимого документа + шаблона(ов), из которых
+        строится PDF. Меняется при ЛЮБОЙ правке — тогда PDF пересобирается."""
+        payload = {
+            "doc_number": document.doc_number,
+            "updated_at": document.updated_at.isoformat() if document.updated_at else None,
+            "meta": document.meta or {},
+            "items": [self._item_sig_fields(it)
+                      for it in sorted(document.items, key=lambda x: x.line_number)],
+            "templates": [],
+        }
+        for p in template_paths:
+            try:
+                st = p.stat()
+                payload["templates"].append([p.name, st.st_mtime_ns, st.st_size])
+            except OSError:
+                payload["templates"].append([p.name, None, None])
+        blob = json.dumps(payload, sort_keys=True, default=str, ensure_ascii=False)
+        return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+    @staticmethod
+    def _sig_path(pdf_path: Path) -> Path:
+        return pdf_path.with_suffix(".sig")
+
+    @classmethod
+    def _read_cached_sig(cls, pdf_path: Path) -> Optional[str]:
+        try:
+            return cls._sig_path(pdf_path).read_text(encoding="utf-8").strip() or None
+        except OSError:
+            return None
+
+    @classmethod
+    def _write_sig(cls, pdf_path: Path, sig: str) -> None:
+        cls._sig_path(pdf_path).write_text(sig, encoding="utf-8")
+
+    @staticmethod
+    def _pdf_looks_valid(path: Path) -> bool:
+        """Файл кэша — действительно читаемый PDF, а не обрубок (сборка могла
+        оборваться посреди записи)."""
+        try:
+            size = path.stat().st_size
+            if size < 1024:
+                return False
+            with path.open("rb") as f:
+                if f.read(5) != b"%PDF-":
+                    return False
+                f.seek(max(0, size - 2048))
+                return b"%%EOF" in f.read()
+        except OSError:
+            return False
+
     @staticmethod
     def _find_soffice() -> str:
         import shutil
@@ -538,21 +1000,39 @@ class DocumentGenerator:
             return mac
         raise RuntimeError("LibreOffice (soffice) не найден — не могу сделать PDF из .docx")
 
-    def generate_pdf_from_docx(self, document: Document) -> str:
+    def generate_pdf_from_docx(self, document: Document, force: bool = False) -> str:
         """PDF финансового акта = конвертация того же .docx через LibreOffice
-        (гарантирует идентичность .docx и PDF — инвариант PARITY)."""
+        (гарантирует идентичность .docx и PDF — инвариант PARITY).
+
+        Кэш по подписи документа (см. блок «КЭШ PDF ПО ПОДПИСИ ДОКУМЕНТА»):
+        если готовый PDF существует и его подпись совпадает — отдаём файл БЕЗ
+        повторной генерации .docx и БЕЗ запуска LibreOffice. force=True
+        обходит кэш (страховка, не для обычного превью)."""
         import shutil
         import time
         import fcntl
         import logging
         log = logging.getLogger(__name__)
 
+        base_name = document.doc_number.replace("/", "-")
+        pdf_dir = (self.output_dir / "pdf").resolve()
+        pdf_dir.mkdir(exist_ok=True)
+        pdf_path = pdf_dir / f"{base_name}.pdf"
+        tpl_path = self._docx_template_path(document)
+        # этот модуль тоже участвует в вёрстке (_style_work_table) — его правка
+        # обязана инвалидировать кэш, иначе отдаётся старый PDF
+        sig = self._content_signature(document, [tpl_path, Path(__file__)])
+        rel_name = f"generated/pdf/{pdf_path.name}"
+
+        if (not force and pdf_path.exists() and self._pdf_looks_valid(pdf_path)
+                and self._read_cached_sig(pdf_path) == sig):
+            if document.pdf_filename != rel_name:  # не трогать атрибут без нужды —
+                document.pdf_filename = rel_name    # иначе onupdate сбросит сигнатуру
+            return rel_name
+
         docx_rel = self.generate_docx(document)
         # Все пути абсолютные для надёжности
         docx_path = (Path("backend/static") / docx_rel).resolve()
-        pdf_dir = (self.output_dir / "pdf").resolve()
-        pdf_dir.mkdir(exist_ok=True)
-        pdf_path = pdf_dir / f"{docx_path.stem}.pdf"
         temp_dir = (self.output_dir / "temp").resolve()
         temp_dir.mkdir(exist_ok=True)
 
@@ -626,8 +1106,9 @@ class DocumentGenerator:
                     temp_docx.unlink(missing_ok=True)
 
                     if pdf_path.exists():
-                        document.pdf_filename = f"generated/pdf/{pdf_path.name}"
+                        document.pdf_filename = rel_name
                         shutil.rmtree(profile, ignore_errors=True)
+                        self._write_sig(pdf_path, sig)
                         return document.pdf_filename
 
                     last_err = result.stderr.decode("utf-8", "ignore")
@@ -638,22 +1119,38 @@ class DocumentGenerator:
             finally:
                 fcntl.flock(lf, fcntl.LOCK_UN)
 
-    def generate_invoice_pdf(self, document: Document) -> str:
+    def generate_invoice_pdf(self, document: Document, force: bool = False) -> str:
         """PDF счёта-фактуры через xelatex/longtable.
 
         longtable штатно повторяет на продолжении только строку номеров колонок
         (\\endhead) и не «протекает» вертикальными линиями — то, что недостижимо
         в docx→LibreOffice. Контекст — общий с актом (_prepare_financial_act_context).
         Выгрузка .docx (generate_docx) остаётся отдельно, как редактируемый вариант.
-        """
-        from backend.services.daily_report_service import _get_latex_env, _compile_latex
+
+        Кэш по подписи документа — см. generate_pdf_from_docx. force=True
+        обходит кэш."""
+        from backend.services.daily_report_service import _get_latex_env, _compile_latex, LATEX_TEMPLATES_DIR
+
+        base_name = document.doc_number.replace("/", "-")
+        pdf_path = (self.output_dir / "pdf" / f"{base_name}.pdf").resolve()
+        tpl_path = LATEX_TEMPLATES_DIR / "financial_invoice.tex"
+        sig = self._content_signature(document, [tpl_path])
+        rel_name = f"generated/pdf/{pdf_path.name}"
+
+        if (not force and pdf_path.exists() and self._pdf_looks_valid(pdf_path)
+                and self._read_cached_sig(pdf_path) == sig):
+            if document.pdf_filename != rel_name:  # не трогать атрибут без нужды —
+                document.pdf_filename = rel_name    # иначе onupdate сбросит сигнатуру
+            return rel_name
+
         ctx = self._prepare_financial_act_context(document)
         # Формат номера СФ: из doc_number (INV-YY-MM)
         ctx["invoice_label"] = document.doc_number
         env = _get_latex_env()
         tex = env.get_template("financial_invoice.tex").render(**ctx)
-        pdf = _compile_latex(tex, document.doc_number.replace("/", "-"))
-        document.pdf_filename = f"generated/pdf/{pdf.name}"
+        pdf = _compile_latex(tex, base_name)
+        document.pdf_filename = rel_name
+        self._write_sig(pdf_path, sig)
         return document.pdf_filename
 
     def _prepare_reagent_expense_context(self, document: Document) -> dict:

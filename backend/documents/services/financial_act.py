@@ -113,9 +113,47 @@ def _opt_monthly_on(db: Session, well_id: int | None, on_date: date) -> Decimal 
 
 # ─────────────────────────── сборка строк ───────────────────────────
 
-def _clip(status: WellStatus, p_start: date, p_end: date) -> tuple[date, date] | None:
+def _load_transition_starts(db: Session, dt_from: datetime, dt_to: datetime) -> set[tuple[int, date]]:
+    """Множество (well_id, дата) стартов ЛЮБЫХ статусов скважин в окне
+    [dt_from-1д, dt_to+1д] (запас на случай, если dt_end статуса попадает
+    на границу окна). Используется, чтобы понять: день dt_end.date() уже
+    принадлежит СЛЕДУЮЩЕМУ статусу той же скважины (тогда факт. последний
+    день предыдущего статуса = dt_end.date() - 1), или это разрыв
+    (следующий статус начался позже) — тогда dt_end.date() ещё принадлежит
+    текущему статусу."""
+    lo = dt_from - timedelta(days=1)
+    hi = dt_to + timedelta(days=1)
+    rows = db.execute(sa.text(
+        "SELECT well_id, dt_start FROM well_status WHERE dt_start >= :lo AND dt_start <= :hi"
+    ), {"lo": lo, "hi": hi}).fetchall()
+    return {(r[0], r[1].date()) for r in rows}
+
+
+def _last_status_day(well_id: int, dt_end: datetime | None, window_end: date,
+                     transition_starts: set[tuple[int, date]]) -> date:
+    """Последний ФАКТИЧЕСКИЙ (отработанный) календарный день статуса.
+
+    `dt_end` в WellStatus — момент фиксации перехода, но не всегда «полночь
+    следующего дня»: иногда это конец последнего рабочего дня (тогда
+    dt_end.date() и есть последний факт. день), а иногда — начало разрыва
+    перед следующим статусом, который стартует В ТОТ ЖЕ календарный день
+    (тогда день уже принадлежит следующему статусу, последний факт. день =
+    dt_end.date() - 1). Отличает эти случаи наличие ДРУГОГО статуса той же
+    скважины с dt_start.date() == dt_end.date() — см. `transition_starts`.
+    Если статус ещё не завершён (dt_end is None) — статус длится до конца окна.
+    """
+    if dt_end is None:
+        return window_end
+    end_date = dt_end.date()
+    if (well_id, end_date) in transition_starts:
+        return end_date - timedelta(days=1)
+    return end_date
+
+
+def _clip(status: WellStatus, p_start: date, p_end: date,
+         transition_starts: set[tuple[int, date]]) -> tuple[date, date] | None:
     s = max(status.dt_start.date(), p_start)
-    e = min(status.dt_end.date() if status.dt_end else p_end, p_end)
+    e = min(_last_status_day(status.well_id, status.dt_end, p_end, transition_starts), p_end)
     if e < s:
         return None
     return s, e
@@ -169,17 +207,21 @@ def _adaptation_by_well(db: Session, dt_from, dt_to) -> dict:
         .order_by(Well.number.asc(), WellStatus.dt_end.asc())
         .all()
     )
+    transition_starts = _load_transition_starts(db, dt_from, dt_to)
     out: dict[str, dict] = {}
     for st, well_no in completed:
+        # dt_end у завершённой адаптации всегда задан — window_end здесь не
+        # используется (запасное значение на случай None, которого не бывает)
+        end_day = _last_status_day(st.well_id, st.dt_end, st.dt_end.date(), transition_starts)
         d = out.setdefault(str(well_no), {
             "well_id": st.well_id, "count": 0,
-            "start": st.dt_start.date(), "end": st.dt_end.date(),
+            "start": st.dt_start.date(), "end": end_day,
         })
         d["count"] += 1
         d["start"] = min(d["start"], st.dt_start.date())
-        d["end"] = max(d["end"], st.dt_end.date())
+        d["end"] = max(d["end"], end_day)
     for d in out.values():
-        d["days"] = (d["end"] - d["start"]).days
+        d["days"] = (d["end"] - d["start"]).days + 1
         d["valid"] = d["days"] >= ADAPT_MIN_DAYS
         d["warn_short"] = d["valid"] and d["days"] < ADAPT_WARN_DAYS
     return out
@@ -187,14 +229,66 @@ def _adaptation_by_well(db: Session, dt_from, dt_to) -> dict:
 
 def _opt_by_well(db: Session, p_start, p_end, dt_from, dt_to) -> dict:
     """Интервалы оптимизации по скважине (клип по месяцу)."""
+    transition_starts = _load_transition_starts(db, dt_from, dt_to)
     out: dict[str, dict] = {}
     for st, well_no in _wells_by_status(db, "Оптимизация", dt_from, dt_to):
         s = max(st.dt_start.date(), p_start)
-        e = min(st.dt_end.date() if st.dt_end else p_end, p_end)
+        e = min(_last_status_day(st.well_id, st.dt_end, p_end, transition_starts), p_end)
         if e >= s:
             o = out.setdefault(str(well_no), {"well_id": st.well_id, "intervals": []})
             o["intervals"].append((s, e))
     return out
+
+
+def _optimization_continuation(db: Session, well_id: int, well_number: str,
+                               year: int, month: int) -> dict:
+    """Сверка «продолжить/прекратить» для скважины из акта месяца (year, month):
+    сравнивает членство в статусе «Оптимизация» с месяцем N+1
+    (ТЗ docs/tz/TZ_work_termination_control.md §2, §8 — приоритетные решения
+    заказчика). Чистая функция, только чтение WellStatus через `_wells_by_status`,
+    ничего не пересчитывает задним числом и не хранит — on-the-fly, как весь
+    остальной `get_well_catalog`.
+
+    Возвращает {"status": "continue"|"stop"|"unknown",
+                "other_stage_active": "adaptation"|"observation"|None,
+                "returned_in": "MM.YYYY"|None}.
+    other_stage_active/returned_in — только информационные пометки (§2.3, ОВ-2),
+    на "status" не влияют (скоуп сверки — только категория «Оптимизация», ОВ-1).
+    """
+    year_n1, month_n1 = (year + 1, 1) if month == 12 else (year, month + 1)
+    p_start_n1, p_end_n1 = _period(year_n1, month_n1)
+    today = date.today()
+    if today < p_start_n1:
+        return {"status": "unknown", "other_stage_active": None, "returned_in": None}
+
+    # используем только то, что уже накопилось в WellStatus на дату проверки —
+    # если месяц N+1 ещё не закончился, окно клипуется по today (§2.1 ТЗ)
+    window_end = min(p_end_n1, today)
+    dt_from_n1 = datetime.combine(p_start_n1, time.min)
+    dt_to_n1 = datetime.combine(window_end, time.max)
+
+    wkey = str(well_number).strip()
+    in_opt_n1 = any(str(no).strip() == wkey
+                    for _, no in _wells_by_status(db, "Оптимизация", dt_from_n1, dt_to_n1))
+    if in_opt_n1:
+        return {"status": "continue", "other_stage_active": None, "returned_in": None}
+
+    other_stage_active = None
+    for status_name, tag in (("Адаптация", "adaptation"), ("Наблюдение", "observation")):
+        if any(str(no).strip() == wkey
+               for _, no in _wells_by_status(db, status_name, dt_from_n1, dt_to_n1)):
+            other_stage_active = tag
+            break
+
+    # ОВ-2: скважина вернулась в Оптимизацию позже (N+2 и далее) — только
+    # информационная пометка, "status" остаётся "stop" для акта месяца N.
+    returned = (db.query(WellStatus)
+                .filter(WellStatus.well_id == well_id, WellStatus.status == "Оптимизация",
+                        WellStatus.dt_start > dt_to_n1)
+                .order_by(WellStatus.dt_start.asc()).first())
+    returned_in = f"{returned.dt_start.month:02d}.{returned.dt_start.year}" if returned else None
+
+    return {"status": "stop", "other_stage_active": other_stage_active, "returned_in": returned_in}
 
 
 def _build_rows(db: Session, year: int, month: int, decisions: dict | None = None):
@@ -214,13 +308,22 @@ def _build_rows(db: Session, year: int, month: int, decisions: dict | None = Non
     adapt = _adaptation_by_well(db, dt_from, dt_to)
     opt = _opt_by_well(db, p_start, p_end, dt_from, dt_to)
 
-    # реагентные события за месяц по скважине (для гейтинга по периодам)
+    # Реагентные события по скважине (для гейтинга по периодам).
+    # Окно шире месяца акта: адаптация относится к акту ПО ДАТЕ ОКОНЧАНИЯ, но
+    # может начаться в прошлом месяце, и при «неэффективна» химию возвращаем за
+    # ВЕСЬ период адаптации. Скв.103: адаптация 07.04–06.05, все 48 вбросов —
+    # в апреле; при окне «только май» они терялись и скважина выпадала из акта.
+    ev_from = dt_from
+    if adapt:
+        earliest = min(d["start"] for d in adapt.values())
+        ev_from = min(ev_from, datetime.combine(earliest, time.min))
+
     grp_of = dict(db.query(ReagentCatalog.name, ReagentCatalog.act_group)
                   .filter(ReagentCatalog.act_group.in_(["foam", "inhibitor"])).all())
     events_by_well: dict[str, list] = {}
     if grp_of:
         for well, reagent, et in (db.query(Event.well, Event.reagent, Event.event_time)
-                .filter(Event.event_time >= dt_from, Event.event_time <= dt_to)
+                .filter(Event.event_time >= ev_from, Event.event_time <= dt_to)
                 .filter(Event.reagent.in_(list(grp_of.keys())))
                 .filter(Event.qty.isnot(None), Event.qty > 0).all()):
             wkey = str(well).strip()
@@ -228,7 +331,7 @@ def _build_rows(db: Session, year: int, month: int, decisions: dict | None = Non
                 events_by_well.setdefault(wkey, []).append((et, grp_of.get(reagent)))
 
     def opt_row(well_id, wkey, s, e):
-        worked = (e - s).days
+        worked = (e - s).days + 1
         if worked <= 0:
             return None
         amount = Decimal("0")
@@ -275,16 +378,23 @@ def _build_rows(db: Session, year: int, month: int, decisions: dict | None = Non
                              _fmt_range(d["start"], d["end"]), "скв операция",
                              d["count"], price, amount=price * Decimal(d["count"])))
 
-        # время и реагенты по галочкам (клип по месяцу)
+        # ВРЕМЯ — клип по месяцу: сумма считается как дни/дней_в_месяце ×
+        # ежемесячный платёж, где dim — дни МЕСЯЦА АКТА. Дни прошлого месяца
+        # сюда тянуть нельзя: они либо уже оплачены его актом, либо будут
+        # посчитаны по чужому знаменателю.
         clip_start = max(d["start"], p_start)
         clip_end = min(d["end"], p_end)
-        if clip_end >= clip_start:
-            if reimb_time:
-                # добавляем в opt для объединения с оптимизацией → одна строка
-                o = opt.setdefault(wkey, {"well_id": d["well_id"], "intervals": []})
-                o["intervals"].append((clip_start, clip_end))
-            if reimb_reagents:
-                reagent_intervals.setdefault(wkey, []).append((clip_start, clip_end))
+        if clip_end >= clip_start and reimb_time:
+            # добавляем в opt для объединения с оптимизацией → одна строка
+            o = opt.setdefault(wkey, {"well_id": d["well_id"], "intervals": []})
+            o["intervals"].append((clip_start, clip_end))
+
+        # РЕАГЕНТЫ — за ВЕСЬ период адаптации, без клипа по месяцу.
+        # Химия возвращается целиком за этап; если этап захватил прошлый месяц,
+        # его вбросы тоже входят в этот акт (акт привязан к дате ОКОНЧАНИЯ
+        # этапа, поэтому раньше их не выставлял никто).
+        if reimb_reagents:
+            reagent_intervals.setdefault(wkey, []).append((d["start"], d["end"]))
 
         warnings.extend(f"скв.{wkey}: {w}" for w in w_warn)
         catalog.append({"well": wkey, "stage": "adaptation",
@@ -305,7 +415,7 @@ def _build_rows(db: Session, year: int, month: int, decisions: dict | None = Non
         total_amount = Decimal("0")
         total_days = 0
         for s, e in merged:
-            days = (e - s).days
+            days = (e - s).days + 1
             total_days += days
             for i in range(days):
                 monthly = _opt_monthly_on(db, o["well_id"], s + timedelta(days=i)) or Decimal("0")
@@ -321,7 +431,8 @@ def _build_rows(db: Session, year: int, month: int, decisions: dict | None = Non
                          wkey, _fmt_range(period_start, period_end), "сут", total_days, _money(daily), amount=total_amount))
         reagent_intervals.setdefault(wkey, []).extend(merged)
         catalog.append({"well": wkey, "stage": "optimization", "period": _fmt_range(period_start, period_end),
-                        "days": total_days, "mode": "optimization", "warnings": []})
+                        "days": total_days, "mode": "optimization", "warnings": [],
+                        "next_period": _optimization_continuation(db, o["well_id"], wkey, year, month)})
 
     # ── Дозирование: подсчёт реагентов по собранным интервалам скважин ──
     dosing = {"foam": [], "inhibitor": []}

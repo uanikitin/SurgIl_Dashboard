@@ -30,6 +30,10 @@ from backend.models.equipment import Equipment, EquipmentInstallation
 from backend.documents.models import Document, DocumentType
 from backend.models.events import Event
 from backend.services.pressure_lookup import get_nearest_from_pressure_raw
+from backend.documents.services.duplicate_guard import (
+    duplicate_choice_page,
+    pick_overwrite_target,
+)
 
 router = APIRouter(tags=["equipment-documents"])
 
@@ -772,8 +776,15 @@ async def equipment_doc_create(
     territory_state: str = Form(""),
     equipment_condition: str = Form("working"),  # "working" или "not_working"
     note: str = Form(None),
+    on_duplicate: str = Form(""),   # "" | "overwrite" | "new"
 ):
-    """Создание акта монтажа/демонтажа"""
+    """Создание акта монтажа/демонтажа.
+
+    Если на эту скважину, тип и дату акт уже есть, генератор не создаёт молча
+    второй документ (так копились дубли): возвращает страницу выбора —
+    перезаписать существующий или всё-таки завести новый. Подписанные и
+    отправленные акты перезаписи не подлежат.
+    """
     # Получаем все данные формы для извлечения location_{eq_id}
     form_data = await request.form()
     equipment_locations = {}
@@ -809,6 +820,42 @@ async def equipment_doc_create(
             if active:
                 skip_ids.add(eq_id)
 
+    # ── акт на эту скважину/тип/дату уже существует? ──────────────────────
+    # Раньше генератор молча заводил второй документ — так копились дубли
+    # (скв 13: пять актов демонтажа на 12.07.2026). Теперь спрашиваем.
+    act_date_str = event_datetime.strftime("%Y-%m-%d")
+    existing = [
+        d for d in db.query(Document).filter(
+            Document.doc_type_id == doc_type_id,
+            Document.well_id == well.id,
+            Document.deleted_at.is_(None),
+        ).all()
+        if (d.meta or {}).get("act_date") == act_date_str
+    ]
+    if existing and on_duplicate not in ("overwrite", "new"):
+        return duplicate_choice_page(
+            title="Акт за эту дату уже существует",
+            intro_html=f"<p>Скважина №{well.number}, дата {act_date_str}:</p>",
+            existing=existing,
+            row_fmt=lambda d: (
+                f"<b>{d.doc_number}</b> — позиций: "
+                f"{len((d.meta or {}).get('equipment_items') or [])}, статус: {d.status}"
+            ),
+            action_url="/documents/equipment/create",
+            hidden_fields=[
+                (k, v) for k, v in form_data.multi_items() if k != "on_duplicate"
+            ],
+            noun="акт",
+            btn_new_label="Создать новый акт",
+        )
+
+    overwrite_target = None
+    if existing and on_duplicate == "overwrite":
+        overwrite_target = pick_overwrite_target(
+            existing,
+            forbid_message="Существующий акт подписан или отправлен — перезапись запрещена",
+        )
+
     # Создаём акт через общий helper
     doc = _build_act_draft(
         db,
@@ -826,6 +873,17 @@ async def equipment_doc_create(
         skip_installation_changes=bool(skip_ids),
         created_by="web",
     )
+
+    # Перезапись: переносим содержимое в существующий акт, новый удаляем,
+    # чтобы номер и ссылки на прежний документ не «поехали».
+    if overwrite_target is not None:
+        overwrite_target.meta = doc.meta
+        overwrite_target.pdf_filename = None
+        db.query(EquipmentInstallation).filter(
+            EquipmentInstallation.document_id == doc.id).update(
+            {"document_id": overwrite_target.id}, synchronize_session=False)
+        db.delete(doc)
+        doc = overwrite_target
 
     db.commit()
 

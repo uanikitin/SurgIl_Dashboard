@@ -24,6 +24,27 @@ from pathlib import Path
 import subprocess
 from backend.documents.numbering import build_doc_number
 
+# Этап скважины на дату вброса (правило дня перехода) — переиспользуем,
+# не дублируем (см. CODEMAP §7, ТЗ B1).
+from backend.services.doc_control_service import _resolve_well_stage
+
+# Группа реагента (пенный/ингибирующий) + вспомогательные функции для
+# актов дозирования — единый источник для B2 и сводного акта (Часть A).
+from backend.documents.services.reagent_expense import (
+    load_reagent_group_map,
+    resolve_reagent_group,
+    work_type_label,
+    group_label_ru,
+    get_monthly_dosing_events,
+    stage_at_moment,
+    status_at_moment as _status_at_moment,
+    WORK_TYPE_INHIBITOR,
+)
+from backend.documents.services.duplicate_guard import (
+    duplicate_choice_page,
+    is_locked,
+)
+
 router = APIRouter(tags=["documents-pages"])
 
 
@@ -60,6 +81,81 @@ def _get_status_css_class(status_name: str | None) -> str:
 
 from datetime import datetime, timezone
 from typing import List
+
+
+def _reagent_acts_by_month(db: Session) -> list[dict]:
+    """Акты расхода реагентов, сгруппированные по месяцам (ВСЕ, без лимита).
+
+    В основном блоке страницы показываются только первые 20 актов, поэтому при
+    64 актах остальные не видно и непонятно, за какие месяцы они вообще есть.
+    """
+    dt = (db.query(DocumentType)
+          .filter(DocumentType.code == "reagent_expense").first())
+    if not dt:
+        return []
+    docs = (db.query(Document)
+            .filter(Document.doc_type_id == dt.id, Document.deleted_at.is_(None))
+            .order_by(Document.period_year.desc(), Document.period_month.desc())
+            .all())
+    months: dict[tuple, dict] = {}
+
+    def _slot(year, month) -> dict:
+        return months.setdefault((year, month), {
+            "year": year, "month": month,
+            "label": (f"{month:02d}.{year}" if month and year else "—"),
+            "docs": [], "drafts": 0, "with_pdf": 0, "summary": None,
+            "wells_with_events": 0,
+        })
+
+    for d in docs:
+        m = _slot(d.period_year, d.period_month)
+        m["docs"].append(d)
+        if d.status == "draft":
+            m["drafts"] += 1
+        if d.pdf_filename:
+            m["with_pdf"] += 1
+
+    # Сводный акт месяца — в «корень» месяца, рядом с актами по скважинам.
+    for s in _dosing_summary_docs(db):
+        _slot(s.period_year, s.period_month)["summary"] = s
+
+    # Месяцы, где ВБРОСЫ были, а актов нет — иначе пропущенный период просто
+    # не виден в списке (за 11.2025 и 12.2025 вбросы есть, актов не создавали).
+    from backend.models.events import Event
+    ev_months = db.execute(sa.text("""
+        SELECT date_part('year', event_time)::int AS y,
+               date_part('month', event_time)::int AS m,
+               count(DISTINCT well) AS wells
+        FROM events WHERE reagent IS NOT NULL AND well IS NOT NULL
+        GROUP BY 1, 2
+    """)).fetchall()
+    for row in ev_months:
+        m = _slot(row.y, row.m)
+        m["wells_with_events"] = row.wells
+
+    out = list(months.values())
+    for m in out:
+        m["count"] = len(m["docs"])
+        m["docs"].sort(key=lambda x: (len(str(x.well.number)) if x.well else 0,
+                                      str(x.well.number) if x.well else ""))
+    out.sort(key=lambda m: (m["year"] or 0, m["month"] or 0), reverse=True)
+    return out
+
+
+def _dosing_summary_docs(db: Session) -> list:
+    """Сводные акты дозирования (reagent_dosing_monthly) для списка на /documents.
+
+    Они создаются БЕЗ well_id (один акт на месяц по всем скважинам), поэтому
+    не попадают в группировку по скважинам и без отдельного списка невидимы.
+    """
+    dt = (db.query(DocumentType)
+          .filter(DocumentType.code == "reagent_dosing_monthly").first())
+    if not dt:
+        return []
+    return (db.query(Document)
+            .filter(Document.doc_type_id == dt.id, Document.deleted_at.is_(None))
+            .order_by(Document.period_year.desc(), Document.period_month.desc())
+            .all())
 
 
 @router.get("/documents", response_class=HTMLResponse)
@@ -374,6 +470,11 @@ def documents_index(
             "reagent_expense_stats": reagent_expense_stats,
             "reagent_expense_docs": reagent_expense_docs,
             "reagent_expense_groups": reagent_expense_groups,
+            # Сводные акты дозирования: они БЕЗ well_id, поэтому не попадают
+            # ни в well_stats, ни в группировку по скважинам — нужен свой список,
+            # иначе созданный документ нигде не виден.
+            "dosing_summary_docs": _dosing_summary_docs(db),
+            "reagent_acts_by_month": _reagent_acts_by_month(db),
             # Archive & cancelled (optimized)
             "archive_summary": archive_summary,
             "archive_total": archive_total,
@@ -657,20 +758,30 @@ def _require_status(doc: Document, allowed: set[str], action: str) -> None:
             detail=f"Action '{action}' is not allowed for status '{doc.status}'. Allowed: {sorted(allowed)}"
         )
 
-def _work_type_by_reagent(reagent_name: str | None) -> str:
-    r = (reagent_name or "").strip().lower()
-    # условие из ТЗ:
-    # Super Foam -> ингибирующие
-    # иначе -> пенные
-    if r == "super foam".lower():
-        return "Дозирование ингибирующих реагентов"
-    return "Дозирование пенных реагентов"
+def _tex_escape(s: str | None) -> str:
+    if s is None:
+        return ""
+    s = str(s)
+    # порядок важен: сначала backslash
+    s = s.replace("\\", r"\textbackslash{}")
+    s = s.replace("&", r"\&")
+    s = s.replace("%", r"\%")
+    s = s.replace("$", r"\$")
+    s = s.replace("#", r"\#")
+    s = s.replace("_", r"\_")
+    s = s.replace("{", r"\{")
+    s = s.replace("}", r"\}")
+    s = s.replace("~", r"\textasciitilde{}")
+    s = s.replace("^", r"\textasciicircum{}")
+    return s
 
 
-def _stage_from_status(status: str | None) -> str | None:
-    # если хочешь: оставляем как есть (русское название статуса)
-    s = (status or "").strip()
-    return s or None
+def _inject_block(tpl: str, start: str, end: str, content: str) -> str:
+    if start not in tpl or end not in tpl:
+        raise HTTPException(status_code=500, detail=f"Markers not found: {start} / {end}")
+    before, rest = tpl.split(start, 1)
+    _, after = rest.split(end, 1)
+    return before + content + after
 
 @router.get("/documents/reagent-expense/new", response_class=HTMLResponse)
 def reagent_expense_new(request: Request, db: Session = Depends(get_db)):
@@ -709,6 +820,21 @@ def reagent_expense_new(request: Request, db: Session = Depends(get_db)):
     )
 
 
+@router.get("/documents/reagent-expense/wells-with-events")
+def reagent_expense_wells_with_events(year: int, month: int, db: Session = Depends(get_db)):
+    """Скважины с вбросами реагента за период — для мастера создания актов.
+
+    Мастер раньше подсвечивал активные скважины только за ТЕКУЩИЙ месяц и не
+    пересчитывал их при смене периода, поэтому собрать акты за прошлый месяц
+    (например 11.2025) было нельзя.
+    """
+    from backend.documents.services.reagent_expense import get_wells_with_events
+    if not (1 <= month <= 12 and 2000 <= year <= 2100):
+        raise HTTPException(status_code=400, detail="Некорректный период")
+    ids = get_wells_with_events(db, year, month)
+    return {"year": year, "month": month, "well_ids": ids, "count": len(ids)}
+
+
 @router.post("/documents/reagent-expense/create")
 def reagent_expense_create(
     request: Request,
@@ -720,7 +846,18 @@ def reagent_expense_create(
     manual_number: str = Form(""),
     well_ids: list[int] = Form([]),
     status_names: list[str] = Form([]),  # фильтр по статусам
+    on_duplicate: str = Form(""),        # "" | "overwrite" | "new"
 ):
+    """Создание актов расхода реагента (массово, по многим скважинам).
+
+    Ключ дубликата: скважина + doc_type + period_year/period_month (акт
+    расхода реагента — один на скважину за календарный месяц). Если среди
+    выбранных скважин есть те, у кого акт за этот период уже есть, генератор
+    не пропускает их молча — показывает список и спрашивает решение
+    («перезаписать» / «создать новый»), которое применяется КО ВСЕМ таким
+    скважинам сразу (см. ТЗ). Подписанные/отправленные акты перезаписи не
+    подлежат — при overwrite такие скважины пропускаются с пометкой.
+    """
     dt = db.query(DocumentType).filter(DocumentType.code == "reagent_expense").first()
     if not dt:
         raise HTTPException(status_code=500, detail="DocumentType reagent_expense not found")
@@ -739,7 +876,8 @@ def reagent_expense_create(
         params = urlencode({"msg": "Не выбрано ни одной скважины", "msg_type": "warning"})
         return RedirectResponse(url=f"/documents?{params}", status_code=303)
 
-    # Определяем скважины с дубликатами (частичный success вместо полного отказа)
+    # Скважины, у которых акт за этот период+тип уже есть — не заводим
+    # молча второй, спрашиваем решение (применяется ко всем сразу).
     existing_docs = (
         db.query(Document)
         .filter(
@@ -751,63 +889,66 @@ def reagent_expense_create(
         )
         .all()
     )
-    existing_well_ids = {d.well_id for d in existing_docs}
-    skipped_duplicates = []
-    for d in existing_docs:
-        if d.well:
-            skipped_duplicates.append(f"W{d.well.number}")
+    existing_by_well = {d.well_id: d for d in existing_docs}
 
-    # Фильтруем валидные скважины
-    valid_well_ids = [wid for wid in well_ids if wid not in existing_well_ids]
+    if existing_docs and on_duplicate not in ("overwrite", "new"):
+        hidden_fields = [
+            ("year", str(year)), ("month", str(month)), ("act_date", act_date),
+            ("numbering_mode", numbering_mode), ("manual_number", manual_number),
+        ]
+        hidden_fields += [("well_ids", str(w)) for w in well_ids]
+        hidden_fields += [("status_names", s) for s in status_names]
 
-    if not valid_well_ids:
-        # Все скважины — дубликаты
-        from urllib.parse import urlencode
-        msg = f"Акты за {year}-{month:02d} уже существуют для всех выбранных скважин: {', '.join(skipped_duplicates)}"
-        params = urlencode({"msg": msg, "msg_type": "warning"})
-        return RedirectResponse(url=f"/documents?{params}", status_code=303)
+        def _row(d: Document) -> str:
+            wnum = d.well.number if d.well else d.well_id
+            return f"Скв.{wnum}: <b>{d.doc_number}</b> — статус: {d.status}"
+
+        return duplicate_choice_page(
+            title="Акты расхода реагента за этот период уже существуют",
+            intro_html=f"<p>Период {month:02d}.{year}, найдены акты для {len(existing_docs)} скв.:</p>",
+            existing=existing_docs,
+            row_fmt=_row,
+            action_url="/documents/reagent-expense/create",
+            hidden_fields=hidden_fields,
+            noun="акт",
+            btn_new_label="Создать новые акты",
+        )
+
+    # Сюда попадаем либо без дублей вовсе, либо после явного решения
+    # оператора (on_duplicate="overwrite"|"new" из формы выбора выше).
+    # "new" — все скважины идут по обычному пути создания (дубли получат
+    # новый акт со следующим номером). "overwrite" — скважины-дубли (см.
+    # existing_by_well) перезаписываются на месте, остальные создаются как обычно.
+    overwrite_mode = on_duplicate == "overwrite"
+    valid_well_ids = list(well_ids)
 
     created = 0
     created_wells = []
+    overwritten_wells = []
+    locked_skipped = []
+    skipped_no_injections = []
+
+    # период месяца (общий для всех скважин)
+    last_day = monthrange(year, month)[1]
+    period_start = date(year, month, 1)
+    period_end = date(year, month, last_day)
+
+    from backend.models.well_status import WellStatus  # подстрой импорт под свой путь
+    from backend.models.events import Event  # подстрой импорт под свой путь
+
+    group_map = load_reagent_group_map(db)
+
     for wid in valid_well_ids:
-        doc = Document(
-            doc_type_id=dt.id,
-            well_id=wid,
-            period_year=year,
-            period_month=month,
-            status="draft",
-            created_by_name="web",
+        well_number = str(db.query(Well).filter(Well.id == wid).one().number)
 
-        )
-        # период как даты (1-е число и последний день месяца)
-        last_day = monthrange(year, month)[1]
-        doc.period_start = date(year, month, 1)
-        doc.period_end = date(year, month, last_day)
-        # IMPORTANT: у тебя в модели поле называется meta, а колонка в БД metadata
-        meta = doc.meta or {}
-        meta["act_date"] = act_date
-        doc.meta = meta
+        target_doc = existing_by_well.get(wid) if overwrite_mode else None
+        if target_doc is not None and is_locked(target_doc):
+            locked_skipped.append(f"W{well_number}")
+            continue
 
-        if numbering_mode == "manual" and manual_number.strip():
-            doc.doc_number = manual_number.strip()
-        else:
-            well_number = str(db.query(Well).filter(Well.id == wid).one().number)
-            doc.doc_number = _next_doc_number(db, prefix, year, month, well_number)
-
-        db.add(doc)
-        db.flush()
-        # ---------- АВТОЗАПОЛНЕНИЕ СТРОК АКТА ИЗ events ----------
-        # 1) период месяца
-        last_day = monthrange(year, month)[1]
-        period_start = date(year, month, 1)
-        period_end = date(year, month, last_day)
-
-        # 2) берем периоды статусов из БД (well_status)
+        # 1) берем периоды статусов из БД (well_status)
         #    Если status_names не пуст — фильтруем по выбранным статусам.
         #    Если status_names пуст — берём все статусы (fallback).
-        from backend.models.well_status import WellStatus  # подстрой импорт под свой путь
-        from backend.models.events import Event  # подстрой импорт под свой путь
-
         ws_query = (
             db.query(WellStatus)
             .filter(WellStatus.well_id == wid)
@@ -831,65 +972,106 @@ def reagent_expense_create(
             if not status_names:
                 # Пустой status_names = все статусы → fallback на весь месяц
                 ws_periods = [type("Tmp", (), {"status": None, "dt_start": period_start, "dt_end": period_end})]
-            # else: status_names задан, но периодов нет → акт будет без строк (корректно)
+            # else: status_names задан, но периодов нет → строк не будет (корректно)
 
-        # 3) собираем события дозирования реагентов из events в пересечении с периодами статусов
-        #    !!! ВАЖНО: подстрой фильтр event_type под твоё реальное значение.
-        #    Если в events event_type = 'reagent' (или 'reagent_injection') — поставь это.
-        items_to_add = []
+        # 2) собираем события дозирования реагентов из events в пересечении с периодами статусов
+        #    ВАЖНО: акт ещё не создан — DocumentItem собираем как «сырые» данные,
+        #    document_id проставим после того, как узнаем, что строки есть.
+        pending_items = []
         line_no = 0
         summary_foam = 0
         summary_inhibitor = 0
 
-        for p in ws_periods:
-            p_start = p.dt_start.date() if hasattr(p.dt_start, "date") else p.dt_start
-            p_end_raw = p.dt_end
-            p_end = (p_end_raw.date() if p_end_raw and hasattr(p_end_raw, "date") else p_end_raw) or period_end
+        # События берём ОДНИМ запросом за месяц. Раньше был цикл по периодам
+        # статусов: соседние периоды смыкаются в один календарный день (скв 136:
+        # Оптимизация до 13.07 21:43, «Не обслуживается» с 13.07 21:43), и вбросы
+        # этого дня попадали в оба периода — строки задваивались.
+        events = (
+            db.query(Event)
+            .filter(Event.well == well_number)
+            .filter(sa.func.date(Event.event_time) >= period_start)
+            .filter(sa.func.date(Event.event_time) <= period_end)
+            .filter(Event.reagent.isnot(None))
+            .order_by(Event.event_time.asc())
+            .all()
+        )
+        # Фильтр по выбранным статусам применяем к каждому вбросу по его моменту.
+        if status_names:
+            events = [ev for ev in events
+                      if _status_at_moment(db, wid, ev.event_time) in status_names]
 
-            # пересечение с месяцем
-            start = max(period_start, p_start)
-            end = min(period_end, p_end)
-            if start > end:
-                continue
+        for ev in events:
+            reagent_name = (ev.reagent or "").strip()
+            qty = int(ev.qty) if ev.qty is not None else 1
 
-            events = (
-                db.query(Event)
-                .filter(Event.well == str(doc.well.number))  # или Event.well_id == wid (если есть)
-                .filter(sa.func.date(Event.event_time) >= start)
-                .filter(sa.func.date(Event.event_time) <= end)
-                .filter(Event.reagent.isnot(None))
-                # .filter(Event.event_type == "reagent")         # <- раскомментируй и подставь реальное
-                .order_by(Event.event_time.asc())
-                .all()
+            group = resolve_reagent_group(reagent_name, group_map)
+            work_type = work_type_label(group)
+            if group == "inhibitor":
+                summary_inhibitor += qty
+            else:
+                summary_foam += qty
+
+            # Этап — по МОМЕНТУ вброса, а не по календарному дню: в день
+            # перехода вбросы до смены статуса относятся к прежнему этапу.
+            stage = stage_at_moment(db, wid, ev.event_time) or "—"
+
+            line_no += 1
+            pending_items.append(dict(
+                line_number=line_no,
+                work_type=work_type,
+                event_time=ev.event_time,
+                event_time_str=ev.event_time.strftime("%d.%m.%Y %H:%M") if ev.event_time else None,
+                quantity=qty,
+                reagent_name=reagent_name or None,
+                stage=stage,
+                event_id=getattr(ev, "id", None),
+            ))
+
+        if not pending_items:
+            # Нет вбросов реагента за период — акт НЕ создаём (иначе пустой акт).
+            # Номер при этом не выделяется — дырок в нумерации нет.
+            skipped_no_injections.append(f"W{well_number}")
+            continue
+
+        # 3) строки есть — перезаписываем существующий акт на месте либо
+        #    создаём новый и выделяем номер
+        if target_doc is not None:
+            doc = target_doc
+            doc.period_year = year
+            doc.period_month = month
+            doc.period_start = period_start
+            doc.period_end = period_end
+            doc.pdf_filename = None  # PDF устарел
+            meta = doc.meta or {}
+            meta["act_date"] = act_date
+            doc.meta = meta
+            db.query(DocumentItem).filter(DocumentItem.document_id == doc.id).delete()
+            db.flush()
+        else:
+            doc = Document(
+                doc_type_id=dt.id,
+                well_id=wid,
+                period_year=year,
+                period_month=month,
+                status="draft",
+                created_by_name="web",
             )
+            doc.period_start = period_start
+            doc.period_end = period_end
+            meta = doc.meta or {}
+            meta["act_date"] = act_date
+            doc.meta = meta
 
-            for ev in events:
-                reagent_name = (ev.reagent or "").strip()
-                qty = int(ev.qty) if ev.qty is not None else 1
+            if numbering_mode == "manual" and manual_number.strip():
+                doc.doc_number = manual_number.strip()
+            else:
+                doc.doc_number = _next_doc_number(db, prefix, year, month, well_number)
 
-                work_type = _work_type_by_reagent(reagent_name)
-                if work_type == "Дозирование ингибирующих реагентов":
-                    summary_inhibitor += qty
-                else:
-                    summary_foam += qty
+            db.add(doc)
+            db.flush()
 
-                line_no += 1
-                items_to_add.append(
-                    DocumentItem(
-                        document_id=doc.id,
-                        line_number=line_no,
-                        work_type=work_type,
-                        event_time=ev.event_time,
-                        event_time_str=ev.event_time.strftime("%d.%m.%Y %H:%M") if ev.event_time else None,
-                        quantity=qty,
-                        reagent_name=reagent_name or None,
-                        stage=_stage_from_status(getattr(p, "status", None)),
-                        event_id=getattr(ev, "id", None),
-                    )
-                )
-
-        if items_to_add:
-            db.add_all(items_to_add)
+        items_to_add = [DocumentItem(document_id=doc.id, **item_data) for item_data in pending_items]
+        db.add_all(items_to_add)
 
         # 4) записываем агрегаты в meta (их LaTeX потом возьмет как summary_foam/summary_inhibitor)
         meta = doc.meta or {}
@@ -901,8 +1083,12 @@ def reagent_expense_create(
         # Сохраняем выбранные статусы для последующего refill
         meta["status_names"] = status_names if status_names else []
         doc.meta = meta
-        created += 1
-        created_wells.append(f"W{doc.well.number}" if doc.well else f"ID{wid}")
+
+        if target_doc is not None:
+            overwritten_wells.append(f"W{well_number}")
+        else:
+            created += 1
+            created_wells.append(f"W{well_number}")
 
     db.commit()
 
@@ -911,14 +1097,397 @@ def reagent_expense_create(
     msg_parts = []
     if created > 0:
         msg_parts.append(f"Создано актов: {created} ({', '.join(created_wells)})")
-    if skipped_duplicates:
-        msg_parts.append(f"Пропущены (уже существуют): {', '.join(skipped_duplicates)}")
+    if overwritten_wells:
+        msg_parts.append(f"Перезаписано: {len(overwritten_wells)} ({', '.join(overwritten_wells)})")
+    if skipped_no_injections:
+        msg_parts.append(f"Пропущено — нет вбросов: {', '.join(skipped_no_injections)}")
+    if locked_skipped:
+        msg_parts.append(
+            f"Не перезаписано (подписан/отправлен): {', '.join(locked_skipped)}"
+        )
 
     msg = ". ".join(msg_parts) if msg_parts else "Операция завершена"
-    msg_type = "success" if created > 0 else "warning"
+    msg_type = "success" if (created > 0 or overwritten_wells) else "warning"
 
     params = urlencode({"msg": msg, "msg_type": msg_type})
     return RedirectResponse(url=f"/documents?{params}", status_code=303)
+
+
+# ===============================================================================
+# ЧАСТЬ A ТЗ: Сводный акт дозирования реагентов за месяц (все скважины)
+# ===============================================================================
+
+_REAGENT_DOSING_MONTHLY_CODE = "reagent_dosing_monthly"
+
+
+def _ensure_reagent_dosing_monthly_type(db: Session) -> DocumentType:
+    """Get-or-create DocumentType для сводного акта (сидинг без миграции —
+    document_types уже содержит все нужные колонки, см.
+    efd7724b1099_add_documents_system.py)."""
+    dt = db.query(DocumentType).filter(DocumentType.code == _REAGENT_DOSING_MONTHLY_CODE).first()
+    if dt:
+        return dt
+    dt = DocumentType(
+        code=_REAGENT_DOSING_MONTHLY_CODE,
+        name_ru="Акт дозирования реагентов за месяц (сводный)",
+        name_en="Monthly Reagent Dosing Summary Act",
+        category="financial",
+        latex_template_name="reagent_dosing_monthly.tex",
+        is_periodic=True,
+        period_type="monthly",
+        requires_well=False,
+        requires_period=True,
+        auto_number_prefix="АРС",
+        sort_order=105,
+        is_active=True,
+    )
+    db.add(dt)
+    db.commit()
+    db.refresh(dt)
+    return dt
+
+
+def _next_doc_number_no_well(db: Session, prefix: str, year: int, month: int) -> str:
+    """Номер без привязки к скважине: {prefix}-{YYYY}-{MM}-{seq:03d}.
+    Формат `_next_doc_number` не подходит — там номер включает скважину."""
+    base = f"{prefix}-{year:04d}-{month:02d}-"
+    like = f"{base}%"
+    max_seq = (
+        db.query(
+            sa.func.max(
+                sa.cast(sa.func.regexp_replace(Document.doc_number, r"^.*-", ""), sa.Integer)
+            )
+        )
+        .filter(Document.doc_number.ilike(like))
+        .scalar()
+    )
+    seq = (max_seq or 0) + 1
+    return f"{base}{seq:03d}"
+
+
+def _well_sort_key(well_number: str):
+    try:
+        return (0, int(well_number))
+    except (TypeError, ValueError):
+        return (1, well_number)
+
+
+@router.get("/documents/reagent-dosing-summary/new", response_class=HTMLResponse)
+def reagent_dosing_summary_new(request: Request, db: Session = Depends(get_db)):
+    dt = _ensure_reagent_dosing_monthly_type(db)
+    today = date.today()
+
+    return templates.TemplateResponse(
+        "documents/reagent_dosing_summary_new.html",
+        {
+            **base_context(request),
+            "dt": dt,
+            "default_year": today.year,
+            "default_month": today.month,
+        },
+    )
+
+
+@router.post("/documents/reagent-dosing-summary/create")
+def reagent_dosing_summary_create(
+    request: Request,
+    db: Session = Depends(get_db),
+    year: int = Form(...),
+    month: int = Form(...),
+    act_date: str = Form(""),
+    on_duplicate: str = Form(""),   # "" | "overwrite" | "new"
+):
+    """Ключ дубликата: период (year+month), т.к. сводный акт не привязан к
+    скважине (well_id IS NULL) — один сводный акт за календарный месяц."""
+    from urllib.parse import urlencode
+    from backend.documents.services.duplicate_guard import pick_overwrite_target
+
+    dt = _ensure_reagent_dosing_monthly_type(db)
+
+    if not act_date:
+        last_day = monthrange(year, month)[1]
+        act_date = f"{year:04d}-{month:02d}-{last_day:02d}"
+
+    existing = (
+        db.query(Document)
+        .filter(
+            Document.doc_type_id == dt.id,
+            Document.period_year == year,
+            Document.period_month == month,
+            Document.well_id.is_(None),
+            Document.deleted_at.is_(None),
+        )
+        .first()
+    )
+    if existing and on_duplicate not in ("overwrite", "new"):
+        return duplicate_choice_page(
+            title="Сводный акт дозирования за этот период уже существует",
+            intro_html=f"<p>Период {month:02d}.{year}:</p>",
+            existing=[existing],
+            row_fmt=lambda d: f"<b>{d.doc_number}</b> — статус: {d.status}",
+            action_url="/documents/reagent-dosing-summary/create",
+            hidden_fields=[
+                ("year", str(year)), ("month", str(month)), ("act_date", act_date),
+            ],
+            noun="акт",
+            btn_new_label="Создать новый акт",
+        )
+
+    overwrite_target = None
+    if existing and on_duplicate == "overwrite":
+        overwrite_target = pick_overwrite_target(
+            [existing],
+            forbid_message="Существующий сводный акт подписан или отправлен — перезапись запрещена",
+        )
+
+    # Источник событий — тот же фильтр, что у reagent_expense (ТЗ A).
+    events = get_monthly_dosing_events(db, year, month)
+    if not events:
+        params = urlencode({
+            "msg": f"Нет вбросов реагента за {month:02d}.{year}",
+            "msg_type": "warning",
+        })
+        return RedirectResponse(url=f"/documents?{params}", status_code=303)
+
+    group_map = load_reagent_group_map(db)
+
+    # {well_number: {"foam": {reagent_name: qty}, "inhibitor": {reagent_name: qty}}}
+    by_well: dict[str, dict[str, dict[str, int]]] = {}
+    for ev in events:
+        well_number = (ev.well or "").strip()
+        reagent_name = (ev.reagent or "").strip()
+        if not well_number or not reagent_name:
+            continue
+        qty = int(ev.qty) if ev.qty is not None else 1
+        group = resolve_reagent_group(reagent_name, group_map)
+        wgroups = by_well.setdefault(well_number, {"foam": {}, "inhibitor": {}})
+        wgroups[group][reagent_name] = wgroups[group].get(reagent_name, 0) + qty
+
+    period_start = date(year, month, 1)
+    period_end = date(year, month, monthrange(year, month)[1])
+
+    if overwrite_target is not None:
+        doc = overwrite_target
+        doc.period_start = period_start
+        doc.period_end = period_end
+        doc.pdf_filename = None  # PDF устарел
+        db.query(DocumentItem).filter(DocumentItem.document_id == doc.id).delete()
+    else:
+        doc = Document(
+            doc_type_id=dt.id,
+            well_id=None,
+            period_year=year,
+            period_month=month,
+            status="draft",
+            created_by_name="web",
+        )
+        doc.period_start = period_start
+        doc.period_end = period_end
+        doc.doc_number = _next_doc_number_no_well(db, dt.auto_number_prefix or "АРС", year, month)
+        db.add(doc)
+
+    meta = doc.meta or {}
+    meta["act_date"] = act_date
+    doc.meta = meta
+
+    db.flush()
+
+    line = 0
+    total_foam = 0
+    total_inhibitor = 0
+    for well_number in sorted(by_well.keys(), key=_well_sort_key):
+        groups = by_well[well_number]
+        for group in ("foam", "inhibitor"):
+            names_counts = groups[group]
+            if not names_counts:
+                continue
+            qty_total = sum(names_counts.values())
+            # уникальные названия, по убыванию количества (ТЗ A)
+            names_sorted = sorted(names_counts.items(), key=lambda kv: -kv[1])
+            names_str = ", ".join(name for name, _ in names_sorted)
+
+            line += 1
+            db.add(DocumentItem(
+                document_id=doc.id,
+                line_number=line,
+                well_number=well_number,
+                work_group=group,
+                work_type=group_label_ru(group),
+                quantity=qty_total,
+                reagent_name=names_str,
+            ))
+
+            if group == "inhibitor":
+                total_inhibitor += qty_total
+            else:
+                total_foam += qty_total
+
+    meta = doc.meta or {}
+    meta["period_start"] = str(period_start)
+    meta["period_end"] = str(period_end)
+    meta["total_foam"] = total_foam
+    meta["total_inhibitor"] = total_inhibitor
+    meta["total_wells"] = len(by_well)
+    doc.meta = meta
+
+    db.commit()
+
+    params = urlencode({
+        "msg": f"Создан сводный акт дозирования за {month:02d}.{year} ({len(by_well)} скв.)",
+        "msg_type": "success",
+    })
+    return RedirectResponse(url=f"/documents/{doc.id}", status_code=303)
+
+
+def _generate_reagent_dosing_monthly_pdf(doc: Document, db: Session):
+    """PDF сводного акта дозирования (Часть A ТЗ) — строка таблицы = скважина."""
+    items = (
+        db.query(DocumentItem)
+        .filter(DocumentItem.document_id == doc.id)
+        .order_by(DocumentItem.line_number.asc())
+        .all()
+    )
+    meta = doc.meta or {}
+
+    theactnum = doc.doc_number or f"ID{doc.id}"
+    theactmonth = f"{doc.period_month:02d}.{doc.period_year}" if doc.period_month and doc.period_year else ""
+    theactdate = meta.get("act_date") or ""
+
+    ps = meta.get("period_start")
+    pe = meta.get("period_end")
+    if not ps and getattr(doc, "period_start", None):
+        ps = str(doc.period_start)
+    if not pe and getattr(doc, "period_end", None):
+        pe = str(doc.period_end)
+    if (not ps or not pe) and doc.period_year and doc.period_month:
+        last_day = monthrange(doc.period_year, doc.period_month)[1]
+        ps = str(date(doc.period_year, doc.period_month, 1))
+        pe = str(date(doc.period_year, doc.period_month, last_day))
+
+    def _fmt_ru(d: date | None) -> str:
+        return d.strftime("%d.%m.%Y") if d else ""
+
+    def _parse_iso(x: str | None) -> date | None:
+        try:
+            return date.fromisoformat(str(x))
+        except Exception:
+            return None
+
+    period_start_str = _fmt_ru(_parse_iso(ps))
+    period_end_str = _fmt_ru(_parse_iso(pe))
+
+    field_name = meta.get("field_name", "Сургил")
+    company_executor = meta.get("company_executor", "ООО «UNITOOL»")
+    company_client = meta.get("company_client", "СП ООО «Uz-Kor Gas Chemical»")
+
+    # Группируем строки по скважине (2 строки на скважину: foam/inhibitor).
+    rows_by_well: dict[str, dict] = {}
+    order: list[str] = []
+    for it in items:
+        wn = it.well_number or "—"
+        if wn not in rows_by_well:
+            rows_by_well[wn] = {"foam_qty": 0, "foam_names": "—", "inh_qty": 0, "inh_names": "—"}
+            order.append(wn)
+        if it.work_group == "inhibitor":
+            rows_by_well[wn]["inh_qty"] = int(it.quantity or 0)
+            rows_by_well[wn]["inh_names"] = it.reagent_name or "—"
+        else:
+            rows_by_well[wn]["foam_qty"] = int(it.quantity or 0)
+            rows_by_well[wn]["foam_names"] = it.reagent_name or "—"
+
+    total_foam = meta.get("total_foam", sum(r["foam_qty"] for r in rows_by_well.values()))
+    total_inhibitor = meta.get("total_inhibitor", sum(r["inh_qty"] for r in rows_by_well.values()))
+
+    out_dir = Path("backend/static/generated/pdf")
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    period_tag = f"{doc.period_year:04d}-{doc.period_month:02d}" if doc.period_year and doc.period_month else ""
+    num_tag = _safe_filename(doc.doc_number or f"ID{doc.id}")
+    base_name = _safe_filename(f"akt_dozirovaniya_svodny_{period_tag}_{num_tag}")
+
+    tex_path = out_dir / f"{base_name}.tex"
+
+    tpl_path = Path("backend/templates/latex/reagent_dosing_monthly.tex")
+    if not tpl_path.exists():
+        raise HTTPException(status_code=500, detail=f"LaTeX template not found: {tpl_path}")
+
+    latex_tpl = tpl_path.read_text(encoding="utf-8")
+
+    def rep(key: str, val) -> None:
+        nonlocal latex_tpl
+        latex_tpl = latex_tpl.replace(r"\VAR{" + key + "}", str(val))
+
+    rep("theactnum", _tex_escape(theactnum))
+    rep("theactmonth", _tex_escape(theactmonth))
+    rep("theactdate", _tex_escape(theactdate))
+    rep("field_name", _tex_escape(field_name))
+    rep("company_executor", _tex_escape(company_executor))
+    rep("company_client", _tex_escape(company_client))
+    rep("period_start_str", _tex_escape(period_start_str))
+    rep("period_end_str", _tex_escape(period_end_str))
+    rep("total_wells", len(rows_by_well))
+    rep("total_foam", total_foam)
+    rep("total_inhibitor", total_inhibitor)
+
+    # Две отдельные таблицы: пенные и ингибирующие. Скважина попадает в таблицу,
+    # только если в этой группе были вбросы — нулевых строк в акте быть не должно;
+    # если количество всё же 0, печатаем прочерк, а не «0».
+    def _qty(v: int) -> str:
+        return str(v) if v else "---"
+
+    def _group_rows(qty_key: str, names_key: str) -> list[str]:
+        out, n = [], 0
+        for wn in order:
+            r = rows_by_well[wn]
+            if not r[qty_key]:
+                continue
+            n += 1
+            out.append(
+                f"{n} & {_tex_escape(wn)} & {_qty(r[qty_key])} & "
+                f"{_tex_escape(r[names_key] or '---')} "
+                r"\\"
+                "\n\\hline"
+            )
+        return out or [r"\multicolumn{4}{|c|}{---} \\ \hline"]
+
+    latex_tpl = _inject_block(latex_tpl, "%%% FOAM_ITEMS_START", "%%% FOAM_ITEMS_END",
+                              "\n".join(_group_rows("foam_qty", "foam_names")))
+    latex_tpl = _inject_block(latex_tpl, "%%% INH_ITEMS_START", "%%% INH_ITEMS_END",
+                              "\n".join(_group_rows("inh_qty", "inh_names")))
+
+    if r"\end{document}" not in latex_tpl:
+        raise HTTPException(status_code=500, detail="LaTeX template got truncated: \\end{document} missing.")
+
+    tex_path.write_text(latex_tpl, encoding="utf-8")
+
+    try:
+        cmd = [
+            _find_xelatex(),
+            "-interaction=nonstopmode",
+            "-halt-on-error",
+            f"-output-directory={str(out_dir)}",
+            f"-jobname={base_name}",
+            str(tex_path),
+        ]
+        subprocess.run(
+            cmd,
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            close_fds=False,
+        )
+    except subprocess.CalledProcessError as e:
+        log = e.stdout if e.stdout else str(e)
+        raise HTTPException(status_code=500, detail=f"LaTeX build failed:\n{log[:4000]}")
+
+    doc.pdf_filename = f"generated/pdf/{base_name}.pdf"
+    doc.status = "generated" if doc.status == "draft" else doc.status
+    db.add(doc)
+    db.commit()
+
+    return RedirectResponse(url=f"/documents/{doc.id}", status_code=303)
+
 
 @router.post("/documents/create")
 def documents_create(
@@ -1027,6 +1596,10 @@ def document_generate_pdf(
         db.commit()
         return RedirectResponse(url=f"/documents/{doc_id}", status_code=303)
 
+    # Сводный акт дозирования за месяц (Часть A ТЗ) — отдельный генератор
+    if doc.doc_type and doc.doc_type.code == _REAGENT_DOSING_MONTHLY_CODE:
+        return _generate_reagent_dosing_monthly_pdf(doc, db)
+
     # пока делаем только для reagent_expense
     if not doc.doc_type or doc.doc_type.code != "reagent_expense":
         raise HTTPException(status_code=400, detail="PDF generator is implemented only for reagent_expense for now")
@@ -1085,9 +1658,9 @@ def document_generate_pdf(
 
     for it in items:
         qty = int(it.quantity or 0)
-        # критерий как в ТЗ: Super Foam -> ингибирующие, иначе пенные
-        r = (it.reagent_name or "").strip().lower()
-        if r == "super foam":
+        # Группа — по work_type строки (уже проставлен через
+        # reagent_catalog.act_group при создании/пересборке, ТЗ B2).
+        if it.work_type == WORK_TYPE_INHIBITOR:
             summary_inhibitor += qty
         else:
             summary_foam += qty
@@ -1127,22 +1700,6 @@ def document_generate_pdf(
         raise HTTPException(status_code=500, detail=f"LaTeX template not found: {tpl_path}")
 
     latex_tpl = tpl_path.read_text(encoding="utf-8")
-    def _tex_escape(s: str | None) -> str:
-        if s is None:
-            return ""
-        s = str(s)
-        # порядок важен: сначала backslash
-        s = s.replace("\\", r"\textbackslash{}")
-        s = s.replace("&", r"\&")
-        s = s.replace("%", r"\%")
-        s = s.replace("$", r"\$")
-        s = s.replace("#", r"\#")
-        s = s.replace("_", r"\_")
-        s = s.replace("{", r"\{")
-        s = s.replace("}", r"\}")
-        s = s.replace("~", r"\textasciitilde{}")
-        s = s.replace("^", r"\textasciicircum{}")
-        return s
     # --- очень простой рендер: подменяем VAR через replace (временно) ---
     # Лучше потом подключим Jinja2 для LaTeX, но сейчас запускаемся быстро.
     def rep(key: str, val: str) -> None:
@@ -1162,13 +1719,6 @@ def document_generate_pdf(
     rep("summary_foam", summary_foam)
     rep("summary_inhibitor", summary_inhibitor)
 
-    def _inject_block(tpl: str, start: str, end: str, content: str) -> str:
-        if start not in tpl or end not in tpl:
-            raise HTTPException(status_code=500, detail=f"Markers not found: {start} / {end}")
-        before, rest = tpl.split(start, 1)
-        _, after = rest.split(end, 1)
-        return before + content + after
-
     # --- рендер таблицы items (заменим блок %% for item in items ... %% endfor) ---
     if use_split:
         # --- SPLIT режим: 2 таблицы ---
@@ -1179,10 +1729,9 @@ def document_generate_pdf(
 
         for it in items:
             qty = int(it.quantity or 1)
-            r = (it.reagent_name or "").strip().lower()
 
-            # ингибирующий только Super Foam, всё остальное — пенные
-            if r == "super foam":
+            # Группа — по work_type строки (act_group каталога, ТЗ B2).
+            if it.work_type == WORK_TYPE_INHIBITOR:
                 inh_i += 1
                 inh_rows.append(
                     f"{inh_i} & "
@@ -1218,9 +1767,13 @@ def document_generate_pdf(
         # --- OLD режим: одна таблица ---
         rows = []
         for it in items:
+            # В PDF вид работ печатаем сокращённо: «Дозирование ингибирующего
+            # реагента» не влезает в колонку и ломает строку на две, из-за чего
+            # вся таблица идёт двойной высотой. В БД название остаётся полным.
+            wt = (it.work_type or "").replace("Дозирование ", "Доз-ние ")
             rows.append(
                 f"{it.line_number} & "
-                f"{_tex_escape(it.work_type)} & "
+                f"{_tex_escape(wt)} & "
                 f"{_tex_escape(it.event_time_str)} & "
                 f"{int(it.quantity or 1)} & "
                 f"{_tex_escape(it.reagent_name)} & "
@@ -1314,6 +1867,42 @@ def document_preview_pdf(doc_id: int, db: Session = Depends(get_db)):
         path=str(pdf_path),
         media_type="application/pdf",
         headers={"Content-Disposition": content_disposition}
+    )
+
+
+@router.get("/documents/{doc_id}/download.docx")
+def document_download_docx(doc_id: int, db: Session = Depends(get_db)):
+    """.docx акта дозирования реагентов (по скважине или сводного за месяц) —
+    генерируется программно (нет docx-шаблона клиента), по образцу
+    financial_act_docx (routers/financial_acts.py). Содержимое = PDF
+    (инвариант PARITY), источник — document.items. Document.docx_filename
+    в модели нет — путь в БД не сохраняем, просто отдаём файл."""
+    from urllib.parse import quote
+    from fastapi.responses import FileResponse
+    from backend.documents.generator import DocumentGenerator
+
+    doc = (
+        db.query(Document)
+        .filter(Document.id == doc_id, Document.deleted_at.is_(None))
+        .first()
+    )
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    code = doc.doc_type.code if doc.doc_type else None
+    if code not in ("reagent_expense", _REAGENT_DOSING_MONTHLY_CODE):
+        raise HTTPException(
+            status_code=400,
+            detail="DOCX доступен только для reagent_expense и reagent_dosing_monthly",
+        )
+
+    rel = DocumentGenerator().generate_docx(doc)
+    path = Path("backend/static") / rel
+    fn = f"{doc.doc_number}.docx"
+    return FileResponse(
+        str(path),
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(fn)}"},
     )
 
 

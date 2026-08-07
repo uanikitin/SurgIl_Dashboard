@@ -14,15 +14,15 @@ from datetime import date
 from urllib.parse import quote
 
 from fastapi import APIRouter, Body, Depends, Form, HTTPException, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
 from backend.auth import hash_password, verify_password
 from backend.db import get_db
 from backend.models.users import DashboardUser
 from backend.services.doc_control_service import (
-    compute_checklist, compute_financial_control, compute_financial_history,
-    compute_full_checklist, export_documents_to_folder,
+    browse_directories, compute_checklist, compute_financial_control,
+    compute_financial_history, compute_full_checklist, export_documents_to_folder,
     get_monthly_doc_status, update_monthly_report_status
 )
 from backend.web.templates import templates, base_context
@@ -174,6 +174,15 @@ def doc_control_full(request: Request, db: Session = Depends(get_db)):
     return compute_full_checklist(db)
 
 
+@router.get("/api/doc-control/optimization-termination-check")
+def doc_control_optimization_termination_check(request: Request, db: Session = Depends(get_db)):
+    """Несоответствия «продолжить/прекратить» по актам Оптимизации, вся история
+    (ТЗ docs/tz/TZ_work_termination_control.md §4.2)."""
+    _require_unlocked(request)
+    from backend.services.doc_control_service import compute_optimization_termination_check
+    return compute_optimization_termination_check(db)
+
+
 @router.post("/api/doc-control/export")
 def doc_control_export(request: Request,
                        path: str = Body(...),
@@ -185,40 +194,25 @@ def doc_control_export(request: Request,
         raise HTTPException(status_code=400, detail="Путь не указан")
     log.info("doc-control: export to %s wells=%s by user_id=%s",
              path, wells, request.session.get("user_id"))
-    return export_documents_to_folder(db, path.strip(), wells)
+    try:
+        return export_documents_to_folder(db, path.strip(), wells)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.get("/api/doc-control/browse")
 def doc_control_browse(request: Request, path: str = "/"):
     """Просмотр директорий на сервере для выбора папки экспорта."""
     _require_unlocked(request)
-    from pathlib import Path
-    import os
+    return browse_directories(path)
 
-    # Безопасность: только абсолютные пути, без выхода за пределы
-    base = Path(path).resolve()
-    if not base.exists():
-        # Попробуем родительскую
-        base = base.parent
-        if not base.exists():
-            base = Path.home()
 
-    dirs = []
-    try:
-        for entry in sorted(base.iterdir()):
-            if entry.is_dir() and not entry.name.startswith('.'):
-                dirs.append({
-                    "name": entry.name,
-                    "path": str(entry),
-                })
-    except PermissionError:
-        pass
-
-    return {
-        "current": str(base),
-        "parent": str(base.parent) if base.parent != base else None,
-        "dirs": dirs[:50],  # Ограничение
-    }
+@router.get("/api/doc-control/duplicates")
+def doc_control_duplicates(request: Request, db: Session = Depends(get_db)):
+    """Кандидаты в дубликаты документов (тип+скважина+дата/период), only-read."""
+    _require_unlocked(request)
+    from backend.services.doc_control_service import find_document_duplicates
+    return find_document_duplicates(db)
 
 
 # ─────────────────────── автогенерация актов монтажа ───────────────────────
@@ -455,3 +449,85 @@ def doc_control_update_monthly_status(
         return result
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+# ─── Чек-лист оператора: печать/подпись документов по скважине ───
+
+@router.get("/api/doc-control/checklist/{well_id}")
+def doc_control_checklist(request: Request, well_id: int, db: Session = Depends(get_db)):
+    """Чек-лист документов скважины: перечень актов + отметки печать/подпись."""
+    _require_unlocked(request)
+    from backend.services.doc_control_service import get_well_checklist
+    return get_well_checklist(db, well_id)
+
+
+@router.post("/api/doc-control/checklist/{document_id}")
+def doc_control_checklist_mark(
+    request: Request,
+    document_id: int,
+    printed: bool | None = Body(None),
+    signed: bool | None = Body(None),
+    db: Session = Depends(get_db),
+):
+    """Сохранить отметку «распечатано»/«подписано» по документу (upsert)."""
+    _require_unlocked(request)
+    from backend.services.doc_control_service import set_document_checklist_mark
+    try:
+        result = set_document_checklist_mark(
+            db, document_id, printed, signed, request.session.get("user_id"))
+        log.info("doc-control: checklist mark document_id=%s printed=%s signed=%s by user_id=%s",
+                 document_id, printed, signed, request.session.get("user_id"))
+        return result
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+# ─── Вкладка «Работы по месяцам» (ТЗ: docs/tz/TZ_monthly_works_tab.md) ───
+
+@router.get("/api/doc-control/monthly-works")
+def doc_control_monthly_works(request: Request, year: int, month: int,
+                              db: Session = Depends(get_db)):
+    """Свод фактических работ за месяц + пометки оператора.
+
+    Не путать с /monthly-status: там документы, здесь работы.
+    """
+    _require_unlocked(request)
+    if not 1 <= month <= 12:
+        raise HTTPException(status_code=400, detail="month должен быть 1..12")
+    from backend.services.doc_control_service import (
+        compute_monthly_works, get_previous_month_notes,
+    )
+    data = compute_monthly_works(db, year, month)
+    # Черновик из прошлого месяца (§9 п.4) — только подсказка, в БД не пишется.
+    data["prev_month_draft"] = get_previous_month_notes(db, year, month)
+    return data
+
+
+@router.post("/api/doc-control/monthly-works/{well_id}")
+def doc_control_save_monthly_note(request: Request, well_id: int,
+                                  year: int = Body(...), month: int = Body(...),
+                                  effectiveness_mark: str | None = Body(None),
+                                  comment: str | None = Body(None),
+                                  db: Session = Depends(get_db)):
+    """Сохранить пометку об эффективности работ за месяц (upsert)."""
+    _require_unlocked(request)
+    from backend.services.doc_control_service import save_monthly_note
+    try:
+        return save_monthly_note(db, well_id, year, month,
+                                 effectiveness_mark, comment,
+                                 request.session.get("user_id"))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@router.get("/api/doc-control/monthly-works/export")
+def doc_control_monthly_works_export(request: Request, year: int, month: int,
+                                     db: Session = Depends(get_db)):
+    """Выгрузка вкладки в .xlsx (§9 п.5)."""
+    _require_unlocked(request)
+    from backend.services.doc_control_service import export_monthly_works_xlsx
+    path = export_monthly_works_xlsx(db, year, month)
+    return FileResponse(
+        path, filename=path.name,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )

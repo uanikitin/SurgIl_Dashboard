@@ -27,6 +27,10 @@ from backend.models.wells import Well
 from backend.services.work_plan_service import (
     build_table11_prefill, available_wells, TABLE11_KEYS, DEFAULT_SIGS,
 )
+from backend.documents.services.duplicate_guard import (
+    duplicate_choice_page,
+    pick_overwrite_target,
+)
 
 router = APIRouter()
 
@@ -94,7 +98,13 @@ def work_plans_page(request: Request, db: Session = Depends(get_db),
 
 @router.post("/documents/work-plans/create")
 def work_plan_create(request: Request, well_no: str = Form(...),
-                     year: int = Form(...), db: Session = Depends(get_db)):
+                     year: int = Form(...), db: Session = Depends(get_db),
+                     on_duplicate: str = Form("")):
+    """Создание плана работ. Ключ дубликата — скважина + год (совпадает с
+    форматом номера `ПР-{well_no}-{year}`: план работ на скважину заводится
+    один на год). При дубле — выбор: перезаписать существующий на месте или
+    создать новый (получает уникализированный номер `ПР-{well_no}-{year}-N`,
+    т.к. doc_number уникален в БД)."""
     _require_admin(request)
     dt = db.query(DocumentType).filter(DocumentType.code == "work_plan").first()
     if not dt:
@@ -103,15 +113,52 @@ def work_plan_create(request: Request, well_no: str = Form(...),
     if not wno:
         return _redirect("Укажите номер скважины", "error")
 
-    doc_number = f"ПР-{wno}-{year}"
-    if db.query(Document).filter(Document.doc_number == doc_number,
-                                 Document.deleted_at.is_(None)).first():
-        return _redirect(f"План {doc_number} уже существует — откройте его для правки", "error")
+    base_number = f"ПР-{wno}-{year}"
+    existing = db.query(Document).filter(
+        Document.doc_number == base_number, Document.deleted_at.is_(None),
+    ).first()
+
+    if existing and on_duplicate not in ("overwrite", "new"):
+        return duplicate_choice_page(
+            title="План работ за этот год уже существует",
+            intro_html=f"<p>Скважина №{wno}, год {year}:</p>",
+            existing=[existing],
+            row_fmt=lambda d: f"<b>{d.doc_number}</b> — статус: {d.status}",
+            action_url="/documents/work-plans/create",
+            hidden_fields=[("well_no", wno), ("year", str(year))],
+            noun="план",
+            btn_new_label="Создать новый план",
+        )
+
+    overwrite_target = None
+    if existing and on_duplicate == "overwrite":
+        overwrite_target = pick_overwrite_target(
+            [existing],
+            forbid_message="Существующий план отправлен/принят — перезапись запрещена",
+        )
+
+    doc_number = base_number
+    if existing and on_duplicate == "new":
+        # doc_number уникален в БД — уникализируем суффиксом
+        n = 2
+        while db.query(Document).filter(
+            Document.doc_number == f"{base_number}-{n}", Document.deleted_at.is_(None),
+        ).first():
+            n += 1
+        doc_number = f"{base_number}-{n}"
 
     try:
         table11 = build_table11_prefill(db, wno)
         meta = {"well_no": wno, "table11": table11, **DEFAULT_SIGS,
                 "include_seal": True, "include_signature": True}
+
+        if overwrite_target is not None:
+            overwrite_target.meta = meta
+            overwrite_target.pdf_filename = None
+            db.add(overwrite_target)
+            db.commit()
+            return _redirect(f"План {overwrite_target.doc_number} перезаписан — проверьте параметры")
+
         doc = Document(doc_type_id=dt.id, doc_number=doc_number, period_year=year,
                        status="draft", created_by_name=request.session.get("username"),
                        meta=meta)

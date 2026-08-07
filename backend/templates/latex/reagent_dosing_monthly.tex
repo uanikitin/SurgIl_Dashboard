@@ -1,0 +1,126 @@
+\documentclass[12pt]{article}
+\usepackage{fontspec}
+\IfFontExistsTF{Times New Roman}{\setmainfont{Times New Roman}}{\setmainfont{Liberation Serif}}
+\usepackage[russian]{babel}
+\usepackage{geometry}
+\geometry{a4paper, top=1.8cm, bottom=1.6cm, left=2.2cm, right=2.2cm}
+
+% таблицы/верстка
+\usepackage{longtable, array, booktabs}
+\usepackage{ragged2e}
+\usepackage{graphicx}
+\usepackage{needspace}
+\usepackage{fancyhdr}
+
+% longtable по умолчанию добавляет \bigskipamount сверху и снизу — из-за этого
+% между заголовком раздела и таблицей зияет пустота. Убираем.
+\setlength{\LTpre}{2pt}
+\setlength{\LTpost}{2pt}
+% строки таблицы чуть выше, чем по умолчанию (читаемость)
+\renewcommand{\arraystretch}{1.15}
+\setlength{\extrarowheight}{1.5pt}
+
+% 11pt в ячейках + выравнивание: горизонтально влево (P) / по центру (C), по вертикали по центру (m{})
+\newcolumntype{P}[1]{>{\RaggedRight\arraybackslash\fontsize{11pt}{11pt}\selectfont}m{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash\fontsize{11pt}{11pt}\selectfont}m{#1}}
+
+% Переменные для колонтитулов
+\newcommand{\theactnum}{\VAR{theactnum}}
+\newcommand{\theactmonth}{\VAR{theactmonth}}
+\newcommand{\theactdate}{\VAR{theactdate}}
+
+\pagestyle{fancy}
+\fancyhf{}
+% Компактно: длинный текст слева наезжает на правый блок (fancyhdr не переносит строки)
+\fancyhead[L]{\fontsize{9pt}{10pt}\selectfont Акт №\theactnum\ \textbullet\ сводный за \theactmonth}
+\fancyhead[R]{\fontsize{9pt}{10pt}\selectfont \theactdate\ \textbullet\ стр. \thepage}
+\setlength{\headheight}{12pt}
+\setlength{\headsep}{10pt}
+
+\begin{document}
+% Первая страница без колонтитула
+\thispagestyle{empty}
+
+\begin{center}
+\textbf{Акт №\VAR{theactnum}-\VAR{theactmonth} \\ дозирования реагентов за месяц (сводный, все скважины)}\\
+месторождения \VAR{field_name} \\
+в период с \VAR{period_start_str} по \VAR{period_end_str}
+\end{center}
+
+\vspace{0.2em}
+
+\noindent\textbf{Дата:} \VAR{theactdate} \hfill \textbf{Месторождение \VAR{field_name}}\\
+
+\vspace{0.4em}
+
+Мы, нижеподписавшиеся, представитель Исполнителя компании \VAR{company_executor}\\
+\rule{16cm}{0.4pt}\\
+представитель Заказчика \VAR{company_client}
+\rule{5cm}{0.4pt}\\
+\rule{16cm}{0.4pt}\\
+составили настоящий акт о том, что в период с \VAR{period_start_str} года по \VAR{period_end_str} года
+на скважинах месторождения \VAR{field_name} были выполнены следующие операции дозирования реагентов:
+
+\vspace{0.5em}
+{\fontsize{11pt}{11pt}\selectfont
+\noindent\textbf{1. Дозирование пенных реагентов}\\[0.15em]
+\begin{longtable}{|C{0.06\linewidth}|C{0.16\linewidth}|C{0.18\linewidth}|P{0.48\linewidth}|}
+\hline
+\textbf{№} & \textbf{Скважина} & \textbf{Количество, шт} & \textbf{Тип реагента} \\
+\hline
+1 & 2 & 3 & 4 \\
+\hline
+\endfirsthead
+\hline
+1 & 2 & 3 & 4 \\
+\hline
+\endhead
+
+%%% FOAM_ITEMS_START
+%%% FOAM_ITEMS_END
+
+\multicolumn{2}{|l|}{\textbf{Итого пенных}} & \textbf{\VAR{total_foam}} & \\
+\hline
+\end{longtable}
+} % конец блока 11pt
+
+\vspace{0.7em}
+{\fontsize{11pt}{11pt}\selectfont
+\noindent\textbf{2. Дозирование ингибирующих реагентов}\\[0.15em]
+\begin{longtable}{|C{0.06\linewidth}|C{0.16\linewidth}|C{0.18\linewidth}|P{0.48\linewidth}|}
+\hline
+\textbf{№} & \textbf{Скважина} & \textbf{Количество, шт} & \textbf{Тип реагента} \\
+\hline
+1 & 2 & 3 & 4 \\
+\hline
+\endfirsthead
+\hline
+1 & 2 & 3 & 4 \\
+\hline
+\endhead
+
+%%% INH_ITEMS_START
+%%% INH_ITEMS_END
+
+\multicolumn{2}{|l|}{\textbf{Итого ингибирующих}} & \textbf{\VAR{total_inhibitor}} & \\
+\hline
+\end{longtable}
+} % конец блока 11pt
+
+\vspace{0.4em}
+\noindent\fontsize{11pt}{13pt}\selectfont Всего скважин — \VAR{total_wells}.
+
+% Подписи в две колонки: в один столбец блок занимал 4 строки и срывался
+% на отдельную страницу, где кроме него ничего не было.
+\vspace{0.6em}
+\noindent\fontsize{11pt}{13pt}\selectfont
+\begin{minipage}[t]{0.48\linewidth}
+\textbf{Представитель Исполнителя}\\ \VAR{company_executor} \\[1.2em]
+\rule{\linewidth}{0.4pt}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\linewidth}
+\textbf{Представитель Заказчика}\\ \VAR{company_client} \\[1.2em]
+\rule{\linewidth}{0.4pt}
+\end{minipage}
+
+\end{document}

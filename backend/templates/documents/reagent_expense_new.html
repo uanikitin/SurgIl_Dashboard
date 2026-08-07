@@ -9,12 +9,12 @@
   <div style="display:grid; grid-template-columns: 180px 160px 220px 1fr; gap:12px; align-items:end;">
     <div>
       <label style="display:block; font-weight:600; margin-bottom:6px;">Год</label>
-      <input type="number" name="year" value="{{ default_year }}" min="2000" max="2100" required>
+      <input type="number" id="reYear" name="year" value="{{ default_year }}" min="2000" max="2100" required onchange="reReloadWells()">
     </div>
 
     <div>
       <label style="display:block; font-weight:600; margin-bottom:6px;">Месяц</label>
-      <input type="number" name="month" value="{{ default_month }}" min="1" max="12" required>
+      <input type="number" id="reMonth" name="month" value="{{ default_month }}" min="1" max="12" required onchange="reReloadWells()">
     </div>
 
     <div>
@@ -88,7 +88,7 @@
   <div style="border:1px solid #eee; border-radius:10px; padding:12px; max-height:420px; overflow:auto;">
     {% if wells_with_events_ids and wells_with_events_ids|length > 0 %}
     <div style="background:#e8f4fd; border:1px solid #b8daff; border-radius:8px; padding:10px 14px; margin-bottom:12px; font-size:13px; color:#004085;">
-      ℹ️ По умолчанию выбраны скважины с реагентными событиями за {{ default_month }}.{{ default_year }}
+      <span id="reHint">По умолчанию выбраны скважины с реагентными событиями за {{ default_month }}.{{ default_year }}</span>
     </div>
     {% elif wells|length > 0 %}
     <div style="background:#fff3cd; border:1px solid #ffc107; border-radius:8px; padding:10px 14px; margin-bottom:12px; font-size:13px; color:#856404;">
@@ -113,6 +113,36 @@
 </form>
 
 <script>
+// Список активных скважин раньше считался ОДИН раз при открытии страницы и
+// только за текущий месяц: при смене периода галочки оставались от него, и
+// собрать акты, например, за 11.2025 было невозможно. Теперь перезапрашиваем.
+async function reReloadWells(){
+  const y = document.getElementById('reYear').value;
+  const m = document.getElementById('reMonth').value;
+  const hint = document.getElementById('reHint');
+  if(!y || !m) return;
+  if(hint) hint.textContent = 'Загружаю скважины за ' + m + '.' + y + '…';
+  let ids = [];
+  try {
+    const r = await fetch(`/documents/reagent-expense/wells-with-events?year=${y}&month=${m}`);
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    ids = (await r.json()).well_ids || [];
+  } catch(e){
+    if(hint) hint.textContent = 'Не удалось получить список скважин: ' + e.message;
+    return;
+  }
+  const set = new Set(ids.map(String));
+  document.querySelectorAll('input[type="checkbox"][name="well_ids"]').forEach(cb => {
+    cb.checked = set.has(String(cb.value));
+  });
+  updateWellsCounter();
+  if(hint){
+    hint.textContent = ids.length
+      ? 'Отмечены скважины с вбросами за ' + m + '.' + y + ' — ' + ids.length + ' шт.'
+      : 'За ' + m + '.' + y + ' вбросов нет — актов не будет, выберите другой период.';
+  }
+}
+
 function updateWellsCounter(){
   const total = document.querySelectorAll('input[type="checkbox"][name="well_ids"]').length;
   const selected = document.querySelectorAll('input[type="checkbox"][name="well_ids"]:checked').length;

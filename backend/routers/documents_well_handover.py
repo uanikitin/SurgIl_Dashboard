@@ -23,6 +23,10 @@ from backend.services.pressure_lookup import (
     get_nearest_from_pressure_raw,
     get_raw_candidates_around,
 )
+from backend.documents.services.duplicate_guard import (
+    duplicate_choice_page,
+    pick_overwrite_target,
+)
 
 router = APIRouter(tags=["documents-well-handover"])
 
@@ -537,6 +541,8 @@ def well_handover_create(
         # Для этапных актов
         stage_status: str = Form(""),  # Название этапа (Наблюдение, Адаптация, ...)
         well_status_id: str = Form(""),  # ID записи well_status для трассировки
+
+        on_duplicate: str = Form(""),   # "" | "overwrite" | "new"
 ):
     """
     Создание акта приема/передачи скважины.
@@ -546,6 +552,11 @@ def well_handover_create(
     - well_transfer: общий акт возврата
     - well_stage_accept: этапный акт приёма (требует stage_status)
     - well_stage_return: этапный акт возврата (требует stage_status)
+
+    Если на эту скважину, тип акта и дату (meta.act_date) акт уже есть,
+    молча второй документ не заводим — показываем страницу выбора
+    (перезаписать существующий на месте / создать новый). Подписанные и
+    отправленные акты перезаписи не подлежат (см. duplicate_guard).
     """
     dt = db.query(DocumentType).filter(DocumentType.id == doc_type_id).first()
     if not dt or dt.code not in HANDOVER_DOC_CODES:
@@ -570,15 +581,59 @@ def well_handover_create(
     else:
         act_date_iso = _parse_date(act_date_iso, "act_date")
 
+    # ── акт на эту скважину/тип/дату уже существует? ──────────────────────
+    existing = [
+        d for d in db.query(Document).filter(
+            Document.doc_type_id == dt.id,
+            Document.well_id == well.id,
+            Document.deleted_at.is_(None),
+        ).all()
+        if (d.meta or {}).get("act_date") == act_date_iso
+    ]
+    if existing and on_duplicate not in ("overwrite", "new"):
+        return duplicate_choice_page(
+            title="Акт за эту дату уже существует",
+            intro_html=(
+                f"<p>Скважина №{well.number}, тип «{dt.name_ru}», "
+                f"дата {act_date_iso}:</p>"
+            ),
+            existing=existing,
+            row_fmt=lambda d: f"<b>{d.doc_number}</b> — статус: {d.status}",
+            action_url="/documents/well-handover/create",
+            hidden_fields=[
+                ("doc_type_id", str(doc_type_id)),
+                ("well_id", str(well_id)),
+                ("handover_dt", handover_dt),
+                ("act_date", act_date),
+                ("contract_number", contract_number),
+                ("territory_state", territory_state),
+                ("note", note),
+                ("stage_status", stage_status),
+                ("well_status_id", well_status_id),
+            ],
+            noun="акт",
+            btn_new_label="Создать новый акт",
+        )
+
+    overwrite_target = None
+    if existing and on_duplicate == "overwrite":
+        overwrite_target = pick_overwrite_target(
+            existing,
+            forbid_message="Существующий акт подписан или отправлен — перезапись запрещена",
+        )
+
     # Получаем давления с улучшенной логикой
     # Для приёма - ближайшее к дате, для возврата - последнее ДО даты
     is_accept = dt.code in ("well_acceptance", "well_stage_accept")
     pressure_mode = "nearest" if is_accept else "before"
     pressure_data = _get_pressure_smart(db, str(well.number), ho_dt, pressure_mode, well_id=well.id)
 
-    # Генерируем номер документа
+    # Генерируем номер документа (для перезаписи номер не нужен — используем существующий)
     prefix = DOC_NUMBER_PREFIXES.get(dt.code, "АКТ")
-    doc_number = _next_doc_number_compact(db, prefix, ho_dt, str(well.number))
+    doc_number = (
+        overwrite_target.doc_number if overwrite_target is not None
+        else _next_doc_number_compact(db, prefix, ho_dt, str(well.number))
+    )
 
     # Формируем метаданные
     meta = {
@@ -606,7 +661,16 @@ def well_handover_create(
         if well_status_id.strip().isdigit():
             meta["well_status_id"] = int(well_status_id)
 
-    # Создаем документ
+    # Перезапись существующего акта на месте (сохраняем id/doc_number) либо
+    # создание нового документа.
+    if overwrite_target is not None:
+        overwrite_target.meta = meta
+        overwrite_target.pdf_filename = None
+        db.add(overwrite_target)
+        db.commit()
+        db.refresh(overwrite_target)
+        return RedirectResponse(url=f"/documents/well-handover/{overwrite_target.id}", status_code=303)
+
     doc = Document(
         doc_type_id=doc_type_id,
         well_id=well_id,

@@ -333,12 +333,72 @@
           🤖 Автосоздание
         </button>
         <a class="btn-apply" href="/documents/reagent-expense/new">+ Создать акт</a>
+        <a class="btn-secondary" href="/documents/reagent-dosing-summary/new">+ Сводный акт (месяц, все скважины)</a>
         <a href="/documents/jobs" class="text-secondary" style="font-size:12px; margin-left:8px;">📋 История задач</a>
       </div>
     </div>
 
     {# Результат последнего автосоздания #}
     <div id="autoCreateResult" style="display:none; margin-top:12px; padding:12px 16px; border-radius:8px; font-size:13px;"></div>
+
+    {# Помесячный обзор актов расхода: в основном блоке ниже показываются
+       только первые 20 актов, поэтому при 60+ актах не видно, за какие месяцы
+       они есть. Здесь — ВСЕ, свёрнутые по месяцам. #}
+    {% if reagent_acts_by_month %}
+    <div style="margin-top:16px; border:1px solid #e5e7eb; border-radius:10px; padding:12px 14px;">
+      <div style="font-weight:600; margin-bottom:8px;">Акты дозирования по месяцам</div>
+      {% for m in reagent_acts_by_month %}
+      <details style="border-top:1px solid #f1f5f9; padding:6px 0;">
+        <summary style="cursor:pointer; display:flex; gap:12px; align-items:center; font-size:13px;
+                        {% if not m.count %}background:#fff7ed;{% endif %}">
+          <b style="min-width:80px;">{{ m.label }}</b>
+          {% if m.count %}
+            <span>по скважинам: <b>{{ m.count }}</b></span>
+            {% if m.wells_with_events and m.wells_with_events > m.count %}
+              <span style="color:#b45309;">⚠️ вбросы есть у {{ m.wells_with_events }} скв — актов меньше</span>
+            {% endif %}
+          {% else %}
+            <span style="color:#b45309;"><b>актов нет</b> · вбросы есть у {{ m.wells_with_events }} скв</span>
+          {% endif %}
+          {% if m.summary %}
+            <span style="color:#3730a3;">сводный: есть</span>
+          {% else %}
+            <span style="color:#9ca3af;">сводного нет</span>
+          {% endif %}
+          {% if m.drafts %}<span style="color:#92400e;">черновиков: {{ m.drafts }}</span>{% endif %}
+          <span style="color:#065f46;">с PDF: {{ m.with_pdf }}</span>
+        </summary>
+        <div style="padding:8px 0 4px 12px;">
+          {% if m.summary %}
+          <div style="margin-bottom:6px; font-size:12px;">
+            <a href="/documents/{{ m.summary.id }}"
+               style="border:1px solid #c7d2fe; background:#eef2ff; border-radius:6px;
+                      padding:4px 10px; text-decoration:none; color:#3730a3; font-weight:600;">
+              📄 Сводный акт {{ m.summary.doc_number }}</a>
+          </div>
+          {% else %}
+          <div style="margin-bottom:6px; font-size:12px; color:#6b7280;">
+            Сводного акта за месяц нет —
+            <a href="/documents/reagent-dosing-summary/new" style="color:#2563eb;">создать</a>
+          </div>
+          {% endif %}
+          <div style="display:flex; flex-wrap:wrap; gap:6px;">
+            {% for d in m.docs %}
+              <a href="/documents/{{ d.id }}"
+                 title="{{ d.doc_number }}"
+                 style="border:1px solid #e5e7eb; border-radius:6px; padding:3px 8px; font-size:12px;
+                        text-decoration:none; color:#1f2937;
+                        background:{{ '#fffbeb' if d.status == 'draft' else '#f0fdf4' }};">
+                скв {{ d.well.number if d.well else '—' }}</a>
+            {% endfor %}
+          </div>
+        </div>
+      </details>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+
 
     {# KPI карточки для реагентных актов #}
     <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:12px; margin-top:16px;">

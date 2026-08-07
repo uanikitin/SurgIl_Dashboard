@@ -43,5 +43,7 @@ from .customer_report_block import CustomerReportBlock
 from .comparison_set import ComparisonSet
 from .comparison_curve import ComparisonCurve
 from .period_report import PeriodReport
+from .well_service_cycle import WellServiceCycle
 from .segment_override import SegmentOverride
 from .monthly_report_status import MonthlyReportStatus
+from .document_checklist import DocumentChecklist

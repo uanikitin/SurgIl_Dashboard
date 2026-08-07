@@ -9,12 +9,60 @@ from sqlalchemy.orm import Session
 
 from backend.documents.models import Document, DocumentItem
 from backend.models.wells import Well
+from backend.models.reagent_catalog import ReagentCatalog
 
 # Если у тебя события реагентов лежат в таблице events:
 from backend.models.events import Event  # <-- поправь импорт под свой проект
 
-# Если у тебя есть таблица статусов скважины по интервалам (например well_status):
-# from backend.models.well_status import WellStatus  # <-- поправь импорт, если есть
+from backend.models.well_status import WellStatus
+
+# Этап скважины на дату (правило дня перехода) — см. doc_control_service.
+from backend.services.doc_control_service import _resolve_well_stage, STAGES
+
+
+def stage_at_moment(db: Session, well_id: int, ts: datetime) -> str | None:
+    """Этап скважины на МОМЕНТ вброса (не на календарный день).
+
+    Для суток в финансовых актах день перехода целиком относится к новому
+    статусу (`_resolve_well_stage`). Для отдельного вброса это неверно:
+    скв 136, 13.07.2026 — Оптимизация шла до 21:43, вбросы в 09:50–15:05
+    были ещё в Оптимизации, но по дневному правилу весь день уходил в
+    «Не обслуживается» и в акте появлялся прочерк. Здесь сравниваем время.
+
+    Если на момент вброса скважина всё же не в одном из трёх этапов (Простой,
+    «Не обслуживается», нет записи) — прочерка в акте быть не должно: вброс
+    относим к БЛИЖАЙШЕМУ по времени этапу, сначала к предыдущему (работы
+    только что шли), иначе к следующему.
+    """
+    st = status_at_moment(db, well_id, ts)
+    if st in STAGES:
+        return st
+    if not well_id or ts is None:
+        return None
+    prev = (db.query(WellStatus)
+            .filter(WellStatus.well_id == well_id, WellStatus.status.in_(STAGES),
+                    WellStatus.dt_start <= ts)
+            .order_by(WellStatus.dt_start.desc()).first())
+    if prev:
+        return prev.status
+    nxt = (db.query(WellStatus)
+           .filter(WellStatus.well_id == well_id, WellStatus.status.in_(STAGES),
+                   WellStatus.dt_start > ts)
+           .order_by(WellStatus.dt_start.asc()).first())
+    return nxt.status if nxt else None
+
+
+def status_at_moment(db: Session, well_id: int, ts: datetime) -> str | None:
+    """Сырой статус скважины (любой, включая «Простой») на момент времени."""
+    if not well_id or ts is None:
+        return None
+    st = (db.query(WellStatus)
+          .filter(WellStatus.well_id == well_id,
+                  WellStatus.dt_start <= ts,
+                  sa.or_(WellStatus.dt_end.is_(None), WellStatus.dt_end > ts))
+          .order_by(WellStatus.dt_start.desc())
+          .first())
+    return st.status if st else None
 
 
 def _dt_range_for_month(year: int, month: int) -> tuple[datetime, datetime]:
@@ -22,6 +70,64 @@ def _dt_range_for_month(year: int, month: int) -> tuple[datetime, datetime]:
     dt_from = datetime.combine(date(year, month, 1), time.min)
     dt_to = datetime.combine(date(year, month, last_day), time.max)
     return dt_from, dt_to
+
+
+# --- Группа реагента (пенный/ингибирующий) — ТЗ B2 ---
+
+WORK_TYPE_FOAM = "Дозирование пенного реагента"
+WORK_TYPE_INHIBITOR = "Дозирование ингибирующего реагента"
+
+_GROUP_LABEL_RU = {"foam": "Пенные реагенты", "inhibitor": "Ингибирующие реагенты"}
+
+# Реагент, которого нет в reagent_catalog (или без указанной act_group),
+# считается пенным по умолчанию — в каталоге пенных 15 наименований против
+# 2 ингибирующих (Super Foam, Antifreeze), см. ТЗ B2.
+_DEFAULT_REAGENT_GROUP = "foam"
+
+
+def load_reagent_group_map(db: Session) -> dict[str, str]:
+    """name(lower,strip) -> act_group ('foam'|'inhibitor') из reagent_catalog."""
+    rows = (
+        db.query(ReagentCatalog.name, ReagentCatalog.act_group)
+        .filter(ReagentCatalog.act_group.in_(("foam", "inhibitor")))
+        .all()
+    )
+    return {(name or "").strip().lower(): grp for name, grp in rows if name}
+
+
+def resolve_reagent_group(reagent_name: str | None, group_map: dict[str, str]) -> str:
+    """Группа реагента по reagent_catalog.act_group (см. _DEFAULT_REAGENT_GROUP)."""
+    key = (reagent_name or "").strip().lower()
+    return group_map.get(key, _DEFAULT_REAGENT_GROUP)
+
+
+def work_type_label(group: str) -> str:
+    """Формулировка «Вид работ» для строки акта (ед. число, ТЗ B2)."""
+    return WORK_TYPE_INHIBITOR if group == "inhibitor" else WORK_TYPE_FOAM
+
+
+def group_label_ru(group: str) -> str:
+    """Заголовок группы для сводного акта (Часть A)."""
+    return _GROUP_LABEL_RU.get(group, _GROUP_LABEL_RU["foam"])
+
+
+def get_monthly_dosing_events(db: Session, year: int, month: int) -> list[Event]:
+    """Все события дозирования реагента за месяц по ВСЕМ скважинам.
+
+    Тот же фильтр событий, что в get_wells_with_events (reagent IS NOT NULL,
+    непустая строка, event_time в границах месяца) — переиспользуется для
+    сводного акта дозирования (Часть A ТЗ), третий вариант выборки не пишем.
+    """
+    dt_from, dt_to = _dt_range_for_month(year, month)
+    return (
+        db.query(Event)
+        .filter(Event.event_time >= dt_from)
+        .filter(Event.event_time <= dt_to)
+        .filter(Event.reagent.isnot(None))
+        .filter(sa.func.length(sa.cast(Event.reagent, sa.String)) > 0)
+        .order_by(Event.well.asc(), Event.event_time.asc())
+        .all()
+    )
 
 
 def refill_reagent_expense_items(
@@ -70,13 +176,13 @@ def refill_reagent_expense_items(
     )
 
     # Привязка к скважине: предпочитаем well_id, иначе по строковому well
+    w = db.query(Well).filter(Well.id == doc.well_id).first()
+    if not w:
+        raise ValueError("Well not found for document")
     if hasattr(Event, "well_id"):
         q = q.filter(Event.well_id == doc.well_id)
     else:
         # fallback: сравним по номеру скважины
-        w = db.query(Well).filter(Well.id == doc.well_id).first()
-        if not w:
-            raise ValueError("Well not found for document")
         q = q.filter(sa.cast(Event.well, sa.String) == sa.cast(w.number, sa.String))
 
     # События реагента: минимальный фильтр
@@ -85,46 +191,37 @@ def refill_reagent_expense_items(
     if hasattr(Event, "qty"):
         q = q.filter(Event.qty.isnot(None)).filter(Event.qty > 0)
 
-    # 3) Учет статусов (если есть интервалы статусов)
-    # Тут 2 варианта:
-    # A) статусы хранятся в самом событии (Event.stage / Event.geo_status)
-    # B) статусы — отдельная таблица интервалов well_status и нужно пересечение по времени
-    #
-    # Я включаю вариант А как рабочий "сразу".
-    if allowed_statuses:
-        # Пробуем stage/geo_status
-        if hasattr(Event, "stage"):
-            q = q.filter(Event.stage.in_(list(allowed_statuses)))
-        elif hasattr(Event, "geo_status"):
-            q = q.filter(Event.geo_status.in_(list(allowed_statuses)))
-
-    # Вариант B (если у тебя есть интервалы статуса WellStatus):
-    # if allowed_statuses:
-    #     q = q.filter(
-    #         db.query(WellStatus.id)
-    #         .filter(WellStatus.well_id == doc.well_id)
-    #         .filter(WellStatus.status.in_(list(allowed_statuses)))
-    #         .filter(WellStatus.started_at <= Event.event_time)
-    #         .filter(sa.or_(WellStatus.ended_at.is_(None), WellStatus.ended_at >= Event.event_time))
-    #         .exists()
-    #     )
-
     events = q.order_by(Event.event_time.asc()).all()
 
-    # 4) пишем document_items
+    group_map = load_reagent_group_map(db)
+
+    # 3) пишем document_items.
+    # Этап (ТЗ B1) — реальный этап СКВАЖИНЫ на дату вброса (Наблюдение/
+    # Адаптация/Оптимизация), не сырой Event.stage/geo_status (там статус
+    # доставки телеграм-события, а не этап скважины — источник «мусора»
+    # received/success/timeout/skipped/error). allowed_statuses теперь
+    # сверяется с этим же резолвленным этапом.
     line = 1
     for e in events:
         ev_dt = getattr(e, "event_time", None)
+        ev_date = ev_dt.date() if ev_dt else None
+        stage = (_resolve_well_stage(db, doc.well_id, ev_date) if ev_date else None) or "—"
+
+        if allowed_statuses and stage not in set(allowed_statuses):
+            continue
+
+        reagent_name = (getattr(e, "reagent", None) or "").strip()
+        group = resolve_reagent_group(reagent_name, group_map)
 
         item = DocumentItem(
             document_id=doc_id,
             line_number=line,
-            work_type="Дозирование реагента",  # можно уточнить позже
+            work_type=work_type_label(group),
             event_time=ev_dt,
             event_time_str=ev_dt.strftime("%d.%m.%Y %H:%M") if ev_dt else None,
             quantity=int(getattr(e, "qty", 1) or 1),
-            reagent_name=(getattr(e, "reagent", None) or None),
-            stage=(getattr(e, "stage", None) or getattr(e, "geo_status", None) or None),
+            reagent_name=reagent_name or None,
+            stage=stage,
             event_id=getattr(e, "id", None),
             notes=None,
         )
@@ -132,7 +229,7 @@ def refill_reagent_expense_items(
         line += 1
 
     db.flush()
-    return len(events)
+    return line - 1
 
 
 def get_wells_with_events(db: Session, year: int, month: int) -> list[int]:

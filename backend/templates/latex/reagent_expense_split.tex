@@ -29,8 +29,11 @@
 
 \pagestyle{fancy}
 \fancyhf{}
-\fancyhead[L]{Акт №\theactnum\ -- \theactmonth. Дозирование реагентов на скважине №\theactwell}
-\fancyhead[R]{\theactdate\quad\textbullet\ \thepage}
+% Компактно: длинный текст слева наезжал на правый блок (fancyhdr не переносит строки)
+\fancyhead[L]{\fontsize{9pt}{10pt}\selectfont Акт №\theactnum\ \textbullet\ скв. №\theactwell}
+\fancyhead[R]{\fontsize{9pt}{10pt}\selectfont \theactdate\ \textbullet\ стр. \thepage}
+\setlength{\headheight}{12pt}
+\setlength{\headsep}{10pt}
 
 \begin{document}
 \thispagestyle{empty}
@@ -132,7 +135,7 @@
 
 \noindent\textbf{Представитель Заказчика \companyclient} \\
 [1em]
-Участковый геолог \rule{12cm}{0.4pt}
+\rule{12cm}{0.4pt}
 
 \end{samepage}
 

@@ -2,7 +2,7 @@
 {% block title %}Контроль документации · СУРГИЛ{% endblock %}
 {% block content %}
 <div class="page-dashboard" style="max-width:1500px;margin:0 auto;">
-  <header class="dashboard-header" style="display:flex;align-items:center;gap:12px;">
+  <header class="dashboard-header dc-noprint" style="display:flex;align-items:center;gap:12px;">
     <a href="/" class="back-btn">←</a>
     <h1>Контроль полноты документации</h1>
   </header>
@@ -39,7 +39,7 @@
 
   {% else %}
   {# ── Селектор месяца ── #}
-  <section style="display:flex;align-items:center;gap:14px;margin:16px 0;flex-wrap:wrap;">
+  <section class="dc-noprint" style="display:flex;align-items:center;gap:14px;margin:16px 0;flex-wrap:wrap;">
     <form method="get" action="/doc-control" style="display:flex;gap:8px;align-items:center;">
       <select name="month" style="padding:7px;border-radius:8px;border:1px solid #d1d5db;">
         {% for m in range(1,13) %}<option value="{{ m }}" {{ 'selected' if m==month else '' }}>{{ '%02d'|format(m) }}</option>{% endfor %}
@@ -62,13 +62,16 @@
     </details>
   </section>
 
-  <div id="dc-warnings" style="display:none;margin:8px 0;padding:8px 12px;border-radius:8px;background:#fef3c7;color:#92400e;font-size:13px;"></div>
+  <div id="dc-warnings" class="dc-noprint" style="display:none;margin:8px 0;padding:8px 12px;border-radius:8px;background:#fef3c7;color:#92400e;font-size:13px;"></div>
 
   {# ── Табы ── #}
-  <div style="display:flex;gap:4px;margin:16px 0 12px;border-bottom:1px solid #e5e7eb;">
+  <div class="dc-noprint" style="display:flex;gap:4px;margin:16px 0 12px;border-bottom:1px solid #e5e7eb;">
     <button class="dc-tab dc-tab-active" data-tab="matrix" onclick="dcSwitchTab('matrix')">Матрица документов</button>
     <button class="dc-tab" data-tab="monthly" onclick="dcSwitchTab('monthly')">Помесячный контроль</button>
     <button class="dc-tab" data-tab="financial" onclick="dcSwitchTab('financial')">Финансовый контроль</button>
+    <button class="dc-tab" data-tab="works" onclick="dcSwitchTab('works')">Работы по месяцам</button>
+    <button class="dc-tab" data-tab="duplicates" onclick="dcSwitchTab('duplicates')">Дубликаты документов</button>
+    <button class="dc-tab" data-tab="checklist" onclick="dcSwitchTab('checklist')">Чек-лист по скважине</button>
   </div>
 
   <style>
@@ -99,10 +102,29 @@
     .dc-eff-check input{cursor:pointer;}
     .dc-eff-note{width:100%;padding:6px 8px;font-size:12px;border:1px solid #e5e7eb;border-radius:6px;resize:none;}
     .dc-eff-note:focus{outline:none;border-color:#3b82f6;}
+    .dc-chk-progress{font-size:13px;color:#374151;}
+    .dc-chk-check{cursor:pointer;transform:scale(1.15);}
+    @media print {
+      .dc-noprint, header.main-header, nav.top-nav { display:none !important; }
+      body { background:#fff; }
+      .dc-table { font-size:12px; }
+    }
   </style>
 
   {# ── Таб: Матрица документов ── #}
   <div id="dc-view-matrix">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+      <label style="font-size:13px;color:#374151;">Сортировка:</label>
+      <select id="dc-matrix-sort" onchange="dcSortMatrix(this.value)"
+              style="padding:5px 8px;border:1px solid #d1d5db;border-radius:6px;font-size:13px;">
+        <option value="number">по номеру скважины</option>
+        <option value="start_desc">по дате начала — сначала новые</option>
+        <option value="start_asc">по дате начала — сначала старые</option>
+        <option value="eff">по эффективности</option>
+        <option value="docs">по незакрытым документам</option>
+      </select>
+      <span id="dc-matrix-sort-info" style="font-size:12px;color:#9ca3af;"></span>
+    </div>
     <table class="dc-table" id="dc-matrix">
       <thead><tr>
         <th style="width:90px;">Скважина</th>
@@ -140,6 +162,82 @@
       </thead>
       <tbody><tr><td colspan="4" style="text-align:center;color:#9ca3af;">Загрузка…</td></tr></tbody>
     </table>
+
+    {# ── Продолжить / прекратить работы (Оптимизация), вся история ── #}
+    <h3 style="margin:22px 0 6px;font-size:15px;">Продолжить / прекратить работы (Оптимизация)</h3>
+    <p style="font-size:13px;color:#6b7280;margin:0 0 10px;">
+      Если в следующем месяце скважины нет в Оптимизации — значит работы прекращены,
+      и в акте того месяца должна стоять галочка «прекратить».
+      <label style="margin-left:10px;"><input type="checkbox" id="dc-term-all" onchange="dcRenderTermination()"> показать совпадающие</label>
+    </p>
+    <table class="dc-table" id="dc-term-table">
+      <thead>
+        <tr>
+          <th style="width:110px;">Акт</th>
+          <th style="width:90px;">Скважина</th>
+          <th style="width:150px;">Ожидается</th>
+          <th style="width:150px;">В акте</th>
+          <th>Примечание</th>
+        </tr>
+      </thead>
+      <tbody><tr><td colspan="5" style="text-align:center;color:#9ca3af;">Загрузка…</td></tr></tbody>
+    </table>
+  </div>
+
+  {# ── Работы по месяцам: фактические работы за выбранный месяц ──
+       Не путать с «Помесячным контролем»: там документы за всю историю,
+       здесь — работы за месяц, выбранный в шапке страницы. #}
+  <div id="dc-view-works" style="display:none;">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
+      <p style="font-size:13px;color:#6b7280;margin:0;">
+        Скважины, на которых в этом месяце был хотя бы один вброс или показания датчика.
+        Оценка и комментарий сохраняются на пару «скважина + месяц».
+      </p>
+      <button onclick="dcWorksExport()" style="padding:7px 14px;border:none;background:#0f766e;color:#fff;border-radius:6px;cursor:pointer;font-size:13px;">
+        ⬇ Выгрузить в Excel
+      </button>
+    </div>
+    <div id="dc-works-hidden" style="display:none;margin-bottom:10px;padding:8px 12px;border-radius:8px;background:#fef3c7;color:#92400e;font-size:13px;"></div>
+    <div id="dc-works-container">
+      <div style="text-align:center;color:#9ca3af;padding:40px;">Загрузка…</div>
+    </div>
+  </div>
+
+  {# ── Таб: Дубликаты документов ──
+       Кандидаты в дубликаты по всем типам документов: совпадают тип +
+       скважина + дата/период (не привязано к выбранному месяцу шапки). #}
+  <div id="dc-view-duplicates" style="display:none;">
+    <p style="font-size:13px;color:#6b7280;margin:0 0 12px;">
+      Кандидаты в дубликаты: совпадают тип документа + скважина + дата/период.
+      Группа с полностью одинаковым содержимым строк (реагенты/работы/суммы)
+      помечена «точная копия». Ничего не удаляется автоматически — решение за оператором.
+    </p>
+    <div id="dc-dup-summary" style="margin-bottom:12px;padding:10px 14px;background:#f8fafc;border-radius:8px;font-size:14px;"></div>
+    <div id="dc-dup-container">
+      <div style="text-align:center;color:#9ca3af;padding:40px;">Загрузка…</div>
+    </div>
+  </div>
+
+  {# ── Таб: Чек-лист по скважине ──
+       Перечень документов скважины с отметками «распечатано»/«подписано».
+       Document.status — справочная колонка, здесь не меняется. #}
+  <div id="dc-view-checklist" style="display:none;">
+    <div class="dc-noprint" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+      <label style="font-size:13px;color:#374151;">Скважина:</label>
+      <select id="dc-checklist-well" onchange="dcLoadChecklist(this.value)"
+              style="padding:7px;border:1px solid #d1d5db;border-radius:8px;">
+        <option value="">— выберите —</option>
+        {% for w in wells %}
+        <option value="{{ w.id }}">{{ w.number }}</option>
+        {% endfor %}
+      </select>
+      <button onclick="window.print()" style="padding:7px 14px;background:#374151;color:#fff;border:none;border-radius:8px;cursor:pointer;">🖨 Печать</button>
+      <span id="dc-checklist-progress" class="dc-chk-progress"></span>
+    </div>
+    <div id="dc-checklist-title" style="font-weight:600;font-size:15px;margin-bottom:8px;"></div>
+    <div id="dc-checklist-container">
+      <div style="text-align:center;color:#9ca3af;padding:40px;">Выберите скважину</div>
+    </div>
   </div>
 
   {# ── Модалка экспорта ── #}
@@ -256,8 +354,14 @@
     document.getElementById('dc-view-matrix').style.display = tab === 'matrix' ? 'block' : 'none';
     document.getElementById('dc-view-monthly').style.display = tab === 'monthly' ? 'block' : 'none';
     document.getElementById('dc-view-financial').style.display = tab === 'financial' ? 'block' : 'none';
+    document.getElementById('dc-view-works').style.display = tab === 'works' ? 'block' : 'none';
+    document.getElementById('dc-view-duplicates').style.display = tab === 'duplicates' ? 'block' : 'none';
+    document.getElementById('dc-view-checklist').style.display = tab === 'checklist' ? 'block' : 'none';
     if (tab === 'monthly' && !dcMonthlyData) dcLoadMonthly();
     if (tab === 'financial' && !dcFinData) dcLoadFinancial();
+    if (tab === 'financial' && !dcTermData) dcLoadTermination();
+    if (tab === 'works' && !dcWorksData) dcLoadWorks();
+    if (tab === 'duplicates' && !dcDupData) dcLoadDuplicates();
   }
 
   function dcFmtMoney(v) {
@@ -265,15 +369,70 @@
     return v.toLocaleString('ru-RU', {maximumFractionDigits: 2}) + ' сум';
   }
 
-  async function dcLoad() {
+  // ─── Сортировка матрицы документов ───
+  // Сортируем уже загруженные данные на клиенте: запрос /full тяжёлый,
+  // а состав строк от порядка не зависит.
+  const DC_EFF_ORDER = {ineffective: 0, observation_only: 1, '': 2};
+
+  /** Сколько документов у скважины не в порядке.
+      Поле называется `state`: ok | missing | warn | na. «Ожидается» (na)
+      не считаем — этап ещё не наступил, это не долг по документам. */
+  function dcCountMissing(w) {
+    let n = 0;
+    ['observation', 'adaptation', 'optimization'].forEach(k => {
+      const st = w[k];
+      if (st && Array.isArray(st.docs)) {
+        n += st.docs.filter(d => d && (d.state === 'missing' || d.state === 'warn')).length;
+      }
+    });
+    return n;
+  }
+
+  function dcSortMatrix(mode) {
+    if (!dcData || !dcData.wells) return;
+    // Номер скважины может быть вида «89 (2025)» — сравниваем числовую часть.
+    const num = w => parseInt(String(w.well_number).replace(/\D.*$/, ''), 10) || 0;
+    const byNumber = (a, b) => num(a) - num(b) ||
+      String(a.well_number).localeCompare(String(b.well_number));
+    const sorters = {
+      number: byNumber,
+      // Скважины без даты начала держим в конце при любой сортировке по дате.
+      start_desc: (a, b) => (b.work_start || '').localeCompare(a.work_start || '') || byNumber(a, b),
+      start_asc: (a, b) => {
+        if (!a.work_start) return 1;
+        if (!b.work_start) return -1;
+        return a.work_start.localeCompare(b.work_start) || byNumber(a, b);
+      },
+      eff: (a, b) => {
+        const ea = DC_EFF_ORDER[a.effectiveness_status || ''] ?? 2;
+        const eb = DC_EFF_ORDER[b.effectiveness_status || ''] ?? 2;
+        return ea - eb || byNumber(a, b);
+      },
+      docs: (a, b) => dcCountMissing(b) - dcCountMissing(a) || byNumber(a, b),
+    };
+    dcData.wells.sort(sorters[mode] || byNumber);
+    const info = document.getElementById('dc-matrix-sort-info');
+    if (info) {
+      info.textContent = mode === 'docs'
+        ? `сверху с наибольшим числом незакрытых документов`
+        : (mode === 'eff' ? 'сверху неэффективные' : '');
+    }
+    dcLoad(true);
+  }
+
+  // useCache=true — перерисовать уже загруженные данные без повторного запроса
+  // (используется сортировкой, см. dcSortMatrix).
+  async function dcLoad(useCache) {
     const tbody = document.querySelector('#dc-matrix tbody');
-    try {
-      const r = await fetch('/api/doc-control/full');
-      if (!r.ok) throw new Error(await r.text());
-      dcData = await r.json();
-    } catch (e) {
-      tbody.innerHTML = `<tr><td colspan="5" style="color:#991b1b;">Ошибка загрузки: ${e.message}</td></tr>`;
-      return;
+    if (!useCache || !dcData) {
+      try {
+        const r = await fetch('/api/doc-control/full');
+        if (!r.ok) throw new Error(await r.text());
+        dcData = await r.json();
+      } catch (e) {
+        tbody.innerHTML = `<tr><td colspan="5" style="color:#991b1b;">Ошибка загрузки: ${e.message}</td></tr>`;
+        return;
+      }
     }
 
     document.getElementById('dc-summary').innerHTML = `Всего скважин: <b>${dcData.summary.total_wells}</b>`;
@@ -346,14 +505,18 @@
       let reagentHtml = '';
       if (w.reagent_docs && w.reagent_docs.length) {
         const missing = w.reagent_docs.filter(d => d.state === 'missing').length;
+        const warn = w.reagent_docs.filter(d => d.state === 'warn').length;
         const total = w.reagent_docs.length;
-        if (missing > 0) {
-          reagentHtml = `<div style="margin-top:6px;padding-top:6px;border-top:1px dashed #e5e7eb;">
-            <span style="color:#dc2626;">❌</span> Акты дозирования: ${total - missing}/${total}
-          </div>`;
-        } else {
+        if (missing === 0 && warn === 0) {
           reagentHtml = `<div style="margin-top:6px;padding-top:6px;border-top:1px dashed #e5e7eb;">
             <span style="color:#059669;">✓</span> Акты дозирования: ${total}/${total}
+          </div>`;
+        } else {
+          const badges = [];
+          if (missing > 0) badges.push(`<span style="color:#dc2626;">❌ ${missing} без акта (были вбросы)</span>`);
+          if (warn > 0) badges.push(`<span style="color:#d97706;">⚠️ ${warn} без вбросов</span>`);
+          reagentHtml = `<div style="margin-top:6px;padding-top:6px;border-top:1px dashed #e5e7eb;">
+            Акты дозирования: ${total - missing - warn}/${total} · ${badges.join(' · ')}
           </div>`;
         }
         // Добавляем в последнюю заполненную колонку
@@ -367,7 +530,12 @@
       const effNote = w.effectiveness_note || '';
       const hasReport = w.has_report || false;
       const reportApproved = w.report_approved || false;
+      const reagentReturned = w.reagent_returned || false;
       const radioName = `eff_${w.well_id}`;
+      // Индикатор возврата химии для неэффективных скважин
+      const reagentReturnBadge = reagentReturned
+        ? '<div style="margin-top:6px;padding:4px 8px;background:#fef3c7;border:1px solid #f59e0b;border-radius:6px;font-size:11px;color:#92400e;">✓ Возврат химии учтён в акте</div>'
+        : '';
       const effCell = `
         <div class="dc-eff-cell">
           <div style="display:flex;gap:10px;margin-bottom:6px;padding-bottom:6px;border-bottom:1px dashed #e5e7eb;">
@@ -399,6 +567,7 @@
                    onchange="dcSetEffectiveness(${w.well_id}, 'ineffective')">
             <span style="color:#ea580c;">Неэффективная</span>
           </label>
+          ${reagentReturnBadge}
           <textarea class="dc-eff-note" data-well-id="${w.well_id}" rows="2"
                     placeholder="Примечание..."
                     onblur="dcSaveNote(this, ${w.well_id})">${effNote}</textarea>
@@ -1174,10 +1343,12 @@
       // Шлюз
       if (includeGateway) {
         html += '<div style="margin-top:6px;margin-bottom:6px;"><b>Шлюз устьевой:</b></div>';
+        const gwModel = (data.gateway && data.gateway.model) ? data.gateway.model : 'ШУ 50-36-550';
         if (data.gateway && data.gateway.serial) {
-          html += `<div style="margin-left:12px;">• <span style="color:#059669;">${data.gateway.model || 'ШУ 50-36-550'}</span> — ${data.gateway.serial}</div>`;
+          html += `<div style="margin-left:12px;">• <span style="color:#059669;">${gwModel}</span> — ${data.gateway.serial}</div>`;
         } else {
-          html += `<div style="margin-left:12px;color:#f59e0b;">Серийный номер не найден в событиях</div>`;
+          // Шлюз без серийного номера — показываем модель, номер пустой
+          html += `<div style="margin-left:12px;">• <span style="color:#059669;">${gwModel}</span> <span style="color:#9ca3af;">(с/н не найден)</span></div>`;
         }
       }
 
@@ -1476,6 +1647,338 @@
 
     return `<td><div class="dc-cell ${cls}">${icon} ${text}</div></td>`;
   }
+
+  // ─── Продолжить / прекратить работы (Оптимизация), вся история ───
+  // ТЗ docs/tz/TZ_work_termination_control.md §5. Сверка на лету, ничего не хранится.
+  let dcTermData = null;
+
+  async function dcLoadTermination() {
+    const tbody = document.querySelector('#dc-term-table tbody');
+    try {
+      const r = await fetch('/api/doc-control/optimization-termination-check');
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      dcTermData = await r.json();
+    } catch (e) {
+      tbody.innerHTML = `<tr><td colspan="5" style="color:#991b1b;">Ошибка: ${e.message}</td></tr>`;
+      return;
+    }
+    dcRenderTermination();
+  }
+
+  function dcRenderTermination() {
+    const tbody = document.querySelector('#dc-term-table tbody');
+    if (!dcTermData) return;
+    const showAll = document.getElementById('dc-term-all').checked;
+    const rows = showAll ? dcTermData : dcTermData.filter(x => !x.matches);
+    if (!rows.length) {
+      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:#16a34a;">✓ Расхождений нет`
+        + (dcTermData.length ? ` (проверено ${dcTermData.length})` : '') + `</td></tr>`;
+      return;
+    }
+    const lbl = v => v === 'stop' ? 'прекратить' : 'продолжить';
+    tbody.innerHTML = rows.map(x => {
+      const notes = [];
+      if (x.other_stage_active) {
+        notes.push('осталась в ' + (x.other_stage_active === 'adaptation' ? 'Адаптации' : 'Наблюдении'));
+      }
+      if (x.returned_in) notes.push('вернулась в Оптимизацию в ' + dcEsc(x.returned_in));
+      const mm = String(x.month).padStart(2, '0');
+      return `<tr style="${x.matches ? 'opacity:.55;' : 'background:#fffbeb;'}">`
+        + `<th>${dcEsc(x.doc_number || '—')}<div style="font-weight:400;color:#6b7280;font-size:12px;">${mm}.${x.year}</div></th>`
+        + `<td>№ ${dcEsc(x.well_number)}</td>`
+        + `<td><b>${lbl(x.expected)}</b></td>`
+        + `<td>${x.matches ? '✅' : '⚠️'} ${lbl(x.actual)}</td>`
+        + `<td style="font-size:13px;color:#6b7280;">${notes.join(' · ') || (x.matches ? 'соответствует'
+             : (x.expected === 'stop' ? 'отметьте «прекратить» в акте'
+                                      : 'в следующем месяце скважина снова в Оптимизации — снимите «прекратить»'))}</td>`
+        + `</tr>`;
+    }).join('');
+  }
+
+  // ─── Вкладка «Дубликаты документов» ───
+  // Не привязана к выбранному в шапке месяцу — сканирует все документы.
+  let dcDupData = null;
+
+  async function dcLoadDuplicates() {
+    const box = document.getElementById('dc-dup-container');
+    try {
+      const r = await fetch('/api/doc-control/duplicates');
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      dcDupData = await r.json();
+    } catch (e) {
+      box.innerHTML = `<div style="color:#991b1b;">Ошибка: ${e.message}</div>`;
+      return;
+    }
+    dcRenderDuplicates();
+  }
+
+  function dcRenderDuplicates() {
+    const box = document.getElementById('dc-dup-container');
+    const summaryBox = document.getElementById('dc-dup-summary');
+    if (!dcDupData) return;
+    const s = dcDupData.summary;
+    summaryBox.innerHTML = `Групп: <b>${s.groups_count}</b> ·
+      Документов в группах: <b>${s.docs_count}</b> ·
+      Точных копий: <b style="color:${s.exact_copy_groups ? '#dc2626' : '#16a34a'};">${s.exact_copy_groups}</b>`;
+
+    if (!dcDupData.groups.length) {
+      box.innerHTML = '<div style="text-align:center;color:#16a34a;padding:30px;">✓ Дубликатов не найдено</div>';
+      return;
+    }
+
+    box.innerHTML = dcDupData.groups.map(g => {
+      // exact_copy: true — «точная копия», false — «похожие» (реально разное
+      // содержимое), null — сравнивать нечем (нет ни document_items, ни
+      // meta.equipment_items у хотя бы одного документа группы).
+      const badge = g.exact_copy === true
+        ? '<span style="background:#fee2e2;color:#991b1b;border-radius:6px;padding:2px 8px;font-size:12px;">точная копия</span>'
+        : g.exact_copy === false
+          ? '<span style="background:#fef3c7;color:#92400e;border-radius:6px;padding:2px 8px;font-size:12px;">похожие</span>'
+          : '<span style="background:#e5e7eb;color:#374151;border-radius:6px;padding:2px 8px;font-size:12px;">нет данных для сравнения</span>';
+      const rows = g.docs.map(d => {
+        const url = dcDocUrl({doc_db_id: d.doc_db_id, doc_type_code: d.doc_type_code});
+        const numCell = url
+          ? `<a href="${url}" target="_blank" style="color:#2563eb;text-decoration:none;">${dcEsc(d.doc_number || ('#' + d.doc_db_id))}</a>`
+          : dcEsc(d.doc_number || ('#' + d.doc_db_id));
+        const summaryLine = `<div style="font-size:11px;color:#6b7280;margin-top:2px;max-width:320px;">${dcEsc(d.content_summary || '')}</div>`;
+        // content_group — метка совпадающего состава ВНУТРИ группы (А, Б, …):
+        // документы с одной буквой содержат ровно одно и то же.
+        const sameMark = d.content_group
+          ? `<span title="Совпадает по составу с другими документами, помеченными «${dcEsc(d.content_group)}»" style="background:#fee2e2;color:#991b1b;border-radius:5px;padding:1px 6px;font-size:11px;font-weight:600;margin-right:6px;">${dcEsc(d.content_group)}</span>`
+          : '';
+        const pdfCell = d.has_pdf
+          ? `<a href="/documents/${d.doc_db_id}/preview-pdf" target="_blank" style="color:#059669;text-decoration:none;">👁 PDF</a>`
+          : '<span style="color:#9ca3af;">нет PDF</span>';
+        return `<tr>
+          <td>${sameMark}${numCell}${summaryLine}</td>
+          <td>${dcEsc(d.status || '')}</td>
+          <td>${dcEsc(d.date || d.period || '—')}</td>
+          <td>${d.amount != null ? dcFmtMoney(d.amount) : '—'}</td>
+          <td>${d.items_count}</td>
+          <td>${dcEsc(d.created_at ? d.created_at.slice(0, 16).replace('T', ' ') : '—')}</td>
+          <td>${pdfCell}</td>
+        </tr>`;
+      }).join('');
+      return `<div style="margin-bottom:18px;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:#f8fafc;">
+          <div><strong>${dcEsc(g.doc_type_name)}</strong> · Скв № ${dcEsc(g.well_number)} · ${dcEsc(g.period_label)} · ${g.docs.length} документа(ов)</div>
+          ${badge}
+        </div>
+        <table class="dc-table" style="border:none;margin:0;">
+          <thead><tr>
+            <th>№ документа</th><th>Статус</th><th>Дата/период</th><th>Сумма</th><th>Позиций</th><th>Создан</th><th>PDF</th>
+          </tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>`;
+    }).join('');
+  }
+
+  // ─── Вкладка «Работы по месяцам» ───
+  let dcWorksData = null;
+
+  const DC_MARKS = [['', '— не оценивалось —'], ['effective', 'Эффективно'],
+                    ['ineffective', 'Неэффективно'], ['unclear', 'Спорно']];
+
+  function dcEsc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g,
+      c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  }
+  function dcDM(iso) { return iso ? iso.slice(8,10) + '.' + iso.slice(5,7) : '—'; }
+
+  async function dcLoadWorks() {
+    const box = document.getElementById('dc-works-container');
+    try {
+      const r = await fetch(`/api/doc-control/monthly-works?year=${DC_YEAR}&month=${DC_MONTH}`);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      dcWorksData = await r.json();
+      dcRenderWorks();
+    } catch (e) {
+      box.innerHTML = `<div style="color:#dc2626;padding:20px;">Ошибка загрузки: ${dcEsc(e.message)}</div>`;
+    }
+  }
+
+  function dcRenderWorks() {
+    const d = dcWorksData, box = document.getElementById('dc-works-container');
+    const hid = document.getElementById('dc-works-hidden');
+    const hidden = d.hidden_sensor_discrepancy || [];
+    if (hidden.length) {
+      hid.style.display = 'block';
+      hid.innerHTML = '⚠ Скрыты скважины без работ и без показаний, хотя манометр числится установленным: <b>'
+        + hidden.map(h => dcEsc(h.well_number)).join(', ')
+        + '</b>. Стоит проверить датчик.';
+    } else { hid.style.display = 'none'; }
+
+    if (!d.wells.length) {
+      box.innerHTML = '<div style="text-align:center;color:#9ca3af;padding:40px;">За этот месяц работ не зафиксировано.</div>';
+      return;
+    }
+    const totRg = d.wells.reduce((s, w) => s + w.n_reagent, 0);
+    let html = `<div style="margin-bottom:10px;font-size:14px;color:#374151;">
+        Скважин: <b>${d.wells.length}</b> · вбросов: <b>${totRg}</b></div>
+      <table class="dc-table"><thead><tr>
+        <th style="width:64px;">Скв.</th><th style="width:110px;">Период работ</th>
+        <th style="width:78px;">Вбросов</th><th style="width:82px;">Продувок</th>
+        <th style="width:92px;">Замеров, ч</th><th style="width:150px;">Манометры</th>
+        <th style="width:150px;">Этапы</th><th>Реагенты</th>
+        <th style="width:330px;">Оценка и комментарий</th>
+      </tr></thead><tbody>`;
+    for (const w of d.wells) {
+      const draft = (d.prev_month_draft || {})[String(w.well_id)];
+      const saved = w.note.effectiveness_mark || w.note.comment;
+      // Черновик прошлого месяца показываем ТОЛЬКО если своей пометки ещё нет.
+      // В БД он не попадает, пока оператор не нажмёт «Сохранить».
+      const useDraft = !saved && draft;
+      const mark = useDraft ? (draft.effectiveness_mark || '') : (w.note.effectiveness_mark || '');
+      const comment = useDraft ? (draft.comment || '') : (w.note.comment || '');
+      const opts = DC_MARKS.map(([v, t]) =>
+        `<option value="${v}" ${v === mark ? 'selected' : ''}>${t}</option>`).join('');
+      const sens = w.sensors.length
+        ? w.sensors.map(s => `${dcEsc(s.location)}: ${dcEsc(s.serial)}`).join('<br>')
+        : '<span style="color:#9ca3af;">—</span>';
+      const stages = w.stages.length
+        ? w.stages.map(s => dcEsc(s.status)).join('<br>')
+        : '<span style="color:#9ca3af;">—</span>';
+      const reag = w.reagents.length
+        ? w.reagents.map(r => `${dcEsc(r.name)}×${r.count}`).join(', ')
+        : '<span style="color:#9ca3af;">—</span>';
+      const meta = w.note.updated_at
+        ? `<div style="font-size:11px;color:#9ca3af;margin-top:3px;">сохранено ${dcDM(w.note.updated_at)}${w.note.author ? ' · ' + dcEsc(w.note.author) : ''}</div>`
+        : (useDraft ? `<div style="font-size:11px;color:#b45309;margin-top:3px;">черновик из прошлого месяца — не сохранён</div>` : '');
+      html += `<tr>
+        <td style="font-weight:600;">${dcEsc(w.well_number)}</td>
+        <td>${dcDM(w.first_event)} – ${dcDM(w.last_event)}</td>
+        <td style="text-align:right;">${w.n_reagent || '—'}${w.qty_reagent ? `<div style="font-size:11px;color:#9ca3af;">${w.qty_reagent} л</div>` : ''}</td>
+        <td style="text-align:right;">${w.n_purge || '—'}</td>
+        <td style="text-align:right;">${w.sensor_hours || '—'}</td>
+        <td style="font-size:12px;">${sens}</td>
+        <td style="font-size:12px;">${stages}</td>
+        <td style="font-size:12px;color:#6b7280;">${reag}</td>
+        <td>
+          <select id="dc-wk-mark-${w.well_id}" style="width:100%;padding:5px;border:1px solid #d1d5db;border-radius:6px;font-size:13px;">${opts}</select>
+          <textarea id="dc-wk-note-${w.well_id}" rows="2" placeholder="Комментарий…"
+            style="width:100%;margin-top:5px;padding:5px;border:1px solid #d1d5db;border-radius:6px;font-size:13px;resize:vertical;">${dcEsc(comment)}</textarea>
+          <button onclick="dcSaveWorkNote(${w.well_id})"
+            style="margin-top:5px;padding:4px 12px;border:none;background:#2563eb;color:#fff;border-radius:6px;cursor:pointer;font-size:12px;">Сохранить</button>
+          <span id="dc-wk-st-${w.well_id}" style="font-size:12px;margin-left:8px;"></span>
+          ${meta}
+        </td></tr>`;
+    }
+    box.innerHTML = html + '</tbody></table>';
+  }
+
+  async function dcSaveWorkNote(wellId) {
+    const st = document.getElementById(`dc-wk-st-${wellId}`);
+    st.textContent = '…'; st.style.color = '#6b7280';
+    try {
+      const r = await fetch(`/api/doc-control/monthly-works/${wellId}`, {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          year: DC_YEAR, month: DC_MONTH,
+          effectiveness_mark: document.getElementById(`dc-wk-mark-${wellId}`).value || null,
+          comment: document.getElementById(`dc-wk-note-${wellId}`).value,
+        }),
+      });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      st.textContent = '✓ сохранено'; st.style.color = '#059669';
+      dcWorksData = null;  // статус скважины мог измениться — перечитываем
+      setTimeout(dcLoadWorks, 600);
+    } catch (e) {
+      st.textContent = 'ошибка: ' + e.message; st.style.color = '#dc2626';
+    }
+  }
+
+  function dcWorksExport() {
+    window.location = `/api/doc-control/monthly-works/export?year=${DC_YEAR}&month=${DC_MONTH}`;
+  }
+
+  // ─── Вкладка «Чек-лист по скважине» ───
+  let dcChecklistData = null;
+
+  async function dcLoadChecklist(wellId) {
+    const container = document.getElementById('dc-checklist-container');
+    const title = document.getElementById('dc-checklist-title');
+    const progress = document.getElementById('dc-checklist-progress');
+    if (!wellId) {
+      container.innerHTML = '<div style="text-align:center;color:#9ca3af;padding:40px;">Выберите скважину</div>';
+      title.textContent = ''; progress.textContent = '';
+      return;
+    }
+    container.innerHTML = '<div style="text-align:center;color:#9ca3af;padding:40px;">Загрузка…</div>';
+    try {
+      const r = await fetch(`/api/doc-control/checklist/${wellId}`);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      dcChecklistData = await r.json();
+    } catch (e) {
+      container.innerHTML = `<div style="color:#dc2626;padding:20px;">Ошибка загрузки: ${dcEsc(e.message)}</div>`;
+      return;
+    }
+    dcRenderChecklist();
+  }
+
+  function dcRenderChecklist() {
+    const d = dcChecklistData;
+    const container = document.getElementById('dc-checklist-container');
+    const title = document.getElementById('dc-checklist-title');
+    const progress = document.getElementById('dc-checklist-progress');
+    title.textContent = `Скважина № ${d.well_number}`;
+    const s = d.summary;
+    progress.textContent = `распечатано ${s.printed} из ${s.total} · подписано ${s.signed} из ${s.total}`;
+
+    if (!d.documents.length) {
+      container.innerHTML = '<div style="text-align:center;color:#9ca3af;padding:40px;">У скважины нет документов</div>';
+      return;
+    }
+
+    const rows = d.documents.map(doc => `
+      <tr>
+        <td>${doc.doc_number ? dcEsc(doc.doc_number) : `<span style="color:#9ca3af;">#${doc.document_id}</span>`}</td>
+        <td>${dcEsc(doc.doc_date_fmt || '—')}</td>
+        <td>${dcEsc(doc.type_name || '—')}</td>
+        <td style="color:#6b7280;">${dcEsc(doc.purpose || '')}</td>
+        <td><span style="font-size:12px;color:#6b7280;">${dcEsc(doc.status_ru || doc.status || '')}</span></td>
+        <td style="text-align:center;">
+          <input type="checkbox" class="dc-chk-check" ${doc.printed ? 'checked' : ''}
+                 onchange="dcSetChecklistMark(${doc.document_id}, 'printed', this.checked)">
+        </td>
+        <td style="text-align:center;">
+          <input type="checkbox" class="dc-chk-check" ${doc.signed ? 'checked' : ''}
+                 onchange="dcSetChecklistMark(${doc.document_id}, 'signed', this.checked)">
+        </td>
+      </tr>`).join('');
+
+    container.innerHTML = `
+      <table class="dc-table">
+        <thead><tr>
+          <th>№ акта</th><th style="width:100px;">Дата</th><th style="width:200px;">Тип</th>
+          <th>Назначение</th><th style="width:110px;">Статус в базе</th>
+          <th style="width:90px;">Распечатано</th><th style="width:90px;">Подписано</th>
+        </tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+  }
+
+  async function dcSetChecklistMark(documentId, field, value) {
+    const payload = {};
+    payload[field] = value;
+    try {
+      const r = await fetch(`/api/doc-control/checklist/${documentId}`, {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload),
+      });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const doc = dcChecklistData.documents.find(x => x.document_id === documentId);
+      if (doc) doc[field] = value;
+      const s = dcChecklistData.summary;
+      s.printed = dcChecklistData.documents.filter(x => x.printed).length;
+      s.signed = dcChecklistData.documents.filter(x => x.signed).length;
+      document.getElementById('dc-checklist-progress').textContent =
+        `распечатано ${s.printed} из ${s.total} · подписано ${s.signed} из ${s.total}`;
+    } catch (e) {
+      alert('Ошибка сохранения: ' + e.message);
+    }
+  }
+
   </script>
   {% endif %}
 </div>

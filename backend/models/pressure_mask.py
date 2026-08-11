@@ -21,6 +21,7 @@ from sqlalchemy import (
     String,
     Text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 
 from backend.db import Base
@@ -71,6 +72,9 @@ class PressureMask(Base):
     detection_confidence = Column(Float, nullable=True)
     batch_id = Column(String(50), nullable=True)
 
+    # Дополнительные параметры (noise_floor, noise_freq, offset_atm и др.)
+    meta = Column(JSONB, nullable=True, default=dict)
+
     __table_args__ = (
         CheckConstraint(
             "affected_sensor IN ('p_tube', 'p_line', 'both')",
@@ -80,9 +84,10 @@ class PressureMask(Base):
             "correction_method IN ("
             "'median_1d', 'median_3d', 'delta_reconstruct', 'delta_noise', "
             "'interpolate', 'interpolate_noise', 'exclude', 'zero_flow', "
-            "'bridge_median', 'seasonal_reconstruct', 'zero_all', 'note'"
+            "'bridge_median', 'seasonal_reconstruct', 'spectral_reconstruct', "
+            "'zero_all', 'note'"
             ")",
-            name="chk_mask_method_v4",
+            name="chk_mask_method_v5",
         ),
         CheckConstraint(
             "problem_type IN ("

@@ -32,7 +32,8 @@ VALID_SENSORS = ("p_tube", "p_line", "both")
 VALID_METHODS = (
     "median_1d", "median_3d", "delta_reconstruct", "delta_noise",
     "interpolate", "interpolate_noise", "bridge_median",
-    "seasonal_reconstruct", "exclude", "zero_flow", "zero_all", "note",
+    "seasonal_reconstruct", "spectral_reconstruct",
+    "exclude", "zero_flow", "zero_all", "note",
 )
 VALID_PROBLEM_TYPES = (
     "hydrate", "comm_loss", "sensor_fault", "manual", "degradation", "purge",
@@ -95,6 +96,7 @@ def _mask_to_dict(m) -> dict:
         "batch_id": m.batch_id,
         "reason": m.reason,
         "created_at": m.created_at.isoformat() if m.created_at else None,
+        "meta": m.meta or {},
     }
 
 
@@ -140,6 +142,75 @@ def list_masks(
         return [_mask_to_dict(r) for r in rows]
     finally:
         db.close()
+
+
+# ──────────────────── PREVIEW (без сохранения) ────────────────────
+
+
+@router.post("/preview")
+def preview_mask(data: dict):
+    """
+    Предпросмотр реконструкции без сохранения маски.
+
+    Возвращает:
+    - points: массив {t, value} — реконструированные значения
+    - raw_points: массив {t, value} — исходные (сырые) значения для сравнения
+    - stats: статистика реконструкции
+    """
+    from backend.services.pressure_mask_service import preview_reconstruction
+
+    required = ("well_id", "affected_sensor", "correction_method", "dt_start", "dt_end")
+    for field in required:
+        if not data.get(field):
+            raise HTTPException(400, f"{field} is required")
+
+    try:
+        dt_start = datetime.fromisoformat(data["dt_start"].replace("Z", "")) - KUNGRAD_OFFSET
+        dt_end = datetime.fromisoformat(data["dt_end"].replace("Z", "")) - KUNGRAD_OFFSET
+    except ValueError:
+        raise HTTPException(400, "Invalid dt_start/dt_end format")
+
+    # Собираем meta
+    meta = {}
+    if data.get("noise_floor") is not None:
+        meta["noise_floor"] = float(data["noise_floor"])
+    if data.get("noise_freq") is not None:
+        meta["noise_freq"] = int(data["noise_freq"])
+    if data.get("offset_atm") is not None:
+        meta["offset_atm"] = float(data["offset_atm"])
+    if data.get("seasonal_period") is not None:
+        meta["seasonal_period"] = int(data["seasonal_period"])
+    if data.get("seasonal_strength") is not None:
+        meta["seasonal_strength"] = float(data["seasonal_strength"])
+    if data.get("num_bands") is not None:
+        meta["num_bands"] = int(data["num_bands"])
+    if data.get("amplitude_scale") is not None:
+        meta["amplitude_scale"] = float(data["amplitude_scale"])
+    if data.get("ref_start"):
+        meta["ref_start"] = data["ref_start"]
+    if data.get("ref_end"):
+        meta["ref_end"] = data["ref_end"]
+
+    mask_dict = {
+        "id": 0,  # temporary
+        "well_id": data["well_id"],
+        "problem_type": data.get("problem_type", "manual"),
+        "affected_sensor": data["affected_sensor"],
+        "correction_method": data["correction_method"],
+        "dt_start": dt_start,
+        "dt_end": dt_end,
+        "manual_delta_p": data.get("noise_factor", data.get("seasonal_noise")),
+        "meta": meta,
+    }
+
+    result = preview_reconstruction(
+        well_id=data["well_id"],
+        dt_start=dt_start,
+        dt_end=dt_end,
+        mask=mask_dict,
+    )
+
+    return result
 
 
 # ──────────────────── AUTO-DETECT (read-only) ────────────────────
@@ -330,6 +401,28 @@ def create_mask(data: dict, current_user: str = Depends(get_current_user)):
 
     db = SessionLocal()
     try:
+        # Собираем meta для seasonal_reconstruct / spectral_reconstruct
+        meta = {}
+        if data.get("noise_floor") is not None:
+            meta["noise_floor"] = float(data["noise_floor"])
+        if data.get("noise_freq") is not None:
+            meta["noise_freq"] = int(data["noise_freq"])
+        if data.get("offset_atm") is not None:
+            meta["offset_atm"] = float(data["offset_atm"])
+        if data.get("seasonal_period") is not None:
+            meta["seasonal_period"] = int(data["seasonal_period"])
+        if data.get("seasonal_strength") is not None:
+            meta["seasonal_strength"] = float(data["seasonal_strength"])
+        # Spectral params
+        if data.get("num_bands") is not None:
+            meta["num_bands"] = int(data["num_bands"])
+        if data.get("amplitude_scale") is not None:
+            meta["amplitude_scale"] = float(data["amplitude_scale"])
+        if data.get("ref_start"):
+            meta["ref_start"] = data["ref_start"]
+        if data.get("ref_end"):
+            meta["ref_end"] = data["ref_end"]
+
         m = PressureMask(
             well_id=data["well_id"],
             problem_type=problem_type,
@@ -346,6 +439,7 @@ def create_mask(data: dict, current_user: str = Depends(get_current_user)):
             is_verified=is_verified,
             verified_by=current_user if is_verified else None,
             verified_at=datetime.utcnow() if is_verified else None,
+            meta=meta if meta else None,
         )
         db.add(m)
         db.commit()
@@ -387,6 +481,34 @@ def update_mask(mask_id: int, data: dict):
             m.dt_start = datetime.fromisoformat(data["dt_start"]) - KUNGRAD_OFFSET
         if "dt_end" in data:
             m.dt_end = datetime.fromisoformat(data["dt_end"]) - KUNGRAD_OFFSET
+
+        # Обновляем meta для seasonal_reconstruct / spectral_reconstruct
+        meta = dict(m.meta or {})
+        if data.get("noise_floor") is not None:
+            meta["noise_floor"] = float(data["noise_floor"])
+        if data.get("noise_freq") is not None:
+            meta["noise_freq"] = int(data["noise_freq"])
+        if data.get("offset_atm") is not None:
+            meta["offset_atm"] = float(data["offset_atm"])
+        if data.get("seasonal_period") is not None:
+            meta["seasonal_period"] = int(data["seasonal_period"])
+        if data.get("seasonal_strength") is not None:
+            meta["seasonal_strength"] = float(data["seasonal_strength"])
+        # Spectral params
+        if data.get("num_bands") is not None:
+            meta["num_bands"] = int(data["num_bands"])
+        if data.get("amplitude_scale") is not None:
+            meta["amplitude_scale"] = float(data["amplitude_scale"])
+        if data.get("ref_start"):
+            meta["ref_start"] = data["ref_start"]
+        elif "ref_start" in data:  # явно сброшено
+            meta.pop("ref_start", None)
+        if data.get("ref_end"):
+            meta["ref_end"] = data["ref_end"]
+        elif "ref_end" in data:  # явно сброшено
+            meta.pop("ref_end", None)
+        if meta:
+            m.meta = meta
 
         db.commit()
         db.refresh(m)

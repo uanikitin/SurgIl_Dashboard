@@ -1,0 +1,358 @@
+{% extends "base.html" %}
+{% block title %}Дополнительная добыча · СУРГИЛ{% endblock %}
+{% block content %}
+{% set t = data.totals %}
+<div class="page-dashboard" style="max-width:1500px;margin:0 auto;">
+  <header class="dashboard-header" style="display:flex;align-items:center;gap:12px;">
+    {% if is_admin %}<a href="/documents" class="back-btn">←</a>{% endif %}
+    <h1>Дополнительная добыча газа и рентабельность</h1>
+  </header>
+
+  <p style="font-size:13px;color:#6b7280;margin:0 0 14px;">
+    Доп. добыча за сутки = max(0, добыча факт − базовый дебит наблюдения), по каждой
+    скважине за периоды обслуживания (Адаптация + Оптимизация). Суточная добыча —
+    интеграл дебита за сутки из того же пайплайна, что считает отчёты заказчику:
+    часы простоя входят нулями. Данные материализованы пересчётом, страница их читает.
+  </p>
+
+  <style>
+    .ep-toolbar{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin:0 0 14px;}
+    .ep-field{display:flex;flex-direction:column;gap:3px;font-size:12px;color:#374151;}
+    .ep-field input,.ep-field select{padding:6px;border:1px solid #d1d5db;border-radius:6px;}
+    .ep-btn{padding:7px 16px;border:none;border-radius:8px;cursor:pointer;color:#fff;font-size:13px;}
+    .ep-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:0 0 18px;}
+    .ep-card{background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:12px 14px;}
+    .ep-card .lbl{font-size:11px;color:#6b7280;text-transform:uppercase;letter-spacing:.03em;}
+    .ep-card .val{font-size:20px;font-weight:700;color:#0f172a;margin-top:4px;}
+    .ep-card .sub{font-size:12px;color:#6b7280;margin-top:2px;}
+    .ep-table{width:100%;border-collapse:collapse;background:#fff;font-size:13px;}
+    .ep-table th,.ep-table td{border:1px solid #e5e7eb;padding:6px 10px;text-align:right;}
+    .ep-table th{background:#f8fafc;text-align:center;}
+    .ep-table td:nth-child(1),.ep-table td:nth-child(2){text-align:left;}
+    .ep-well{border:1px solid #e5e7eb;border-radius:10px;margin-bottom:14px;overflow:hidden;background:#fff;}
+    .ep-well summary{cursor:pointer;background:#f8fafc;padding:10px 14px;font-weight:600;
+      display:flex;align-items:center;gap:10px;list-style:none;flex-wrap:wrap;}
+    .ep-well summary::-webkit-details-marker{display:none;}
+    .ep-badge{font-size:11px;font-weight:500;padding:2px 8px;border-radius:10px;}
+    .ep-badge-pinned{background:#dcfce7;color:#166534;}
+    .ep-badge-observation_before_start{background:#fef3c7;color:#92400e;}
+    .ep-badge-missing{background:#fee2e2;color:#991b1b;}
+    .ep-missing-row{background:#fef2f2;color:#991b1b;}
+    .ep-total-row{font-weight:600;background:#f1f5f9;}
+    .ep-body{padding:14px;}
+    .ep-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;margin:0 0 14px;}
+    .ep-metric{background:#f8fafc;border:1px solid #e5e7eb;border-radius:8px;padding:8px 10px;}
+    .ep-metric .lbl{font-size:11px;color:#6b7280;}
+    .ep-metric .val{font-size:16px;font-weight:700;color:#0f766e;}
+    .ep-charts{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:0 0 14px;}
+    @media (max-width:900px){.ep-charts{grid-template-columns:1fr;}}
+    .ep-strip{display:flex;height:16px;border-radius:4px;overflow:hidden;border:1px solid #e5e7eb;}
+    .ep-strip i{flex:1 1 auto;min-width:1px;}
+    .ep-legend{font-size:11px;color:#6b7280;margin-top:4px;display:flex;gap:14px;flex-wrap:wrap;}
+    .ep-legend b{font-weight:600;}
+    .ep-sw{display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:-1px;margin-right:4px;}
+    .ep-price-box{background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:12px 14px;margin:0 0 18px;}
+    .ep-price-box table{border-collapse:collapse;font-size:12px;}
+    .ep-price-box td,.ep-price-box th{padding:3px 10px;border-bottom:1px solid #f1f5f9;text-align:left;}
+    /* Затраты и прибыль скрыты по умолчанию: финакты выписываются не сразу,
+       за свежие месяцы затрат ещё нет и прибыль выглядит завышенной. */
+    .ep-cost-col{display:none;}
+    body.ep-show-costs .ep-cost-col{display:revert;}
+    .ep-cost-head{background:#fffbeb !important;}
+    .ep-profit-neg{color:#b91c1c;}
+  </style>
+
+  <!-- ── фильтры ── -->
+  <form class="ep-toolbar" method="get" action="/extra-production">
+    <label class="ep-field">Период с
+      <input type="date" name="date_from" value="{{ date_from }}"></label>
+    <label class="ep-field">по
+      <input type="date" name="date_to" value="{{ date_to }}"></label>
+    <label class="ep-field">Цена и курс на дату
+      <input type="date" name="rate_date" value="{{ rate_date }}"></label>
+    <label class="ep-field">Затраты по актам
+      <select name="signed_only">
+        <option value="false" {% if not signed_only %}selected{% endif %}>все неудалённые</option>
+        <option value="true" {% if signed_only %}selected{% endif %}>только подписанные</option>
+      </select></label>
+    <button type="submit" class="ep-btn" style="background:#2563eb;">Показать</button>
+    {% if date_from or date_to %}
+    <a href="/extra-production" style="font-size:12px;color:#6b7280;padding-bottom:8px;">сбросить</a>
+    {% endif %}
+  </form>
+
+  <div class="ep-toolbar">
+    <label class="ep-field" style="flex-direction:row;align-items:center;gap:6px;">
+      <input type="checkbox" id="ep-apply-masks" checked>
+      применять маски оператора (без галочки — сырые показания датчика)
+    </label>
+    <label class="ep-field" style="flex-direction:row;align-items:center;gap:6px;">
+      <input type="checkbox" id="ep-show-costs">
+      показывать затраты и прибыль (акты появляются с задержкой)
+    </label>
+    {% if is_admin %}
+    <button id="ep-rebuild-btn" type="button" class="ep-btn" style="background:#7c3aed;">⟳ Пересчитать</button>
+    {% endif %}
+    <a id="ep-export-link" href="#" class="ep-btn" style="background:#059669;text-decoration:none;">⬇ Выгрузить в Excel</a>
+    <span style="font-size:12px;color:#9ca3af;padding-bottom:8px;">
+      пересчёт: <span id="ep-last-computed">{{ data.last_computed_at or 'никогда' }}</span>
+      <span id="ep-rebuild-status"></span>
+    </span>
+  </div>
+
+  <!-- ── цена газа и курс ── -->
+  <div class="ep-price-box">
+    <div style="display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start;">
+      <div>
+        <div style="font-size:12px;color:#6b7280;">Цена газа на {{ data.price_date }}</div>
+        <div style="font-size:18px;font-weight:700;">{{ '%.2f'|format(data.gas_price_usd) }} $ / тыс.м³</div>
+      </div>
+      <div>
+        <div style="font-size:12px;color:#6b7280;">Курс на {{ data.price_date }}</div>
+        <div style="font-size:18px;font-weight:700;">{{ '{:,.0f}'.format(data.usd_rate)|replace(',', ' ') }} сум / $</div>
+      </div>
+      {% if is_admin %}
+      <details style="flex:1 1 340px;">
+        <summary style="cursor:pointer;font-size:13px;color:#2563eb;">история и изменение</summary>
+        <div style="display:flex;gap:24px;flex-wrap:wrap;margin-top:8px;">
+          {% for kind, title, unit, hist in [
+              ('gas_price_usd', 'Цена газа', '$ / тыс.м³', data.gas_price_history),
+              ('usd_rate', 'Курс доллара', 'сум / $', data.usd_rate_history)] %}
+          <div>
+            <div style="font-weight:600;font-size:13px;margin-bottom:4px;">{{ title }}, {{ unit }}</div>
+            <table>
+              <tr><th>с даты</th><th>значение</th><th></th></tr>
+              {% for h in hist %}
+              <tr>
+                <td>{{ h.effective_from }}</td>
+                <td style="text-align:right;">{{ '%.2f'|format(h.value) }}</td>
+                <td><button type="button" class="ep-price-del" data-id="{{ h.id }}"
+                        style="border:none;background:none;color:#dc2626;cursor:pointer;">✕</button></td>
+              </tr>
+              {% endfor %}
+            </table>
+            <div style="display:flex;gap:4px;margin-top:6px;">
+              <input type="date" class="ep-price-date" data-kind="{{ kind }}"
+                     style="padding:4px;border:1px solid #d1d5db;border-radius:5px;font-size:12px;">
+              <input type="number" step="0.01" min="0" class="ep-price-val" data-kind="{{ kind }}"
+                     placeholder="значение"
+                     style="padding:4px;border:1px solid #d1d5db;border-radius:5px;font-size:12px;width:100px;">
+              <button type="button" class="ep-price-add" data-kind="{{ kind }}"
+                      style="padding:4px 10px;border:none;border-radius:5px;background:#0f766e;color:#fff;cursor:pointer;font-size:12px;">+</button>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </details>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- ── сводка ── -->
+  <div class="ep-cards">
+    <div class="ep-card">
+      <div class="lbl">Доп. добыча</div>
+      <div class="val">{{ '%.0f'|format(t.extra) }} тыс.м³</div>
+      <div class="sub">{{ t.wells }} скважин · {{ t.service_days }} суток обслуживания</div>
+    </div>
+    <div class="ep-card">
+      <div class="lbl">Выручка</div>
+      <div class="val">$ {{ '{:,.0f}'.format(t.revenue_usd)|replace(',', ' ') }}</div>
+      <div class="sub">{{ '{:,.0f}'.format(t.revenue_uzs)|replace(',', ' ') }} сум</div>
+    </div>
+    <div class="ep-card ep-cost-col">
+      <div class="lbl">Затраты по актам</div>
+      <div class="val">$ {{ '{:,.0f}'.format(t.cost_usd)|replace(',', ' ') if t.cost_usd is not none else '—' }}</div>
+      <div class="sub">{{ '{:,.0f}'.format(t.cost_uzs)|replace(',', ' ') }} сум · адаптация
+        {{ '{:,.0f}'.format(t.cost_adaptation)|replace(',', ' ') }} · оптимизация
+        {{ '{:,.0f}'.format(t.cost_optimization)|replace(',', ' ') }} · дозирование
+        {{ '{:,.0f}'.format(t.cost_dosing)|replace(',', ' ') }}</div>
+    </div>
+    <div class="ep-card ep-cost-col">
+      <div class="lbl">Прибыль</div>
+      <div class="val {{ 'ep-profit-neg' if t.profit_uzs < 0 }}">$ {{ '{:,.0f}'.format(t.profit_usd)|replace(',', ' ') if t.profit_usd is not none else '—' }}</div>
+      <div class="sub">{{ '{:,.0f}'.format(t.profit_uzs)|replace(',', ' ') }} сум · выручка − затраты</div>
+    </div>
+    <div class="ep-card ep-cost-col">
+      <div class="lbl">Окупаемость</div>
+      <div class="val">{% if t.roi %}× {{ '%.2f'|format(t.roi) }}{% else %}—{% endif %}</div>
+      <div class="sub">выручка / затраты</div>
+    </div>
+    <div class="ep-card">
+      <div class="lbl">За сутки обслуживания</div>
+      <div class="val">{{ '%.2f'|format(t.per_service_day) if t.per_service_day else '—' }} тыс.м³</div>
+      <div class="sub">на одни сутки Адаптации/Оптимизации</div>
+    </div>
+    <div class="ep-card">
+      <div class="lbl">На один вброс</div>
+      <div class="val">{{ '%.2f'|format(t.per_injection) if t.per_injection else '—' }} тыс.м³</div>
+      <div class="sub">{{ t.injections }} вбросов реагента</div>
+    </div>
+    <div class="ep-card">
+      <div class="lbl">На одну шашку</div>
+      <div class="val">{{ '%.2f'|format(t.per_stick) if t.per_stick else '—' }} тыс.м³</div>
+      <div class="sub">{{ '%.0f'|format(t.sticks) }} шашек всего</div>
+    </div>
+  </div>
+
+  <div style="background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:12px;margin:0 0 20px;">
+    <div style="font-size:12px;color:#6b7280;margin-bottom:6px;">Накопленная дополнительная добыча по всем скважинам, тыс.м³</div>
+    <canvas id="ep-chart" height="70"></canvas>
+  </div>
+
+  {% if not data.wells %}
+  <p style="color:#9ca3af;text-align:center;padding:40px;">Нет данных — нажмите «Пересчитать», либо измените диапазон дат.</p>
+  {% endif %}
+
+  {% for w in data.wells %}
+  <details class="ep-well" data-well="{{ w.well_id }}">
+    <summary>
+      <span>№ {{ w.well_number }}</span>
+      <span class="ep-badge ep-badge-{{ w.baseline_status }}">
+        база: {{ w.baseline_status_label }}{% if w.baseline_q_avg is not none %}, {{ '%.2f'|format(w.baseline_q_avg) }} тыс.м³/сут{% endif %}
+      </span>
+      {% if w.gain_pct is not none %}
+      <span class="ep-badge" style="background:#e0f2fe;color:#075985;">
+        прирост {{ '%+.1f'|format(w.gain_pct) }}% ({{ '%+.2f'|format(w.gain_abs) }} тыс.м³/сут)
+      </span>
+      {% endif %}
+      <span style="margin-left:auto;font-weight:600;color:#0f766e;">
+        {{ '%.1f'|format(w.well_total_extra) }} тыс.м³
+        {% if w.share_pct is not none %}<span style="color:#6b7280;font-weight:500;">({{ w.share_pct }}% итога)</span>{% endif %}
+        · $ {{ '{:,.0f}'.format(w.revenue_usd)|replace(',', ' ') }}
+        · {{ '{:,.0f}'.format(w.revenue_uzs)|replace(',', ' ') }} сум
+      </span>
+    </summary>
+
+    <div class="ep-body">
+      <div class="ep-metrics">
+        <div class="ep-metric"><div class="lbl">Общее суточное увеличение</div>
+          <div class="val">{{ '%.2f'|format(w.metrics.per_calendar_day) if w.metrics.per_calendar_day else '—' }}</div>
+          <div class="lbl">тыс.м³ на календарные сутки ({{ w.calendar_days }}, включая
+            {{ w.calendar_days - w.service_days }} сут перерывов)</div></div>
+        <div class="ep-metric"><div class="lbl">За сутки обслуживания</div>
+          <div class="val">{{ '%.2f'|format(w.metrics.per_service_day) if w.metrics.per_service_day else '—' }}</div>
+          <div class="lbl">тыс.м³ · {{ w.service_days }} сут</div></div>
+        <div class="ep-metric"><div class="lbl">На один вброс</div>
+          <div class="val">{{ '%.2f'|format(w.metrics.per_injection) if w.metrics.per_injection else '—' }}</div>
+          <div class="lbl">тыс.м³ · {{ w.injections }} вбросов</div></div>
+        <div class="ep-metric"><div class="lbl">Шашек</div>
+          <div class="val">{{ '%.0f'|format(w.sticks) }}</div>
+          <div class="lbl">{{ '%.2f'|format(w.metrics.per_stick) if w.metrics.per_stick else '—' }} тыс.м³ на шашку</div></div>
+        <div class="ep-metric"><div class="lbl">Средний интервал вбросов</div>
+          <div class="val">{{ '%.1f'|format(w.avg_interval_h) if w.avg_interval_h else '—' }} ч</div>
+          <div class="lbl">в рамках этапа · отрезков работ: {{ w.work_segments }}</div></div>
+        <div class="ep-metric"><div class="lbl">Относительно затрат</div>
+          <div class="val">{% if w.metrics.roi %}× {{ '%.2f'|format(w.metrics.roi) }}{% else %}—{% endif %}</div>
+          <div class="lbl">{{ '{:,.0f}'.format(w.cost_uzs)|replace(',', ' ') }} сум затрат</div></div>
+        <div class="ep-metric"><div class="lbl">Приносит ежесуточно</div>
+          <div class="val">$ {{ '%.0f'|format(w.daily_usd) if w.daily_usd else '—' }}</div>
+          <div class="lbl">{{ '{:,.0f}'.format(w.daily_uzs)|replace(',', ' ') if w.daily_uzs else '—' }} сум/сут</div></div>
+      </div>
+
+      <div style="margin:0 0 14px;">
+        <div class="ep-strip" id="ep-strip-{{ w.well_id }}"></div>
+        <div class="ep-legend">
+          <span><i class="ep-sw" style="background:#0ea5e9;"></i>Адаптация</span>
+          <span><i class="ep-sw" style="background:#8b5cf6;"></i>Оптимизация</span>
+          <span><i class="ep-sw" style="background:#e5e7eb;"></i>нет данных давления</span>
+          <span><i class="ep-sw" style="background:#f1f5f9;border:1px solid #e2e8f0;"></i>работы не велись</span>
+          <span>эффективных суток (Q&gt;базового): <b>{{ w.effective_days }}</b></span>
+          <span>неэффективных: <b>{{ w.ineffective_days }}</b></span>
+        </div>
+      </div>
+
+      <div class="ep-charts">
+        <div><div style="font-size:12px;color:#6b7280;margin-bottom:4px;">Добыча по суткам и базовый уровень, тыс.м³</div>
+          <canvas class="ep-chart-flow" data-well="{{ w.well_id }}" height="150"></canvas></div>
+        <div><div style="font-size:12px;color:#6b7280;margin-bottom:4px;">Накопленная доп. добыча, тыс.м³</div>
+          <canvas class="ep-chart-cum" data-well="{{ w.well_id }}" height="150"></canvas></div>
+      </div>
+
+      {% if w.months %}
+      <div style="font-weight:600;font-size:13px;margin:0 0 6px;">По месяцам</div>
+      <table class="ep-table" style="margin-bottom:14px;">
+        <thead><tr>
+          <th>Месяц</th><th>Суток</th><th>Доп. добыча, тыс.м³</th>
+          <th>Выручка, $</th><th>Выручка, сум</th>
+          <th class="ep-cost-col ep-cost-head">Затраты: адаптация, сум</th>
+          <th class="ep-cost-col ep-cost-head">Затраты: оптимизация, сум</th>
+          <th class="ep-cost-col ep-cost-head">Затраты: дозирование, сум</th>
+          <th class="ep-cost-col ep-cost-head">Затраты всего, сум</th>
+          <th class="ep-cost-col ep-cost-head">Затраты всего, $<br>
+            <span style="font-weight:400;font-size:10px;">курс {{ '{:,.0f}'.format(data.usd_rate)|replace(',', ' ') }} на {{ data.price_date }}</span></th>
+          <th class="ep-cost-col ep-cost-head">Прибыль, сум</th>
+          <th class="ep-cost-col ep-cost-head">Прибыль, $</th>
+        </tr></thead>
+        <tbody>
+          {% for m in w.months %}
+          <tr>
+            <td>{{ m.month }}</td>
+            <td>{{ m.days }}</td>
+            <td>{{ '%.2f'|format(m.extra) }}</td>
+            <td>{{ '{:,.0f}'.format(m.revenue_usd)|replace(',', ' ') }}</td>
+            <td>{{ '{:,.0f}'.format(m.revenue_uzs)|replace(',', ' ') }}</td>
+            <td class="ep-cost-col">{{ '{:,.0f}'.format(m.cost_adaptation)|replace(',', ' ') if m.cost_adaptation else '—' }}</td>
+            <td class="ep-cost-col">{{ '{:,.0f}'.format(m.cost_optimization)|replace(',', ' ') if m.cost_optimization else '—' }}</td>
+            <td class="ep-cost-col">{{ '{:,.0f}'.format(m.cost_dosing)|replace(',', ' ') if m.cost_dosing else '—' }}</td>
+            <td class="ep-cost-col">{{ '{:,.0f}'.format(m.cost_uzs)|replace(',', ' ') if m.cost_uzs else 'нет акта' }}</td>
+            <td class="ep-cost-col">{{ '{:,.0f}'.format(m.cost_usd)|replace(',', ' ') if m.cost_usd else '—' }}</td>
+            <td class="ep-cost-col {{ 'ep-profit-neg' if m.profit_uzs < 0 }}">{{ '{:,.0f}'.format(m.profit_uzs)|replace(',', ' ') }}</td>
+            <td class="ep-cost-col {{ 'ep-profit-neg' if m.profit_usd is not none and m.profit_usd < 0 }}">{{ '{:,.0f}'.format(m.profit_usd)|replace(',', ' ') if m.profit_usd is not none else '—' }}</td>
+          </tr>
+          {% endfor %}
+          <tr class="ep-total-row">
+            <td>Итого</td><td>{{ w.service_days }}</td>
+            <td>{{ '%.2f'|format(w.well_total_extra) }}</td>
+            <td>{{ '{:,.0f}'.format(w.revenue_usd)|replace(',', ' ') }}</td>
+            <td>{{ '{:,.0f}'.format(w.revenue_uzs)|replace(',', ' ') }}</td>
+            <td class="ep-cost-col">{{ '{:,.0f}'.format(w.cost_adaptation)|replace(',', ' ') }}</td>
+            <td class="ep-cost-col">{{ '{:,.0f}'.format(w.cost_optimization)|replace(',', ' ') }}</td>
+            <td class="ep-cost-col">{{ '{:,.0f}'.format(w.cost_dosing)|replace(',', ' ') }}</td>
+            <td class="ep-cost-col">{{ '{:,.0f}'.format(w.cost_uzs)|replace(',', ' ') }}</td>
+            <td class="ep-cost-col">{{ '{:,.0f}'.format(w.cost_usd)|replace(',', ' ') if w.cost_usd is not none else '—' }}</td>
+            <td class="ep-cost-col {{ 'ep-profit-neg' if w.profit_uzs < 0 }}">{{ '{:,.0f}'.format(w.profit_uzs)|replace(',', ' ') }}</td>
+            <td class="ep-cost-col {{ 'ep-profit-neg' if w.profit_usd is not none and w.profit_usd < 0 }}">{{ '{:,.0f}'.format(w.profit_usd)|replace(',', ' ') if w.profit_usd is not none else '—' }}</td>
+          </tr>
+        </tbody>
+      </table>
+      {% endif %}
+
+      {% if w.days %}
+      <details>
+        <summary style="cursor:pointer;font-size:13px;color:#2563eb;margin-bottom:6px;">по суткам ({{ w.days|length }})</summary>
+        <table class="ep-table">
+          <thead><tr>
+            <th>Дата</th><th>Этап</th>
+            <th>Базовый Q, тыс.м³/сут</th><th>Добыча факт, тыс.м³</th><th>Δ, тыс.м³</th>
+            <th>Доп. добыча, тыс.м³</th><th>Накоплено, тыс.м³</th>
+            <th>Выручка/сут, $</th><th>Накоп. выручка, $</th>
+          </tr></thead>
+          <tbody>
+            {% for d in w.days %}
+            <tr class="{{ 'ep-missing-row' if d.extra_day is none else '' }}">
+              <td>{{ d.prod_date }}</td>
+              <td>{{ d.stage }}</td>
+              <td>{{ '%.2f'|format(d.q_base) if d.q_base is not none else '—' }}</td>
+              <td>{{ '%.2f'|format(d.q_fact) if d.q_fact is not none else '—' }}</td>
+              <td>{{ '%+.2f'|format(d.delta_q) if d.delta_q is not none else '—' }}</td>
+              <td>{{ '%.2f'|format(d.extra_day) if d.extra_day is not none else 'нет данных' }}</td>
+              <td>{{ '%.2f'|format(d.extra_cum) }}</td>
+              <td>{{ '%.0f'|format(d.extra_day * data.gas_price_usd) if d.extra_day is not none else '—' }}</td>
+              <td>{{ '%.0f'|format(d.extra_cum * data.gas_price_usd) }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </details>
+      {% endif %}
+    </div>
+  </details>
+  {% endfor %}
+</div>
+
+<script id="ep-chart-data" type="application/json">{{ data.chart | tojson }}</script>
+<script id="ep-wells-data" type="application/json">{{ data.wells | tojson }}</script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+<script src="/static/js/extra_production.js?v=8"></script>
+{% endblock %}

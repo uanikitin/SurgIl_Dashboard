@@ -596,7 +596,8 @@
       const wellId = this.getWellId();
       const snapshot = this._buildSnapshot();
 
-      const resp = await fetch(this.blocksApiBase, {
+      const _cycQ = window.wzCycleId ? ('?cycle_id=' + window.wzCycleId) : '';
+      const resp = await fetch(this.blocksApiBase + _cycQ, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -938,7 +939,9 @@
 
     try {
       // Используем серверную фильтрацию по chapter (observation или adaptation)
-      const resp = await fetch(`${this.blocksApiBase}?well_id=${wellId}&chapter=${this.chapter}`);
+      // Цикл исследования — контекст мастера (window.wzCycleId).
+      const _cyc = window.wzCycleId ? ('&cycle_id=' + window.wzCycleId) : '';
+      const resp = await fetch(`${this.blocksApiBase}?well_id=${wellId}&chapter=${this.chapter}${_cyc}`);
       const data = await resp.json();
       const blocks = (data.blocks || data.items || []).filter(b =>
         b.kind === 'segment_analysis' || b.kind === 'segment_comparison'

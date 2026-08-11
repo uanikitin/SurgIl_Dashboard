@@ -725,6 +725,7 @@ def api_list_blocks(
     well_id: int = Query(...),
     chapter: str | None = Query(None, description="Фильтр по главе (например, 'observation')"),
     kinds: str | None = Query(None, description="Фильтр по типам блоков, через запятую (например, 'period_analysis,baseline')"),
+    cycle_id: int | None = Query(None, description="Фильтр по циклу обслуживания"),
     db: Session = Depends(get_db_with_blocks),
 ):
     """Все блоки скважины для отчёта об адаптации.
@@ -732,9 +733,11 @@ def api_list_blocks(
     Фильтры (можно комбинировать):
     - chapter: фильтрует по params.chapter
     - kinds: фильтрует по типу блока (kind), через запятую
+    - cycle_id: фильтрует по циклу обслуживания (заходу на скважину)
     """
     kinds_list = [k.strip() for k in kinds.split(",")] if kinds else None
-    blocks = svc.list_blocks(db, well_id, chapter=chapter, kinds=kinds_list)
+    blocks = svc.list_blocks(db, well_id, chapter=chapter, kinds=kinds_list,
+                             cycle_id=cycle_id)
     # Подробные описания сегментов (с реакцией на вброс) — генерируем на лету,
     # если в снимке только заглушки. Не пишем в БД; покрывает старые блоки.
     from backend.services.segment_descriptions import enrich_block_descriptions
@@ -775,19 +778,26 @@ def api_chapter_preview(
 @router.post("/blocks")
 def api_create_block(
     body: BlockCreate,
+    cycle_id: int | None = Query(None, description="Цикл исследования, к которому привязать блок"),
     db: Session = Depends(get_db_with_blocks),
 ):
     if body.kind not in svc.VALID_BLOCK_KINDS:
         raise HTTPException(
             400, f"kind должен быть one of {sorted(svc.VALID_BLOCK_KINDS)}",
         )
+    # Цикл — независимый контейнер; принадлежность ЯВНАЯ, из выбора оператора
+    # в мастере. Приходит query-параметром, чтобы не менять схему тела запроса
+    # во всех точках создания блоков.
+    params = dict(body.params or {})
+    if cycle_id is not None:
+        params["cycle_id"] = cycle_id
     try:
         # create_block принудительно устанавливает source/chapter для
         # observation_analysis (см. customer_daily_service.create_block).
         return svc.create_block(
             db,
             well_id=body.well_id, kind=body.kind, title=body.title,
-            params=body.params, comment=body.comment, in_report=body.in_report,
+            params=params, comment=body.comment, in_report=body.in_report,
             data_snapshot=body.data_snapshot,
         )
     except ValueError as e:

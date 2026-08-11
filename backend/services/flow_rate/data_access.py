@@ -7,7 +7,8 @@
 from __future__ import annotations
 
 import logging
-from typing import Optional
+from datetime import date, datetime
+from typing import Optional, Union
 
 import pandas as pd
 from sqlalchemy import text
@@ -52,11 +53,21 @@ def get_pressure_data(
     return df
 
 
-def get_choke_mm(well_id: int) -> Optional[float]:
+def get_choke_mm(
+    well_id: int,
+    at: Optional[Union[str, date, datetime]] = None,
+) -> Optional[float]:
     """
     Диаметр штуцера (мм) из well_construction.
 
-    Берёт самую свежую запись с непустым choke_diam_mm.
+    at=None  — самая свежая запись (текущий штуцер), как раньше.
+    at=дата  — штуцер, действовавший на эту дату: самая свежая запись
+               с data_as_of <= at. Штуцер меняют, и расчёт за прошлый
+               период должен идти по штуцеру того периода, а не по текущему.
+
+    История ведётся вручную: несколько строк well_construction на один
+    well_no с разными data_as_of (UNIQUE по well_no нет).
+
     Возвращает None если данных нет.
 
     Реализация:
@@ -65,6 +76,8 @@ def get_choke_mm(well_id: int) -> Optional[float]:
          защита от лишних пробелов / разной типизации). Тот же подход
          использует страница /well/{id}.
     """
+    at_date = _as_date(at)
+
     with pg_engine.connect() as conn:
         wrow = conn.execute(
             text("SELECT number FROM wells WHERE id = :wid"),
@@ -75,23 +88,64 @@ def get_choke_mm(well_id: int) -> Optional[float]:
             return None
         well_no = str(wrow[0]).strip()
 
-        row = conn.execute(
-            text("""
+        sql = """
                 SELECT choke_diam_mm
                 FROM well_construction
                 WHERE TRIM(well_no) = :wno
                   AND choke_diam_mm IS NOT NULL
                   AND choke_diam_mm > 0
+        """
+        params = {"wno": well_no}
+        if at_date is not None:
+            # data_as_of IS NULL — запись без даты, считаем "действовала всегда"
+            sql += "          AND (data_as_of IS NULL OR data_as_of <= :at)\n"
+            params["at"] = at_date
+        sql += """
                 ORDER BY data_as_of DESC NULLS LAST, id DESC
                 LIMIT 1
-            """),
-            {"wno": well_no},
-        ).fetchone()
+        """
+
+        row = conn.execute(text(sql), params).fetchone()
+
+        if row is None and at_date is not None:
+            # Запрошена дата раньше самой ранней известной записи — истории
+            # за тот период ещё не внесли. Берём самую раннюю известную
+            # (это ровно то, что возвращалось до появления фильтра по дате).
+            row = conn.execute(
+                text("""
+                    SELECT choke_diam_mm
+                    FROM well_construction
+                    WHERE TRIM(well_no) = :wno
+                      AND choke_diam_mm IS NOT NULL
+                      AND choke_diam_mm > 0
+                    ORDER BY data_as_of ASC NULLS FIRST, id ASC
+                    LIMIT 1
+                """),
+                {"wno": well_no},
+            ).fetchone()
+            if row is not None:
+                log.warning(
+                    "get_choke_mm: нет записи на %s для well_id=%d (well_no=%r), "
+                    "взят самый ранний известный штуцер %.2f мм",
+                    at_date, well_id, well_no, float(row[0]),
+                )
+
     if row is None:
-        log.warning("choke_diam_mm not found for well_id=%d (well_no=%r)",
-                    well_id, well_no)
+        log.warning("choke_diam_mm not found for well_id=%d (well_no=%r, at=%s)",
+                    well_id, well_no, at_date)
         return None
     return float(row[0])
+
+
+def _as_date(value: Optional[Union[str, date, datetime]]) -> Optional[date]:
+    """ISO-строку / datetime приводим к date. None остаётся None."""
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    return datetime.fromisoformat(str(value)).date()
 
 
 def get_well_info(well_id: int) -> Optional[dict]:

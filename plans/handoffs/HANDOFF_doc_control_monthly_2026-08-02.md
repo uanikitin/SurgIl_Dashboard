@@ -140,3 +140,76 @@ var target = selectedId ? document.querySelector('.fa-actrow[data-id="'+selected
 if(!target) target = document.querySelector('.fa-actrow');
 if(target){ faPreview(target.dataset.id, target.dataset.num, target.dataset.type); }
 ```
+
+---
+
+## Обновление 2026-08-06
+
+### 7. Неэффективные скважины: возврат химии (doc_control_service.py)
+
+**Задача:** Скважины с `mode="4.3.2"` (Неэффективна) должны показывать ✓ для финансовых актов, если в акте есть строки возврата реагентов.
+
+**Изменения в `_get_financial_history()`:**
+```python
+# Расширен фильтр work_group:
+work_group.in_(["optimization", "adaptation", "foam_dosing", "inhibitor_dosing"])
+
+# Для foam_dosing/inhibitor_dosing — проверяем mode="4.3.2":
+elif it.work_group in ("foam_dosing", "inhibitor_dosing"):
+    decisions = (act.meta or {}).get("well_decisions", {})
+    well_mode = decisions.get(wkey, {}).get("mode", "")
+    if well_mode in ("4.3.2", "ineffective"):
+        entries.append({...,"reagent_return": True})
+```
+
+**Новое поле `reagent_returned`:**
+- В результате `compute_full_checklist` → колонка «Эффективность»
+- В UI: бейдж `✓ Возврат химии учтён в акте`
+
+### 8. Циклическая структура документов (doc_control_service.py)
+
+**Задача:** Каждый цикл (Наблюдение → Адаптация → Оптимизация) должен иметь ПОЛНЫЙ набор документов:
+- Акт приёма скважины
+- Акт монтажа оборудования
+- Акты передачи по этапам
+- Акт демонтажа оборудования
+- Акт передачи скважины
+
+**Изменения:**
+1. Убрано ограничение `cycle_idx == 0` — документы для КАЖДОГО цикла
+2. Добавлены границы цикла `cycle_start`/`cycle_end` для привязки документов
+3. Все вызовы `_find_doc()` используют `date_from`/`date_to`
+4. Close-документы (демонтаж, передача) для ВСЕХ завершённых циклов
+
+### 9. Улучшенный поиск документов: `_find_doc()` (doc_control_service.py)
+
+**Проблема:** Документы создаются постфактум — act_date не совпадает с циклом.
+
+**Решение:** Расширенный диапазон поиска:
+```python
+extended_from = date_from - timedelta(days=30)   # 30 дней ДО цикла
+extended_to = date_to + timedelta(days=90)       # 90 дней ПОСЛЕ цикла
+```
+
+**Логика фильтрации:**
+1. `meta.act_date` в расширенном диапазоне
+2. ИЛИ `period_start/period_end` пересекается с циклом
+3. ИЛИ (если нет дат) `created_at` в расширенном диапазоне
+
+**Обработка пустой даты:**
+```python
+sa.or_(
+    act_date_field.is_(None),
+    act_date_field == "",
+    Document.meta["act_date"].is_(None)
+)
+```
+
+### Файлы изменены (2026-08-06)
+
+- `backend/services/doc_control_service.py`:
+  - `_get_financial_history()` — расширен фильтр work_group
+  - `_find_doc()` — расширенный диапазон дат
+  - `compute_full_checklist()` — циклическая структура, `reagent_returned`
+- `backend/templates/doc_control.html`:
+  - Бейдж возврата химии в колонке «Эффективность»

@@ -755,12 +755,16 @@ def list_blocks(
     well_id: int,
     chapter: str | None = None,
     kinds: list[str] | None = None,
+    cycle_id: int | None = None,
 ) -> list[dict[str, Any]]:
     """Все блоки скважины, отсортированы по sort_order, потом по created_at.
 
     Фильтры (можно комбинировать):
     - chapter: фильтрует по params->>'chapter' == chapter
     - kinds: фильтрует по kind IN (список)
+    - cycle_id: фильтрует по params->>'cycle_id' == cycle_id — цикл
+      обслуживания (заход на скважину). Блоки без cycle_id не показываются:
+      они относятся к скважине, у которой циклов ещё нет.
 
     Для adaptation_period_analysis блоков автоматически генерирует:
     - intro_text с датчиками SMOD (если его нет в snapshot)
@@ -778,6 +782,10 @@ def list_blocks(
         # Для безопасности используем параметризованный запрос с ANY
         conditions.append("kind = ANY(:kinds)")
         params_dict["kinds"] = kinds
+
+    if cycle_id is not None:
+        conditions.append("(params->>'cycle_id')::int = :cycle_id")
+        params_dict["cycle_id"] = cycle_id
 
     where_clause = " AND ".join(conditions)
     query = f"""
@@ -817,6 +825,49 @@ def list_blocks(
     return result
 
 
+def resolve_cycle_id(
+    db: Session, well_id: int, date_from: Any = None,
+) -> int | None:
+    """
+    Цикл обслуживания, которому принадлежит блок.
+
+    Цикл открывается Наблюдением и владеет всем до следующего цикла — включая
+    данные заказчика ЗА период до наблюдения. Поэтому самый ранний цикл
+    скважины забирает и то, что было раньше него.
+
+    date_from не задана (спектр и подобные блоки без периода) → последний цикл.
+    Циклов у скважины нет → None: блок останется непривязанным, привяжется
+    при создании цикла (POST /api/service-cycles/{id}/attach).
+    """
+    d = str(date_from)[:10] if date_from else None
+
+    if d:
+        row = db.execute(text("""
+            SELECT id FROM well_service_cycle
+            WHERE well_id = :wid AND date_from <= CAST(:d AS date)
+            ORDER BY date_from DESC
+            LIMIT 1
+        """), {"wid": well_id, "d": d}).fetchone()
+        if row:
+            return int(row[0])
+        # Раньше самого первого цикла — принадлежит ему же.
+        row = db.execute(text("""
+            SELECT id FROM well_service_cycle
+            WHERE well_id = :wid
+            ORDER BY date_from ASC
+            LIMIT 1
+        """), {"wid": well_id}).fetchone()
+        return int(row[0]) if row else None
+
+    row = db.execute(text("""
+        SELECT id FROM well_service_cycle
+        WHERE well_id = :wid
+        ORDER BY date_from DESC
+        LIMIT 1
+    """), {"wid": well_id}).fetchone()
+    return int(row[0]) if row else None
+
+
 def create_block(
     db: Session, *,
     well_id: int, kind: str, title: str,
@@ -837,6 +888,14 @@ def create_block(
         params["chapter"] = "observation"
     elif kind == "works_analysis":
         params["chapter"] = "works"
+
+    # Цикл обслуживания. Проставляем здесь — единственная точка создания блоков
+    # для всех страниц и шагов мастера; иначе пришлось бы дублировать в 4+ местах.
+    if params.get("cycle_id") is None:
+        cid = resolve_cycle_id(db, well_id, params.get("date_from"))
+        if cid is not None:
+            params["cycle_id"] = cid
+
     if sort_order is None:
         row = db.execute(text("""
             SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_order
@@ -1066,7 +1125,9 @@ def enrich_blocks_with_masks(blocks: list[dict], well_id: int, db: Session) -> N
             log.warning("Failed to enrich block %s with masks: %s", b.get("id"), exc)
 
 
-def get_blocks_for_report(db: Session, well_id: int) -> list[dict[str, Any]]:
+def get_blocks_for_report(
+    db: Session, well_id: int, cycle_id: int | None = None,
+) -> list[dict[str, Any]]:
     """Только активные блоки (in_report=True), отсортированы для PDF.
 
     Используется в adaptation_report → LaTeX-генерации (Этап 5).
@@ -1075,17 +1136,27 @@ def get_blocks_for_report(db: Session, well_id: int) -> list[dict[str, Any]]:
 
     `data_snapshot` отдаётся, потому что сборщик отчёта рендерит блоки
     из снапшота (UI его уже наполнил), а не из live-расчёта по params.
+
+    cycle_id — цикл обслуживания (заход на скважину). Задан → в отчёт идут
+    только блоки этого цикла. None → все блоки скважины (как было раньше).
     """
     # Сортировка ТОЛЬКО по sort_order (определяется оператором drag-reorder'ом).
     # Глава = чистый конструктор — оператор сам решает порядок блоков.
     # Жёсткая сортировка по kind убрана (ТЗ §11 этап 2 финальной структуры главы).
-    rows = db.execute(text("""
+    cycle_cond = ""
+    q: dict = {"wid": well_id}
+    if cycle_id is not None:
+        cycle_cond = "AND (params->>'cycle_id')::int = :cycle_id"
+        q["cycle_id"] = cycle_id
+
+    rows = db.execute(text(f"""
         SELECT id, well_id, kind, title, params, data_snapshot, comment,
                sort_order, created_at
         FROM customer_report_block
         WHERE well_id = :wid AND in_report = TRUE
+        {cycle_cond}
         ORDER BY sort_order, created_at
-    """), {"wid": well_id}).mappings().fetchall()
+    """), q).mappings().fetchall()
 
     result = []
     _ev_cache: dict = {}  # {well_id: (well_number, db_events)} — убирает N+1 по блокам

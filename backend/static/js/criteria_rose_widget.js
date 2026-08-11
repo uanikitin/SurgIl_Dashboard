@@ -723,7 +723,8 @@ class CriteriaRoseWidget {
 
     // Иначе используем прямой API вызов
     try {
-      const response = await fetch(this.blocksApiBase, {
+      const _cycQ = window.wzCycleId ? ('?cycle_id=' + window.wzCycleId) : '';
+      const response = await fetch(this.blocksApiBase + _cycQ, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

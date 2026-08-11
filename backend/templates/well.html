@@ -601,12 +601,18 @@
               style="width:70px; padding:2px 6px; border:1px solid #d1d5db; border-radius:4px; font-size:13px;"
               value="{% if choke_val is not none and choke_val == choke_val %}{{ choke_val }}{% endif %}"
               placeholder="мм">
+            <span style="font-size:11px; color:#6b7280;">действует с</span>
+            <input type="date" id="chokeFromInput"
+              style="padding:2px 6px; border:1px solid #d1d5db; border-radius:4px; font-size:12px;">
             <button onclick="chokeSave()"
               style="border:none; background:#22c55e; color:#fff; border-radius:4px; padding:2px 8px; font-size:12px; cursor:pointer;">&#10003;</button>
             <button onclick="chokeCancel()"
               style="border:none; background:#e5e7eb; color:#374151; border-radius:4px; padding:2px 8px; font-size:12px; cursor:pointer;">&#10005;</button>
           </span>
         </div>
+
+        <div style="font-weight:600; color:#374151;">История штуцера:</div>
+        <div id="chokeHistory" style="font-size:12px; color:#6b7280;">—</div>
 
         <div style="font-weight:600; color:#374151;">Дата актуализации:</div>
         <div>
@@ -656,11 +662,18 @@
           <input type="number" id="chokeInput" step="0.5" min="0" max="50"
             style="width:70px; padding:2px 6px; border:1px solid #d1d5db; border-radius:4px; font-size:13px;"
             placeholder="мм">
+          <span style="font-size:11px; color:#6b7280;">действует с</span>
+          <input type="date" id="chokeFromInput"
+            style="padding:2px 6px; border:1px solid #d1d5db; border-radius:4px; font-size:12px;">
           <button onclick="chokeSave()"
             style="border:none; background:#22c55e; color:#fff; border-radius:4px; padding:2px 8px; font-size:12px; cursor:pointer;">&#10003;</button>
           <button onclick="chokeCancel()"
             style="border:none; background:#e5e7eb; color:#374151; border-radius:4px; padding:2px 8px; font-size:12px; cursor:pointer;">&#10005;</button>
         </span>
+      </div>
+      <div style="margin-top:8px; font-size:13px; display:flex; align-items:flex-start; gap:8px;">
+        <span style="font-weight:600; color:#374151;">История штуцера:</span>
+        <span id="chokeHistory" style="font-size:12px; color:#6b7280;">—</span>
       </div>
     {% endif %}
   </div>
@@ -5162,11 +5175,15 @@ document.addEventListener('DOMContentLoaded', function() {
 
 <script>
 /* ── Inline-edit: диаметр штуцера ── */
+var CHOKE_API = '/api/well/{{ well.id }}/choke';
+
 function chokeStartEdit() {
   document.getElementById('chokeDisplay').style.display = 'none';
   document.getElementById('chokeEditBtn').style.display = 'none';
   var editor = document.getElementById('chokeEditor');
   editor.style.display = 'inline-flex';
+  var from = document.getElementById('chokeFromInput');
+  if (from && !from.value) from.value = new Date().toISOString().slice(0, 10);
   document.getElementById('chokeInput').focus();
 }
 function chokeCancel() {
@@ -5177,28 +5194,69 @@ function chokeCancel() {
 function chokeSave() {
   var val = document.getElementById('chokeInput').value.trim();
   var choke = val ? parseFloat(val) : null;
-  fetch('/api/well/{{ well.id }}/choke', {
+  var from = document.getElementById('chokeFromInput');
+  fetch(CHOKE_API, {
     method: 'PUT',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({choke_diam_mm: choke})
+    body: JSON.stringify({choke_diam_mm: choke, valid_from: from ? from.value : null})
   })
   .then(function(r) { return r.json(); })
   .then(function(data) {
     if (data.ok) {
-      var display = document.getElementById('chokeDisplay');
-      if (data.choke_diam_mm != null) {
-        display.textContent = data.choke_diam_mm;
-        display.style.color = '';
-      } else {
-        display.innerHTML = '<span style="color:#ef4444; font-size:12px;">не указан</span>';
-      }
       chokeCancel();
+      chokeLoadHistory();
+      location.reload();
     }
   })
   .catch(function(err) {
     alert('Ошибка сохранения: ' + err.message);
   });
 }
+
+/* ── История штуцера: список + правка даты + удаление ── */
+function chokeLoadHistory() {
+  var box = document.getElementById('chokeHistory');
+  if (!box) return;
+  fetch(CHOKE_API + '/history')
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (!data.ok || !data.items.length) { box.textContent = '—'; return; }
+      box.innerHTML = data.items.map(function(it) {
+        var when = it.valid_from
+          ? it.valid_from.split('-').reverse().join('.')
+          : 'с начала';
+        return '<div style="display:flex; align-items:center; gap:6px; margin:2px 0;">'
+          + '<b style="color:#374151;">' + it.choke_diam_mm + ' мм</b>'
+          + '<span>с ' + when + '</span>'
+          + '<input type="date" value="' + (it.valid_from || '') + '"'
+          + ' onchange="chokeSetDate(' + it.id + ', this.value)"'
+          + ' style="padding:1px 4px; border:1px solid #e5e7eb; border-radius:3px; font-size:11px;">'
+          + '<button onclick="chokeDelete(' + it.id + ')" title="Убрать из истории"'
+          + ' style="border:none; background:none; color:#ef4444; cursor:pointer; font-size:12px;">&#10005;</button>'
+          + '</div>';
+      }).join('');
+    })
+    .catch(function() { box.textContent = 'ошибка загрузки'; });
+}
+function chokeSetDate(rowId, value) {
+  if (!value) return;
+  fetch(CHOKE_API + '/' + rowId, {
+    method: 'PATCH',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({valid_from: value})
+  })
+  .then(function(r) { return r.json(); })
+  .then(function(d) { if (d.ok) location.reload(); else alert(d.detail || 'Ошибка'); })
+  .catch(function(err) { alert('Ошибка: ' + err.message); });
+}
+function chokeDelete(rowId) {
+  if (!confirm('Убрать эту запись из истории штуцера?')) return;
+  fetch(CHOKE_API + '/' + rowId, {method: 'DELETE'})
+    .then(function(r) { return r.json(); })
+    .then(function(d) { if (d.ok) location.reload(); else alert(d.detail || 'Ошибка'); })
+    .catch(function(err) { alert('Ошибка: ' + err.message); });
+}
+chokeLoadHistory();
 /* Enter → сохранить */
 document.getElementById('chokeInput').addEventListener('keydown', function(e) {
   if (e.key === 'Enter') { e.preventDefault(); chokeSave(); }

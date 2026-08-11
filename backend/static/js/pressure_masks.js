@@ -29,6 +29,7 @@
     delta_reconstruct: "По хорошему датчику + ΔP",
     delta_noise:       "По хорошему датчику + ΔP + шум",
     seasonal_reconstruct: "Сезонная реконструкция (STL)",
+    spectral_reconstruct: "Спектральная реконструкция (FFT)",
     exclude:           "Исключить (NaN)",
     zero_flow:         "Дебит = 0",
     zero_all:          "Простой (все = 0)",
@@ -102,9 +103,18 @@
       "STL-разложение: тренд + сезонность + шум.\n" +
       "Тренд: привязан к реальным значениям на границах маски.\n" +
       "Сезонность: период автоматически из интервалов вбросов реагентов.\n" +
-      "Параметр «Шум»: 0 = только тренд + цикл, 1 = с естественным шумом.\n" +
+      "Параметр «Шум»: амплитуда оценивается из исходных 1-мин данных.\n" +
+      "  0 = гладкая, 1 = естественный, 2-5 = усиленный.\n" +
       "Параметр «Смещение»: сдвиг всей кривой вверх/вниз (атм).\n" +
       "Рекомендуется для: длительных пропусков (>12ч), где важно сохранить ритм скважины.",
+    spectral_reconstruct:
+      "FFT-разложение: тренд + частотные полосы из эталона.\n" +
+      "Тренд: линейная регрессия по данным ДО и ПОСЛЕ пропуска.\n" +
+      "Эталонное окно: участок с типичными колебаниями, спектр копируется.\n" +
+      "Частотные полосы: 2-5 диапазонов частот (медленные → быстрые).\n" +
+      "Амплитуда: масштаб колебаний (0.5 = сглаженно, 1.0 = как эталон, 2.0 = усиленно).\n" +
+      "Используйте «Авто» для автоматического выбора окна перед пропуском.\n" +
+      "Рекомендуется для: сложных колебаний с несколькими периодами.",
     exclude:
       "Полностью убирает данные (NaN). Пропуски заполняются ближайшим значением.\n" +
       "Рекомендуется для: явно ошибочные данные, которые нельзя восстановить.",
@@ -127,10 +137,48 @@
   const $noiseFactor = document.getElementById("pmNoiseFactor");
   const $noiseLabel  = document.getElementById("pmNoiseLabel");
 
-  const $seasonalGroup = document.getElementById("pmSeasonalGroup");
-  const $trainWindow   = document.getElementById("pmTrainWindow");
-  const $offset        = document.getElementById("pmOffset");
-  const $offsetLabel   = document.getElementById("pmOffsetLabel");
+  const $seasonalGroup  = document.getElementById("pmSeasonalGroup");
+  const $trainWindow    = document.getElementById("pmTrainWindow");
+  const $offset         = document.getElementById("pmOffset");
+  const $offsetLabel    = document.getElementById("pmOffsetLabel");
+  const $seasonalPeriod = document.getElementById("pmSeasonalPeriod");
+  const $seasonalPeriodLabel = document.getElementById("pmSeasonalPeriodLabel");
+  const $seasonalStrength = document.getElementById("pmSeasonalStrength");
+  const $seasonalStrengthLabel = document.getElementById("pmSeasonalStrengthLabel");
+  const $noiseFloor     = document.getElementById("pmNoiseFloor");
+  const $noiseFloorLabel = document.getElementById("pmNoiseFloorLabel");
+  const $noiseFreq      = document.getElementById("pmNoiseFreq");
+  const $noiseFreqLabel = document.getElementById("pmNoiseFreqLabel");
+  const $refStart       = document.getElementById("pmRefStart");
+  const $refEnd         = document.getElementById("pmRefEnd");
+  const $refClear       = document.getElementById("pmRefClear");
+
+  // Spectral reconstruct controls
+  const $spectralGroup  = document.getElementById("pmSpectralGroup");
+  const $numBands       = document.getElementById("pmNumBands");
+  const $numBandsLabel  = document.getElementById("pmNumBandsLabel");
+  const $amplitudeScale = document.getElementById("pmAmplitudeScale");
+  const $amplitudeScaleLabel = document.getElementById("pmAmplitudeScaleLabel");
+  const $spectralRefStart = document.getElementById("pmSpectralRefStart");
+  const $spectralRefEnd = document.getElementById("pmSpectralRefEnd");
+  const $spectralRefAuto = document.getElementById("pmSpectralRefAuto");
+  const $spectralRefSelect = document.getElementById("pmSpectralRefSelect");
+
+  // Preview controls
+  const $preview = document.getElementById("pmPreview");
+  const $autoPreview = document.getElementById("pmAutoPreview");
+  let previewData = null;  // {points: [...], raw_points: [...]}
+  let refSelectMode = false;  // режим выбора эталонного окна мышкой
+  let refSelectStart = null;  // первый клик для ref window
+  let _refMouseX = null;  // текущая позиция курсора при выборе ref window
+
+  // Обработчик кнопки "Сбросить" для эталонного окна
+  if ($refClear) {
+    $refClear.addEventListener("click", () => {
+      if ($refStart) $refStart.value = "";
+      if ($refEnd) $refEnd.value = "";
+    });
+  }
 
   function updateMethodHint() {
     if ($methodHint) {
@@ -141,15 +189,22 @@
                     || $method.value === "bridge_median"
                     || $method.value === "seasonal_reconstruct");
     const showSeasonal = $method.value === "seasonal_reconstruct";
+    const showSpectral = $method.value === "spectral_reconstruct";
     if ($noiseGroup) $noiseGroup.style.display = showNoise ? "" : "none";
     if ($seasonalGroup) $seasonalGroup.style.display = showSeasonal ? "" : "none";
+    if ($spectralGroup) $spectralGroup.style.display = showSpectral ? "" : "none";
   }
-  $method.addEventListener("change", updateMethodHint);
+  $method.addEventListener("change", () => {
+    updateMethodHint();
+    triggerAutoPreview();
+  });
+  $sensor.addEventListener("change", triggerAutoPreview);
   updateMethodHint();
 
   if ($noiseFactor) {
     $noiseFactor.addEventListener("input", () => {
       if ($noiseLabel) $noiseLabel.textContent = parseFloat($noiseFactor.value).toFixed(1) + "x";
+      triggerAutoPreview();
     });
   }
   if ($offset) {
@@ -157,6 +212,83 @@
       if ($offsetLabel) $offsetLabel.textContent = parseFloat($offset.value).toFixed(1);
     });
   }
+  if ($seasonalPeriod) {
+    $seasonalPeriod.addEventListener("input", () => {
+      if ($seasonalPeriodLabel) $seasonalPeriodLabel.textContent = $seasonalPeriod.value;
+    });
+  }
+  if ($seasonalStrength) {
+    $seasonalStrength.addEventListener("input", () => {
+      if ($seasonalStrengthLabel) $seasonalStrengthLabel.textContent = parseFloat($seasonalStrength.value).toFixed(1);
+    });
+  }
+  if ($noiseFloor) {
+    $noiseFloor.addEventListener("input", () => {
+      if ($noiseFloorLabel) $noiseFloorLabel.textContent = parseFloat($noiseFloor.value).toFixed(2);
+    });
+  }
+  if ($noiseFreq) {
+    $noiseFreq.addEventListener("input", () => {
+      const v = parseInt($noiseFreq.value);
+      let label = "средняя";
+      if (v <= 20) label = "плавный дрейф";
+      else if (v <= 40) label = "низкая";
+      else if (v <= 60) label = "средняя";
+      else if (v <= 80) label = "высокая";
+      else label = "быстрые колебания";
+      if ($noiseFreqLabel) $noiseFreqLabel.textContent = label;
+    });
+  }
+  // Spectral controls
+  if ($numBands) {
+    $numBands.addEventListener("input", () => {
+      if ($numBandsLabel) $numBandsLabel.textContent = $numBands.value;
+      triggerAutoPreview();
+    });
+  }
+  if ($amplitudeScale) {
+    $amplitudeScale.addEventListener("input", () => {
+      if ($amplitudeScaleLabel) $amplitudeScaleLabel.textContent = parseFloat($amplitudeScale.value).toFixed(1);
+      triggerAutoPreview();
+    });
+  }
+
+  // Авто-выбор эталонного окна
+  if ($spectralRefAuto) {
+    $spectralRefAuto.addEventListener("click", autoSelectRefWindow);
+  }
+
+  // Режим выбора мышкой
+  if ($spectralRefSelect) {
+    $spectralRefSelect.addEventListener("click", function(e) {
+      e.stopPropagation();
+      toggleRefSelectMode();
+    });
+  }
+
+  // Preview button
+  if ($preview) {
+    $preview.addEventListener("click", runPreview);
+  }
+
+  // Debounced auto-preview
+  let previewTimeout = null;
+  function triggerAutoPreview() {
+    if (!$autoPreview || !$autoPreview.checked) return;
+    if (!$detail.classList.contains("open")) return;
+    clearTimeout(previewTimeout);
+    previewTimeout = setTimeout(runPreview, 300);
+  }
+
+  // Trigger preview on parameter changes
+  [$noiseFactor, $offset, $seasonalPeriod, $seasonalStrength, $noiseFloor].forEach(el => {
+    if (el) el.addEventListener("input", triggerAutoPreview);
+  });
+
+  // Trigger preview on ref window changes
+  [$refStart, $refEnd, $spectralRefStart, $spectralRefEnd].forEach(el => {
+    if (el) el.addEventListener("change", triggerAutoPreview);
+  });
 
   $well.addEventListener("change", onWellChange);
   $load.addEventListener("click", loadData);
@@ -532,11 +664,22 @@
     id: "dragSelect",
 
     beforeEvent(chartInstance, args) {
-      if (!selectMode || !IS_ADMIN) return;
       const evt = args.event;
       const area = chartInstance.chartArea;
       const inArea = evt.x >= area.left && evt.x <= area.right
                   && evt.y >= area.top  && evt.y <= area.bottom;
+
+      // === Режим выбора эталонного окна: только mousemove для рисования ===
+      // Клики обрабатываются через capture handler (см. конец файла)
+      if (refSelectMode) {
+        if (evt.type === "mousemove" && inArea) {
+          _refMouseX = evt.x;
+          chartInstance.draw();
+        }
+        return;
+      }
+
+      if (!selectMode || !IS_ADMIN) return;
 
       if (evt.type === "click" && inArea) {
         const valAtClick = chartInstance.scales.x.getValueForPixel(evt.x);
@@ -585,7 +728,37 @@
         ctx.strokeRect(left, area.top, right - left, area.bottom - area.top);
         ctx.restore();
       }
-      // 2. Незавершённое выделение (после первого клика)
+      // 2. Выбор эталонного окна (refSelectMode)
+      if (refSelectMode && refSelectStart !== null) {
+        const area = chartInstance.chartArea;
+        const ctx = chartInstance.ctx;
+        const startPx = chartInstance.scales.x.getPixelForValue(refSelectStart);
+
+        ctx.save();
+        if (_refMouseX !== null && _refMouseX !== startPx) {
+          // Полупрозрачная фиолетовая зона от старта до курсора
+          const left = Math.max(area.left, Math.min(startPx, _refMouseX));
+          const right = Math.min(area.right, Math.max(startPx, _refMouseX));
+          ctx.fillStyle = "rgba(139, 92, 246, 0.18)";  // фиолетовый
+          ctx.fillRect(left, area.top, right - left, area.bottom - area.top);
+          // Пунктирные границы
+          ctx.strokeStyle = "#8b5cf6";
+          ctx.lineWidth = 2;
+          ctx.setLineDash([4, 4]);
+          ctx.strokeRect(left, area.top, right - left, area.bottom - area.top);
+          ctx.setLineDash([]);
+        }
+        // Вертикальная линия старта
+        ctx.strokeStyle = "#8b5cf6";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(startPx, area.top);
+        ctx.lineTo(startPx, area.bottom);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 3. Незавершённое выделение (после первого клика) для selectMode
       if (!selectMode || dragStart === null) return;
       const area = chartInstance.chartArea;
       const ctx = chartInstance.ctx;
@@ -628,9 +801,11 @@
     }
 
     // Disable zoom in select mode to avoid conflict
+    // Также отключаем tooltip чтобы не мешал при выделении
     if (chart) {
       chart.options.plugins.zoom.pan.enabled = !selectMode;
       chart.options.plugins.zoom.zoom.wheel.enabled = !selectMode;
+      chart.options.plugins.tooltip.enabled = !selectMode;
       chart.update("none");
     }
   }
@@ -724,8 +899,17 @@
     $sensor.value = "both";
     $method.value = "interpolate_noise";
     $reason.value = "";
+    // Сбрасываем spectral параметры
+    if ($numBands) { $numBands.value = 3; if ($numBandsLabel) $numBandsLabel.textContent = "3"; }
+    if ($amplitudeScale) { $amplitudeScale.value = 1.0; if ($amplitudeScaleLabel) $amplitudeScaleLabel.textContent = "1.0"; }
+    if ($spectralRefStart) $spectralRefStart.value = "";
+    if ($spectralRefEnd) $spectralRefEnd.value = "";
+    updateMethodHint();
     $deleteMask.style.display = "none";
     $detail.classList.add("open");
+
+    // Запускаем превью
+    triggerAutoPreview();
   }
 
   function openMaskForEdit(m) {
@@ -746,6 +930,54 @@
       $noiseFactor.value = m.manual_delta_p != null ? m.manual_delta_p : 1.0;
       if ($noiseLabel) $noiseLabel.textContent = parseFloat($noiseFactor.value).toFixed(1) + "x";
     }
+    // Параметры seasonal_reconstruct (хранятся в meta)
+    if (m.correction_method === "seasonal_reconstruct" && m.meta) {
+      if ($noiseFloor) {
+        $noiseFloor.value = m.meta.noise_floor != null ? m.meta.noise_floor : 0.5;
+        if ($noiseFloorLabel) $noiseFloorLabel.textContent = parseFloat($noiseFloor.value).toFixed(2);
+      }
+      if ($noiseFreq) {
+        $noiseFreq.value = m.meta.noise_freq != null ? m.meta.noise_freq : 50;
+        // обновляем label
+        const v = parseInt($noiseFreq.value);
+        let label = "средняя";
+        if (v <= 20) label = "плавный дрейф";
+        else if (v <= 40) label = "низкая";
+        else if (v <= 60) label = "средняя";
+        else if (v <= 80) label = "высокая";
+        else label = "быстрые колебания";
+        if ($noiseFreqLabel) $noiseFreqLabel.textContent = label;
+      }
+      if ($offset && m.meta.offset_atm != null) {
+        $offset.value = m.meta.offset_atm;
+        if ($offsetLabel) $offsetLabel.textContent = parseFloat($offset.value).toFixed(1);
+      }
+      if ($seasonalPeriod) {
+        $seasonalPeriod.value = m.meta.seasonal_period != null ? m.meta.seasonal_period : 6;
+        if ($seasonalPeriodLabel) $seasonalPeriodLabel.textContent = $seasonalPeriod.value;
+      }
+      if ($seasonalStrength) {
+        $seasonalStrength.value = m.meta.seasonal_strength != null ? m.meta.seasonal_strength : 1.0;
+        if ($seasonalStrengthLabel) $seasonalStrengthLabel.textContent = parseFloat($seasonalStrength.value).toFixed(1);
+      }
+      // Эталонное окно
+      if ($refStart) $refStart.value = m.meta.ref_start ? m.meta.ref_start.slice(0, 16) : "";
+      if ($refEnd) $refEnd.value = m.meta.ref_end ? m.meta.ref_end.slice(0, 16) : "";
+    }
+    // Параметры spectral_reconstruct (из meta)
+    if (m.correction_method === "spectral_reconstruct" && m.meta) {
+      if ($numBands) {
+        $numBands.value = m.meta.num_bands != null ? m.meta.num_bands : 3;
+        if ($numBandsLabel) $numBandsLabel.textContent = $numBands.value;
+      }
+      if ($amplitudeScale) {
+        $amplitudeScale.value = m.meta.amplitude_scale != null ? m.meta.amplitude_scale : 1.0;
+        if ($amplitudeScaleLabel) $amplitudeScaleLabel.textContent = parseFloat($amplitudeScale.value).toFixed(1);
+      }
+      // Эталонное окно для спектра
+      if ($spectralRefStart) $spectralRefStart.value = m.meta.ref_start ? m.meta.ref_start.slice(0, 16) : "";
+      if ($spectralRefEnd) $spectralRefEnd.value = m.meta.ref_end ? m.meta.ref_end.slice(0, 16) : "";
+    }
     updateMethodHint();
     $deleteMask.style.display = "inline-block";
     $detail.classList.add("open");
@@ -753,6 +985,9 @@
     selectedMaskId = m.id;
     renderMaskList();
     updateAnnotations();
+
+    // Запускаем превью для существующей маски
+    triggerAutoPreview();
   }
 
   function closeDetail() {
@@ -760,6 +995,7 @@
     $maskId.value = "";
     selectedMaskId = null;
     _selFixed = null;  // убрать выделение
+    clearPreview();  // убрать превью с графика
     renderMaskList();
     updateAnnotations();
   }
@@ -792,6 +1028,21 @@
     if ($method.value === "seasonal_reconstruct") {
       if ($offset) body.offset_atm = parseFloat($offset.value) || 0;
       if ($noiseFactor) body.seasonal_noise = parseFloat($noiseFactor.value);
+      if ($noiseFloor) body.noise_floor = parseFloat($noiseFloor.value);
+      if ($noiseFreq) body.noise_freq = parseInt($noiseFreq.value);
+      if ($seasonalPeriod) body.seasonal_period = parseInt($seasonalPeriod.value);
+      if ($seasonalStrength) body.seasonal_strength = parseFloat($seasonalStrength.value);
+      // Эталонное окно (опционально)
+      if ($refStart && $refStart.value) body.ref_start = $refStart.value + ":00";
+      if ($refEnd && $refEnd.value) body.ref_end = $refEnd.value + ":00";
+    }
+    if ($method.value === "spectral_reconstruct") {
+      if ($numBands) body.num_bands = parseInt($numBands.value);
+      if ($amplitudeScale) body.amplitude_scale = parseFloat($amplitudeScale.value);
+      if ($noiseFactor) body.noise_factor = parseFloat($noiseFactor.value);
+      // Эталонное окно для спектра
+      if ($spectralRefStart && $spectralRefStart.value) body.ref_start = $spectralRefStart.value + ":00";
+      if ($spectralRefEnd && $spectralRefEnd.value) body.ref_end = $spectralRefEnd.value + ":00";
     }
 
     const maskId = $maskId.value;
@@ -1046,5 +1297,278 @@
       return `<div class="pm-legend-item"><div class="dot" style="background:${c.border}"></div>${c.label}</div>`;
     }).join("");
   }
+
+  // ─── Preview ───
+
+  async function runPreview() {
+    const wellId = $well.value;
+    if (!wellId || !$dtStart.value || !$dtEnd.value) return;
+
+    if ($preview) {
+      $preview.disabled = true;
+      $preview.textContent = "...";
+    }
+
+    const body = {
+      well_id: parseInt(wellId),
+      dt_start: $dtStart.value + ":00",
+      dt_end:   $dtEnd.value + ":00",
+      problem_type: $problemType.value,
+      affected_sensor: $sensor.value,
+      correction_method: $method.value,
+    };
+
+    // Добавляем параметры в зависимости от метода
+    if ($method.value === "interpolate_noise" || $method.value === "bridge_median") {
+      if ($noiseFactor) body.noise_factor = parseFloat($noiseFactor.value);
+    }
+    if ($method.value === "seasonal_reconstruct") {
+      if ($offset) body.offset_atm = parseFloat($offset.value) || 0;
+      if ($noiseFactor) body.seasonal_noise = parseFloat($noiseFactor.value);
+      if ($noiseFloor) body.noise_floor = parseFloat($noiseFloor.value);
+      if ($noiseFreq) body.noise_freq = parseInt($noiseFreq.value);
+      if ($seasonalPeriod) body.seasonal_period = parseInt($seasonalPeriod.value);
+      if ($seasonalStrength) body.seasonal_strength = parseFloat($seasonalStrength.value);
+      if ($refStart && $refStart.value) body.ref_start = $refStart.value + ":00";
+      if ($refEnd && $refEnd.value) body.ref_end = $refEnd.value + ":00";
+    }
+    if ($method.value === "spectral_reconstruct") {
+      if ($numBands) body.num_bands = parseInt($numBands.value);
+      if ($amplitudeScale) body.amplitude_scale = parseFloat($amplitudeScale.value);
+      if ($noiseFactor) body.noise_factor = parseFloat($noiseFactor.value);
+      if ($spectralRefStart && $spectralRefStart.value) body.ref_start = $spectralRefStart.value + ":00";
+      if ($spectralRefEnd && $spectralRefEnd.value) body.ref_end = $spectralRefEnd.value + ":00";
+    }
+
+    try {
+      const r = await fetch(`${API_MASKS}/preview`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!r.ok) throw new Error(await r.text());
+      previewData = await r.json();
+      updateChartWithPreview();
+      $status.textContent = `Превью: ${previewData.points?.length || 0} точек`;
+    } catch (e) {
+      console.error("[preview]", e);
+      $status.textContent = "Ошибка превью: " + e.message;
+    } finally {
+      if ($preview) {
+        $preview.disabled = false;
+        $preview.textContent = "Превью";
+      }
+    }
+  }
+
+  function updateChartWithPreview() {
+    if (!chart || !previewData) return;
+
+    // Удаляем старые превью-датасеты
+    chart.data.datasets = chart.data.datasets.filter(d => !d._isPreview);
+
+    if (!previewData.points || previewData.points.length === 0) {
+      chart.update("none");
+      return;
+    }
+
+    const sensor = $sensor.value;
+    const showTube = sensor === "both" || sensor === "p_tube";
+    const showLine = sensor === "both" || sensor === "p_line";
+
+    // Преобразуем время в Date объекты для корректной работы с time scale
+    const previewParsed = previewData.points.map(p => ({
+      t: new Date(p.t),
+      p_tube: p.p_tube,
+      p_line: p.p_line,
+    }));
+
+    if (showTube) {
+      chart.data.datasets.push({
+        label: "Превью P труб",
+        data: previewParsed.filter(p => p.p_tube != null).map(p => ({ x: p.t, y: p.p_tube })),
+        borderColor: "#16a34a",
+        backgroundColor: "transparent",
+        borderWidth: 3,
+        borderDash: [8, 4],
+        pointRadius: 0,
+        tension: 0.2,
+        fill: false,
+        _isPreview: true,
+      });
+    }
+    if (showLine) {
+      chart.data.datasets.push({
+        label: "Превью P лин",
+        data: previewParsed.filter(p => p.p_line != null).map(p => ({ x: p.t, y: p.p_line })),
+        borderColor: "#0891b2",
+        backgroundColor: "transparent",
+        borderWidth: 3,
+        borderDash: [8, 4],
+        pointRadius: 0,
+        tension: 0.2,
+        fill: false,
+        _isPreview: true,
+      });
+    }
+
+    chart.update("none");
+  }
+
+  function clearPreview() {
+    previewData = null;
+    if (chart) {
+      chart.data.datasets = chart.data.datasets.filter(d => !d._isPreview);
+      chart.update("none");
+    }
+  }
+
+  // ─── Авто-выбор эталонного окна ───
+
+  function autoSelectRefWindow() {
+    if (!$dtStart.value || !$dtEnd.value) {
+      alert("Сначала укажите время пропуска (С/По)");
+      return;
+    }
+
+    const gapStart = new Date($dtStart.value);
+    const gapEnd = new Date($dtEnd.value);
+    const gapDuration = gapEnd - gapStart;  // ms
+
+    // Эталонное окно = такой же ширины, непосредственно перед пропуском
+    const refEnd = new Date(gapStart.getTime() - 60000);  // 1 мин до пропуска
+    const refStart = new Date(refEnd.getTime() - gapDuration);
+
+    // Форматируем для datetime-local
+    const fmt = (d) => {
+      const pad = (n) => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    };
+
+    if ($spectralRefStart) $spectralRefStart.value = fmt(refStart);
+    if ($spectralRefEnd) $spectralRefEnd.value = fmt(refEnd);
+
+    triggerAutoPreview();
+  }
+
+  // ─── Режим выбора эталонного окна мышкой ───
+
+  function toggleRefSelectMode() {
+    console.log("[toggleRefSelectMode] CALLED, current refSelectMode=", refSelectMode);
+    // Если входим в режим ref window — отключаем selectMode (выделение пропуска)
+    // но НЕ сбрасываем _selFixed — пользователь должен видеть свой пропуск
+    if (!refSelectMode && selectMode) {
+      selectMode = false;
+      $selectMode.classList.remove("active");
+      dragStart = null;
+      _selMouseX = null;
+    }
+
+    refSelectMode = !refSelectMode;
+    refSelectStart = null;
+    _refMouseX = null;
+    console.log("[toggleRefSelectMode] NOW refSelectMode=", refSelectMode);
+
+    if ($spectralRefSelect) {
+      $spectralRefSelect.classList.toggle("active", refSelectMode);
+      $spectralRefSelect.textContent = refSelectMode ? "① Кликните начало" : "Мышкой";
+    }
+    if ($canvas) {
+      $canvas.style.cursor = refSelectMode ? "crosshair" : "";
+    }
+
+    // Отключаем tooltip и zoom/pan при выборе окна
+    if (chart) {
+      chart.options.plugins.tooltip.enabled = !refSelectMode;
+      // КРИТИЧНО: отключаем pan/zoom чтобы клики не двигали график
+      chart.options.plugins.zoom.pan.enabled = !refSelectMode;
+      chart.options.plugins.zoom.zoom.wheel.enabled = !refSelectMode;
+      chart.update("none");
+    }
+
+    // При выходе из режима убираем выделение
+    if (!refSelectMode && chart) {
+      chart.draw();
+    }
+  }
+
+  // Escape отменяет выбор ref window
+  document.addEventListener("keydown", function(e) {
+    if (e.key === "Escape" && refSelectMode) {
+      refSelectMode = false;
+      refSelectStart = null;
+      _refMouseX = null;
+      if ($spectralRefSelect) {
+        $spectralRefSelect.classList.remove("active");
+        $spectralRefSelect.textContent = "Мышкой";
+      }
+      $canvas.style.cursor = "";
+      if (chart) {
+        chart.options.plugins.tooltip.enabled = true;
+        chart.options.plugins.zoom.pan.enabled = true;
+        chart.options.plugins.zoom.zoom.wheel.enabled = true;
+        chart.draw();
+      }
+    }
+  });
+
+  // ═══════════════════════════════════════════════════════════════════
+  // НАДЁЖНЫЙ ОБРАБОТЧИК КЛИКОВ ДЛЯ ВЫБОРА ЭТАЛОННОГО ОКНА
+  // capture: true — срабатывает ДО Chart.js
+  // ═══════════════════════════════════════════════════════════════════
+  $canvas.addEventListener("click", function(e) {
+    if (!refSelectMode || !chart) return;
+
+    const rect = $canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+
+    const area = chart.chartArea;
+    if (x < area.left || x > area.right || y < area.top || y > area.bottom) return;
+
+    e.stopPropagation();
+    e.preventDefault();
+
+    const valAtClick = chart.scales.x.getValueForPixel(x);
+    console.log("[REF CLICK] refSelectStart=", refSelectStart, "valAtClick=", new Date(valAtClick));
+
+    if (refSelectStart === null) {
+      // Первый клик
+      refSelectStart = valAtClick;
+      if ($spectralRefSelect) $spectralRefSelect.textContent = "② Кликните конец";
+      chart.draw();
+    } else {
+      // Второй клик
+      const minT = Math.min(refSelectStart, valAtClick);
+      const maxT = Math.max(refSelectStart, valAtClick);
+
+      const fmt = (d) => {
+        const pad = (n) => String(n).padStart(2, "0");
+        return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      };
+
+      if ($spectralRefStart) $spectralRefStart.value = fmt(new Date(minT));
+      if ($spectralRefEnd) $spectralRefEnd.value = fmt(new Date(maxT));
+
+      console.log("[REF CLICK] DONE:", fmt(new Date(minT)), "→", fmt(new Date(maxT)));
+
+      // Выходим из режима
+      refSelectMode = false;
+      refSelectStart = null;
+      _refMouseX = null;
+      if ($spectralRefSelect) {
+        $spectralRefSelect.classList.remove("active");
+        $spectralRefSelect.textContent = "Мышкой";
+      }
+      $canvas.style.cursor = "";
+      chart.options.plugins.tooltip.enabled = true;
+      chart.options.plugins.zoom.pan.enabled = true;
+      chart.options.plugins.zoom.zoom.wheel.enabled = true;
+      chart.draw();
+
+      $status.textContent = `Эталонное окно: ${((maxT - minT) / 3600000).toFixed(1)} ч`;
+      triggerAutoPreview();
+    }
+  }, true);  // capture: true — ВАЖНО!
 
 })();

@@ -27,6 +27,11 @@ class PeriodReport(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     well_id = Column(Integer, ForeignKey("wells.id"), nullable=False, index=True)
 
+    # Цикл обслуживания, к которому относится отчёт (NULL = не привязан)
+    cycle_id = Column(
+        Integer, ForeignKey("well_service_cycle.id"), nullable=True, index=True,
+    )
+
     title = Column(String(200), nullable=False)  # "Отчет март 2026"
     period_start = Column(Date, nullable=False)
     period_end = Column(Date, nullable=False)

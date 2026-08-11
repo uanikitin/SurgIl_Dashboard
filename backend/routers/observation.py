@@ -459,6 +459,7 @@ def chapter_preview(req: ChapterPreviewRequest, db: Session = Depends(get_db)):
 @router.get("/blocks")
 def list_blocks(
     well_id: int = Query(..., gt=0),
+    cycle_id: int | None = Query(None, description="Фильтр по циклу обслуживания"),
     db: Session = Depends(get_db),
 ):
     """Список observation-блоков для скважины.
@@ -466,17 +467,28 @@ def list_blocks(
     params включён в ответ (parts / prefix_note / suffix_note) — нужен UI
     конструктора, чтобы отразить сохранённое состояние карточек блоков.
     data_snapshot включён для отображения метрик в карточках.
+
+    cycle_id — цикл обслуживания (заход на скважину). Задан → только блоки
+    этого цикла; блоки без cycle_id не показываются. Семантика та же, что
+    у /api/customer-daily/blocks.
     """
+    cycle_cond = ""
+    q: dict = {"wid": well_id}
+    if cycle_id is not None:
+        cycle_cond = "AND (params->>'cycle_id')::int = :cycle_id"
+        q["cycle_id"] = cycle_id
+
     rows = db.execute(
-        text("""
+        text(f"""
             SELECT id, kind, title, comment, in_report, sort_order,
                    created_at, updated_at, params, data_snapshot
             FROM customer_report_block
             WHERE well_id = :wid
               AND (params->>'source' = 'observation' OR params->>'chapter' = 'observation')
+              {cycle_cond}
             ORDER BY sort_order, created_at
         """),
-        {"wid": well_id},
+        q,
     ).fetchall()
 
     items = []

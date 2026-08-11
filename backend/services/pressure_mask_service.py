@@ -43,7 +43,7 @@ def load_active_masks(
             text(f"""
                 SELECT id, well_id, problem_type, affected_sensor,
                        correction_method, dt_start, dt_end,
-                       manual_delta_p, reason, is_verified
+                       manual_delta_p, reason, is_verified, meta
                 FROM pressure_mask
                 WHERE well_id = :well_id
                   AND is_active = true
@@ -72,6 +72,7 @@ def load_active_masks(
             "manual_delta_p": r[7],
             "reason": r[8],
             "is_verified": r[9],
+            "meta": r[10] if len(r) > 10 else {},
         })
     return masks
 
@@ -82,6 +83,7 @@ def load_active_masks(
 def apply_masks(
     df: pd.DataFrame,
     masks: list[dict],
+    fill_index_gaps: bool = False,
 ) -> tuple[pd.DataFrame, int]:
     """
     Применяет маски коррекции к DataFrame давления.
@@ -90,6 +92,9 @@ def apply_masks(
     ----------
     df : DataFrame с индексом measured_at (UTC), колонками p_tube, p_line.
     masks : список масок (dict) из load_active_masks().
+    fill_index_gaps : bool
+        Если True — создаёт отсутствующие timestamp'ы внутри масок (1 точка/минуту).
+        Это позволяет полностью заполнить разрывы без "дырок" в данных.
 
     Returns
     -------
@@ -102,6 +107,43 @@ def apply_masks(
 
     df = df.copy()
     total_corrected = 0
+
+    # ── Если fill_index_gaps — создаём полный индекс для масок с реконструкцией ──
+    # Только для методов, которые реально заполняют данные, а не для "note" и "exclude"
+    FILL_METHODS = {
+        "median_1d", "median_3d", "delta_reconstruct",
+        "interpolate", "interpolate_noise", "bridge_median",
+        "seasonal_reconstruct", "spectral_reconstruct",
+    }
+    if fill_index_gaps and len(df) > 0:
+        # Ограничиваем fill_index_gaps диапазоном данных в DataFrame
+        # Это важно когда запрос охватывает только часть маски
+        df_min, df_max = df.index.min(), df.index.max()
+        for mask in masks:
+            method = mask.get("correction_method", "")
+            if method not in FILL_METHODS:
+                continue  # Не создаём timestamp'ы для note, exclude, zero_flow, zero_all
+            # Пересечение периода маски с периодом данных
+            fill_start = max(mask["dt_start"], df_min)
+            fill_end = min(mask["dt_end"], df_max)
+            if fill_start >= fill_end:
+                continue  # Нет пересечения
+            # Создаём полный индекс с шагом 1 минута
+            full_idx = pd.date_range(start=fill_start, end=fill_end, freq="1min")
+            # Добавляем отсутствующие timestamp'ы
+            missing = full_idx.difference(df.index)
+            if len(missing) > 0:
+                # Создаём пустые строки для отсутствующих точек
+                new_rows = pd.DataFrame(
+                    index=missing,
+                    columns=df.columns,
+                    dtype=float,
+                )
+                df = pd.concat([df, new_rows]).sort_index()
+                log.info(
+                    "mask %s: fill_index_gaps added %d missing timestamps (range %s to %s)",
+                    mask["id"], len(missing), fill_start, fill_end,
+                )
 
     for mask in masks:
         sensor = mask["affected_sensor"]  # 'p_tube', 'p_line', or 'both'
@@ -167,6 +209,12 @@ def apply_masks(
                     mask.get("well_id"), mask,
                 )
 
+            elif method == "spectral_reconstruct":
+                _apply_spectral_reconstruct(
+                    df, time_mask, affected, dt_start, dt_end,
+                    mask.get("well_id"), mask,
+                )
+
             elif method == "exclude":
                 df.loc[time_mask, affected] = np.nan
 
@@ -207,10 +255,14 @@ def apply_masks(
                 mask["id"], method, affected, n_affected,
             )
 
-    # Заполняем оставшиеся NaN (от exclude / interpolate на краях)
-    for col in ("p_tube", "p_line"):
-        if col in df.columns:
-            df[col] = df[col].ffill().bfill()
+        # ── Заполняем NaN только ВНУТРИ текущей маски (не весь DataFrame!) ──
+        # Это предотвращает "смещение" данных за пределами маски.
+        for col in ("p_tube", "p_line"):
+            if col in df.columns:
+                # ffill/bfill только внутри периода маски
+                mask_data = df.loc[time_mask, col]
+                if mask_data.isna().any():
+                    df.loc[time_mask, col] = mask_data.ffill().bfill()
 
     return df, total_corrected
 
@@ -400,151 +452,424 @@ def _apply_seasonal_reconstruct(
     well_id: int | None,
     mask: dict | None = None,
 ) -> None:
-    """Реконструкция участка через STL: тренд + сезонность + коррелированный шум.
-
-    Период сезонности определяется по интервалам вбросов реагентов
-    (events.event_type='reagent'). Если вбросов нет — fallback к 12ч (144 точки).
+    """Реконструкция с сезонностью: тренд + сезонные волны + шум.
 
     Алгоритм:
-    1. Ресэмпл чистых данных ДО маски до 5-мин интервала
-    2. STL(robust=True, period=из_вбросов) → тренд, сезонность, остаток
-    3. Тренд: линейная экстраполяция
-    4. Сезонность: повтор последнего полного цикла
-    5. Шум: коррелированный, σ из остатка STL
+    1. Тренд: линейная интерполяция от границы к границе
+    2. Сезонность: STL-декомпозиция эталонного окна → тайлим seasonal
+    3. Шум: residual из STL, масштабированный по noise_floor
+    """
+    from statsmodels.tsa.seasonal import STL
+
+    n_gap = int(time_mask.sum())
+    if n_gap == 0:
+        return
+
+    # ── Параметры из маски ──
+    mask_data = mask or {}
+    meta = mask_data.get("meta") or {}
+
+    noise_factor = mask_data.get("manual_delta_p")
+    if noise_factor is None or noise_factor < 0:
+        noise_factor = 1.0
+
+    # noise_floor — верхний предел амплитуды шума (не сезонности!)
+    noise_floor = meta.get("noise_floor", 0.5)
+    seasonal_strength = meta.get("seasonal_strength", 1.0)  # множитель сезонности
+    seasonal_period_hours = meta.get("seasonal_period", 6)  # период волн в часах
+
+    # ── 1. Границы: медиана чистых данных ──
+    before = df.loc[df.index < dt_start, affected]
+    before_clean = before[(before > 0.1) & before.notna()]
+    val_before = before_clean.tail(30).median() if len(before_clean) >= 5 else before.tail(5).median()
+
+    after = df.loc[df.index > dt_end, affected]
+    after_clean = after[(after > 0.1) & after.notna()]
+    val_after = after_clean.head(30).median() if len(after_clean) >= 5 else val_before
+
+    if pd.isna(val_before) or pd.isna(val_after):
+        log.warning(
+            "[reconstruct] well %d: no valid boundary values! "
+            "before_clean=%d pts (val=%.2f), after_clean=%d pts (val=%.2f). "
+            "Check if data exists around mask boundaries.",
+            well_id or 0, len(before_clean), val_before if pd.notna(val_before) else 0,
+            len(after_clean), val_after if pd.notna(val_after) else 0,
+        )
+        return
+
+    # ── 2. Линейный тренд ──
+    gap_trend = np.linspace(val_before, val_after, n_gap)
+
+    # ── 3. Сезонность + шум из эталонного окна ──
+    ref_start_str = meta.get("ref_start")
+    ref_end_str = meta.get("ref_end")
+    seasonal_pattern = np.zeros(n_gap)
+    noise_pattern = np.zeros(n_gap)
+
+    # Источник для STL: эталонное окно или данные до маски
+    ref_series = None
+    if ref_start_str and ref_end_str:
+        try:
+            from backend.routers.pressure_masks import KUNGRAD_OFFSET
+            ref_start = datetime.fromisoformat(ref_start_str.replace("Z", "")) - KUNGRAD_OFFSET
+            ref_end = datetime.fromisoformat(ref_end_str.replace("Z", "")) - KUNGRAD_OFFSET
+            ref_data = df.loc[(df.index >= ref_start) & (df.index <= ref_end), affected]
+            ref_clean = ref_data[(ref_data > 0.1) & ref_data.notna()]
+            if len(ref_clean) >= 120:  # минимум 2 часа для STL
+                ref_series = ref_clean
+                log.info("[reconstruct] well %d: using ref window %s-%s (%d pts)",
+                         well_id or 0, ref_start.date(), ref_end.date(), len(ref_clean))
+        except Exception as e:
+            log.warning("[reconstruct] ref window error: %s", e)
+
+    # Fallback: данные до маски
+    if ref_series is None and len(before_clean) >= 120:
+        ref_series = before_clean.tail(720)  # последние 12 часов
+        log.info("[reconstruct] well %d: using before-mask data (%d pts)", well_id or 0, len(ref_series))
+
+    # STL-декомпозиция
+    if ref_series is not None and len(ref_series) >= 120:
+        try:
+            # period в минутах: часы * 60
+            stl_period = seasonal_period_hours * 60
+            stl_period = min(stl_period, len(ref_series) // 2)  # не больше половины данных
+            stl_period = max(stl_period, 60)  # минимум 1 час
+            stl = STL(ref_series, period=stl_period, robust=True)
+            result = stl.fit()
+
+            # Сезонный компонент — тайлим на длину пропуска
+            ref_seasonal = result.seasonal.values
+            tiled_seasonal = np.tile(ref_seasonal, n_gap // len(ref_seasonal) + 1)[:n_gap]
+            seasonal_pattern = tiled_seasonal * seasonal_strength
+
+            # Шум (residual) — тайлим и масштабируем
+            ref_resid = result.resid.values
+            ref_resid_std = np.nanstd(ref_resid)
+            if ref_resid_std > 0.01:
+                target_noise_std = min(noise_floor, ref_resid_std) * noise_factor
+                tiled_resid = np.tile(ref_resid, n_gap // len(ref_resid) + 1)[:n_gap]
+                # Масштабируем до целевой амплитуды
+                noise_pattern = tiled_resid * (target_noise_std / ref_resid_std)
+
+            log.info(
+                "[reconstruct] well %d: STL period=%d min, seasonal_std=%.3f, resid_std=%.3f → noise_std=%.3f",
+                well_id or 0, stl_period, np.std(ref_seasonal), ref_resid_std,
+                np.std(noise_pattern) if len(noise_pattern) else 0,
+            )
+        except Exception as e:
+            log.warning("[reconstruct] STL failed: %s", e)
+
+    # ── 4. Fallback: синтетическая сезонность ──
+    if np.std(seasonal_pattern) < 0.01:
+        # Генерируем синусоиду с периодом ~2-3 часа
+        t = np.arange(n_gap)
+        period = 120 + np.random.randint(-30, 30)  # 90-150 минут
+        amplitude = 0.3 * seasonal_strength
+        seasonal_pattern = amplitude * np.sin(2 * np.pi * t / period)
+        log.info("[reconstruct] well %d: synthetic seasonal (period=%d, amp=%.2f)",
+                 well_id or 0, period, amplitude)
+
+    # ── 5. Собираем результат ──
+    reconstruction = gap_trend + seasonal_pattern + noise_pattern
+    df.loc[time_mask, affected] = reconstruction
+
+    log.info(
+        "[reconstruct] well %d sensor=%s: %d pts, trend %.1f→%.1f, seasonal_str=%.1f, noise_factor=%.1f",
+        well_id or 0, affected, n_gap, val_before, val_after, seasonal_strength, noise_factor,
+    )
+
+
+def _apply_spectral_reconstruct(
+    df: pd.DataFrame,
+    time_mask: pd.Series,
+    affected: str,
+    dt_start: datetime,
+    dt_end: datetime,
+    well_id: int | None,
+    mask: dict | None = None,
+) -> None:
+    """Спектральная реконструкция (SARIMA-подобная): тренд + сезонность + шум.
+
+    Алгоритм:
+    1. ТРЕНД: линейный от медианы ДО пропуска к медиане ПОСЛЕ пропуска
+    2. СЕЗОННОСТЬ: FFT эталонного окна → выделение осцилляций (с центром 0)
+    3. ШУМ: высокочастотный остаток
     """
     n_gap = int(time_mask.sum())
     if n_gap == 0:
         return
 
-    # Параметры из маски
-    noise_factor = (mask or {}).get("manual_delta_p")
+    # ── Параметры из маски ──
+    mask_data = mask or {}
+    meta = mask_data.get("meta") or {}
+
+    noise_factor = mask_data.get("manual_delta_p")
     if noise_factor is None or noise_factor < 0:
-        noise_factor = 1.0
+        noise_factor = 0.5  # умеренный шум по умолчанию
 
-    # ── 1. Период из вбросов реагентов ──
-    period_5min = 144  # fallback: 12ч
-    if well_id is not None:
+    amplitude_scale = meta.get("amplitude_scale", 1.0)
+    num_bands = meta.get("num_bands", 3)
+
+    # ═══════════════════════════════════════════════════════════════════
+    # 1. ЭТАЛОННОЕ ОКНО ДЛЯ СПЕКТРА (ПРИОРИТЕТ!)
+    # ═══════════════════════════════════════════════════════════════════
+    ref_start_str = meta.get("ref_start")
+    ref_end_str = meta.get("ref_end")
+    ref_series = None
+
+    if ref_start_str and ref_end_str:
         try:
-            from backend.db import SessionLocal
-            db = SessionLocal()
-            try:
-                # well_id → well number (events хранят номер как текст)
-                well_row = db.execute(
-                    text("SELECT number FROM wells WHERE id = :wid"),
-                    {"wid": well_id},
-                ).fetchone()
-                if well_row:
-                    well_num = str(well_row[0])
-                    evt_rows = db.execute(
-                        text("""
-                            SELECT event_time FROM events
-                            WHERE well = :w AND event_type = 'reagent'
-                            ORDER BY event_time
-                        """),
-                        {"w": well_num},
-                    ).fetchall()
-                    if len(evt_rows) >= 3:
-                        times = [r[0] for r in evt_rows]
-                        intervals_h = [
-                            (times[i + 1] - times[i]).total_seconds() / 3600
-                            for i in range(len(times) - 1)
-                        ]
-                        # Отсекаем дубли (<30 мин) и аномально длинные (>72ч)
-                        clean_intervals = [x for x in intervals_h if 0.5 < x < 72]
-                        if clean_intervals:
-                            med_h = float(np.median(clean_intervals))
-                            period_5min = max(12, int(med_h * 12))
-                            log.info(
-                                "[seasonal] well %d: median injection interval %.1fh → period=%d",
-                                well_id, med_h, period_5min,
-                            )
-            finally:
-                db.close()
+            from backend.routers.pressure_masks import KUNGRAD_OFFSET
+            ref_start = datetime.fromisoformat(ref_start_str.replace("Z", "")) - KUNGRAD_OFFSET
+            ref_end = datetime.fromisoformat(ref_end_str.replace("Z", "")) - KUNGRAD_OFFSET
+            ref_data = df.loc[(df.index >= ref_start) & (df.index <= ref_end), affected]
+            # Фильтруем: > 1 атм (не нули), < 100 атм (не спайки)
+            ref_clean = ref_data[(ref_data > 1.0) & (ref_data < 100.0) & ref_data.notna()]
+            if len(ref_clean) >= 30:
+                ref_series = ref_clean
+                log.info("[spectral] well %d: REF WINDOW %s to %s = %d pts, median=%.2f",
+                         well_id or 0, ref_start, ref_end, len(ref_clean), ref_clean.median())
         except Exception as e:
-            log.warning("[seasonal] failed to get injection period: %s", e)
+            log.warning("[spectral] ref window error: %s", e)
 
-    # ── 2. Подготовка чистых данных ДО маски ──
-    before = df.loc[df.index < dt_start, affected].dropna()
-    # Нужно минимум 2 полных цикла для STL
-    min_pts = period_5min * 2 + 10
-    # Ресэмплим до 5 мин
-    before_5 = before.resample("5min").mean().interpolate()
-    if len(before_5) < min_pts:
-        # Недостаточно данных — fallback к interpolate_noise
-        log.warning(
-            "[seasonal] well %d: only %d clean points (need %d), falling back to interpolate",
-            well_id or 0, len(before_5), min_pts,
-        )
-        df.loc[time_mask, affected] = np.nan
-        df[affected] = df[affected].interpolate(method="linear")
+    # ═══════════════════════════════════════════════════════════════════
+    # 2. ДАННЫЕ ДО И ПОСЛЕ ПРОПУСКА
+    # ═══════════════════════════════════════════════════════════════════
+    before_all = df.loc[df.index < dt_start, affected]
+    after_all = df.loc[df.index > dt_end, affected]
+
+    # Жёсткая фильтрация: только значения 1-100 атм
+    before_clean = before_all[(before_all > 1.0) & (before_all < 100.0) & before_all.notna()]
+    after_clean = after_all[(after_all > 1.0) & (after_all < 100.0) & after_all.notna()]
+
+    log.info("[spectral] well %d: before_clean=%d pts, after_clean=%d pts",
+             well_id or 0, len(before_clean), len(after_clean))
+
+    # Fallback: если нет эталонного окна, берём данные до/после
+    if ref_series is None:
+        combined = pd.concat([before_clean.tail(360), after_clean.head(360)])
+        if len(combined) >= 30:
+            ref_series = combined
+            log.info("[spectral] well %d: FALLBACK ref = before+after (%d pts, median=%.2f)",
+                     well_id or 0, len(ref_series), ref_series.median())
+
+    if ref_series is None or len(ref_series) < 30:
+        log.warning("[spectral] well %d: NO VALID REF DATA, skipping", well_id or 0)
         return
 
-    # ── 3. STL ──
-    try:
-        from statsmodels.tsa.seasonal import STL
+    # ═══════════════════════════════════════════════════════════════════
+    # 3. ТРЕНД: линейный от уровня ДО к уровню ПОСЛЕ
+    # ═══════════════════════════════════════════════════════════════════
+    # Берём медиану за последние 60 точек ДО и первые 60 точек ПОСЛЕ
+    if len(before_clean) >= 10:
+        val_before = before_clean.tail(60).median()
+    elif len(before_clean) > 0:
+        val_before = before_clean.median()
+    else:
+        val_before = ref_series.median()  # fallback к эталону
 
-        stl_fit = STL(before_5.tail(period_5min * 5), period=period_5min, robust=True).fit()
-    except Exception as e:
-        log.warning("[seasonal] STL failed: %s — falling back to interpolate", e)
-        df.loc[time_mask, affected] = np.nan
-        df[affected] = df[affected].interpolate(method="linear")
-        return
+    if len(after_clean) >= 10:
+        val_after = after_clean.head(60).median()
+    elif len(after_clean) > 0:
+        val_after = after_clean.median()
+    else:
+        val_after = val_before
 
-    # ── 4. Anchored trend (привязка к реальным значениям на границах) ──
-    # Вместо слепой экстраполяции — берём реальные значения давления
-    # на входе и выходе маски и линейно интерполируем между ними.
-    # Это гарантирует, что реконструкция стыкуется с реальными данными.
-    gap_duration_min = (dt_end - dt_start).total_seconds() / 60
-    n_gap_5min = max(1, int(gap_duration_min / 5))
+    # Валидация: оба значения должны быть в разумных пределах
+    if pd.isna(val_before) or val_before < 1 or val_before > 100:
+        val_before = ref_series.median()
+    if pd.isna(val_after) or val_after < 1 or val_after > 100:
+        val_after = val_before
 
-    # Реальное давление на границах (медиана 5 точек для сглаживания)
-    val_before = before.tail(5).median()
-    after = df.loc[df.index > dt_end, affected].dropna()
-    val_after = after.head(5).median() if len(after) >= 3 else val_before
-    # Линейный тренд от val_before к val_after
-    gap_trend = np.linspace(val_before, val_after, n_gap_5min)
+    gap_trend = np.linspace(val_before, val_after, n_gap)
 
-    # ── 5. Сезонность: повтор последнего цикла ──
-    # Клампим амплитуду сезонности: если STL «выучил» продувки как сезонность,
-    # амплитуда будет огромной. Ограничиваем до ±3*MAD сезонной компоненты.
-    seasonal_raw = stl_fit.seasonal.tail(period_5min).values
-    seasonal_mad = np.median(np.abs(seasonal_raw - np.median(seasonal_raw)))
-    seasonal_limit = max(seasonal_mad * 3 * 1.4826, 0.5)  # минимум ±0.5 атм
-    seasonal_cycle = np.clip(seasonal_raw, -seasonal_limit, seasonal_limit)
-    gap_seasonal = np.tile(seasonal_cycle, n_gap_5min // period_5min + 1)[:n_gap_5min]
+    log.info("[spectral] well %d: TREND %.2f → %.2f (%d pts)",
+             well_id or 0, val_before, val_after, n_gap)
 
-    # ── 6. Шум: коррелированный, σ из остатка STL ──
-    resid_std = float(stl_fit.resid.tail(period_5min).std())
-    if np.isnan(resid_std) or resid_std < 0.01:
-        resid_std = 0.05
-    resid_std = min(resid_std, 0.5)
-    resid_std *= noise_factor  # масштаб от ползунка шума
+    # ═══════════════════════════════════════════════════════════════════
+    # 4. СЕЗОННОСТЬ/ОСЦИЛЛЯЦИИ: извлечение из эталона через FFT
+    # ═══════════════════════════════════════════════════════════════════
+    ref_values = ref_series.values.copy()
+    n_ref = len(ref_values)
+    ref_median = np.median(ref_values)
 
-    white = np.random.normal(0, resid_std * 0.3, n_gap_5min) if resid_std > 0.001 else np.zeros(n_gap_5min)
-    corr_noise = np.cumsum(white)
-    for i in range(15, len(corr_noise), 15):
-        corr_noise[i:] -= corr_noise[i]
-    if corr_noise.std() > 0:
-        corr_noise = corr_noise / corr_noise.std() * resid_std
+    # Детрендинг: вычитаем медиану (чтобы осцилляции были вокруг 0)
+    ref_detrended = ref_values - ref_median
 
-    # ── 7. Собираем реконструкцию (5-мин) ──
-    recon_5min = gap_trend + gap_seasonal + corr_noise
+    # FFT
+    fft_full = np.fft.rfft(ref_detrended)
+    n_freqs = len(fft_full)
 
-    # ── 8. Интерполируем обратно к исходной частоте (1-мин) ──
-    gap_idx = df.index[time_mask]
-    recon_5min_idx = pd.date_range(dt_start, periods=n_gap_5min, freq="5min")
-    recon_series = pd.Series(recon_5min, index=recon_5min_idx)
-    # Объединяем 5-мин и оригинальные timestamps, интерполируем
-    combined_idx = recon_5min_idx.union(gap_idx)
-    recon_full = recon_series.reindex(combined_idx).interpolate(method="linear")
-    # Берём значения только для оригинальных gap-timestamp'ов
-    recon_at_gap = recon_full.reindex(gap_idx).ffill().bfill()
-    df.loc[time_mask, affected] = recon_at_gap.values
+    # Убираем DC-компоненту (индекс 0)
+    fft_full[0] = 0
 
-    log.info(
-        "[seasonal] well %d sensor=%s: period=%d, recon %d→%d pts, resid_std=%.3f",
-        well_id or 0, affected, period_5min, n_gap_5min, n_gap, resid_std,
-    )
+    # Разделяем на частотные полосы
+    band_size = max(1, (n_freqs - 1) // num_bands)
+    oscillation_signal = np.zeros(n_ref)
+
+    for band_idx in range(num_bands):
+        start_idx = 1 + band_idx * band_size
+        end_idx = min(1 + (band_idx + 1) * band_size, n_freqs)
+
+        if start_idx >= n_freqs:
+            break
+
+        band_fft = np.zeros_like(fft_full)
+        band_fft[start_idx:end_idx] = fft_full[start_idx:end_idx]
+        band_signal = np.fft.irfft(band_fft, n=n_ref)
+        oscillation_signal += band_signal
+
+    # ВАЖНО: осцилляции должны быть с центром 0
+    oscillation_signal = oscillation_signal - np.mean(oscillation_signal)
+    ref_osc_std = np.std(oscillation_signal)
+
+    log.info("[spectral] well %d: oscillation std=%.4f, mean=%.6f",
+             well_id or 0, ref_osc_std, np.mean(oscillation_signal))
+
+    # ── Тайлим паттерн на длину пропуска ──
+    if n_gap <= n_ref:
+        start_offset = (n_ref - n_gap) // 2
+        tiled = oscillation_signal[start_offset:start_offset + n_gap]
+    else:
+        n_tiles = (n_gap // n_ref) + 1
+        tiled = np.tile(oscillation_signal, n_tiles)[:n_gap]
+
+    # Масштабируем
+    spectral_pattern = tiled * amplitude_scale
+
+    # ═══════════════════════════════════════════════════════════════════
+    # 5. ШУМ: высокочастотный остаток
+    # ═══════════════════════════════════════════════════════════════════
+    noise_pattern = np.zeros(n_gap)
+
+    if noise_factor > 0.01:
+        ref_smooth = pd.Series(ref_values).rolling(7, min_periods=1, center=True).mean()
+        residual = ref_values - ref_smooth.values
+        residual_std = np.std(residual)
+
+        target_noise_std = residual_std * noise_factor
+        noise_pattern = np.random.normal(0, target_noise_std, n_gap)
+
+        log.info("[spectral] well %d: NOISE std=%.4f",
+                 well_id or 0, target_noise_std)
+
+    # ═══════════════════════════════════════════════════════════════════
+    # 6. СОБИРАЕМ РЕЗУЛЬТАТ: trend + oscillation + noise
+    # ═══════════════════════════════════════════════════════════════════
+    reconstruction = gap_trend + spectral_pattern + noise_pattern
+
+    # ВАЛИДАЦИЯ: результат должен быть в разумных пределах (0.5-100 атм)
+    reconstruction = np.clip(reconstruction, 0.5, 100.0)
+
+    df.loc[time_mask, affected] = reconstruction
+
+    log.info("[spectral] well %d sensor=%s: DONE %d pts, result range [%.2f, %.2f]",
+             well_id or 0, affected, n_gap, reconstruction.min(), reconstruction.max())
+
+
+# ──────────────────── Preview реконструкции ────────────────────
+
+
+def preview_reconstruction(
+    well_id: int,
+    dt_start: datetime,
+    dt_end: datetime,
+    mask: dict,
+) -> dict:
+    """
+    Предпросмотр реконструкции без сохранения.
+
+    Загружает данные, применяет маску, возвращает:
+    - points: реконструированные точки [{t, p_tube, p_line}]
+    - raw_points: исходные точки (только область маски)
+    - stats: статистика
+    """
+    # Загружаем данные с буфером 12 часов до и после
+    buffer = timedelta(hours=12)
+    load_start = dt_start - buffer
+    load_end = dt_end + buffer
+
+    with pg_engine.connect() as conn:
+        rows = conn.execute(
+            text("""
+                SELECT measured_at, p_tube, p_line
+                FROM pressure_raw
+                WHERE well_id = :well_id
+                  AND measured_at >= :start
+                  AND measured_at <= :end
+                ORDER BY measured_at
+            """),
+            {"well_id": well_id, "start": load_start, "end": load_end},
+        ).fetchall()
+
+    if not rows:
+        return {
+            "points": [],
+            "raw_points": [],
+            "stats": {"error": "No data found for period"},
+        }
+
+    df = pd.DataFrame(rows, columns=["measured_at", "p_tube", "p_line"])
+    df["measured_at"] = pd.to_datetime(df["measured_at"])
+    df = df.set_index("measured_at").sort_index()
+
+    # Сохраняем исходные данные в области маски
+    raw_mask = (df.index >= dt_start) & (df.index <= dt_end)
+    raw_data = df.loc[raw_mask].copy()
+
+    # Применяем маску
+    affected = mask["affected_sensor"]
+    sensors = ["p_tube", "p_line"] if affected == "both" else [affected]
+
+    # Создаём копию для реконструкции
+    df_recon = df.copy()
+
+    # Применяем реконструкцию (ВАЖНО: используем возвращаемый DataFrame!)
+    df_recon, corrected = apply_masks(df_recon, [mask])
+
+    # Извлекаем только область маски
+    recon_data = df_recon.loc[raw_mask]
+
+    # Формируем ответ
+    kungrad_offset = timedelta(hours=5)
+
+    points = []
+    for idx, row in recon_data.iterrows():
+        points.append({
+            "t": (idx + kungrad_offset).isoformat(),
+            "p_tube": round(row["p_tube"], 3) if pd.notna(row["p_tube"]) else None,
+            "p_line": round(row["p_line"], 3) if pd.notna(row["p_line"]) else None,
+        })
+
+    raw_points = []
+    for idx, row in raw_data.iterrows():
+        raw_points.append({
+            "t": (idx + kungrad_offset).isoformat(),
+            "p_tube": round(row["p_tube"], 3) if pd.notna(row["p_tube"]) else None,
+            "p_line": round(row["p_line"], 3) if pd.notna(row["p_line"]) else None,
+        })
+
+    # Статистика
+    stats = {
+        "points_count": len(points),
+        "corrected_count": corrected,
+    }
+
+    # Вычисляем разницу между raw и recon
+    for sensor in sensors:
+        raw_vals = raw_data[sensor].dropna()
+        recon_vals = recon_data[sensor].dropna()
+        if len(raw_vals) > 0 and len(recon_vals) > 0:
+            stats[f"{sensor}_raw_mean"] = round(float(raw_vals.mean()), 3)
+            stats[f"{sensor}_raw_std"] = round(float(raw_vals.std()), 3)
+            stats[f"{sensor}_recon_mean"] = round(float(recon_vals.mean()), 3)
+            stats[f"{sensor}_recon_std"] = round(float(recon_vals.std()), 3)
+
+    return {
+        "points": points,
+        "raw_points": raw_points,
+        "stats": stats,
+    }
 
 
 # ──────────────────── Авто-детекция аномалий ────────────────────

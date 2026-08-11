@@ -1593,6 +1593,7 @@ def generate_daily_report_pdf(doc, db: Session) -> str:
 
 def _load_masked_hourly(
     well_id: int, utc_start: datetime, utc_end: datetime,
+    verified_only: bool = True,
 ) -> pd.DataFrame:
     """Load pressure_raw, apply clean + verified masks, resample to hourly.
 
@@ -1615,7 +1616,7 @@ def _load_masked_hourly(
         from backend.services.pressure_mask_service import (
             load_active_masks, apply_masks as _apply_masks,
         )
-        masks = load_active_masks(well_id, utc_start, utc_end, verified_only=True)
+        masks = load_active_masks(well_id, utc_start, utc_end, verified_only=verified_only)
         if masks:
             df, _ = _apply_masks(df, masks)
     except Exception as exc:
@@ -1687,6 +1688,7 @@ def _compute_loss_base_q(
 def _get_daily_avg_flow(
     db: Session, well_id: int, choke_mm: float | None,
     start_date: date, end_date: date,
+    verified_only: bool = True,
 ) -> list[tuple[date, float]]:
     """Compute avg daily flow rate from masked pressure data.
 
@@ -1701,7 +1703,7 @@ def _get_daily_avg_flow(
     utc_start = datetime.combine(start_date, time(0, 0)) - KUNGRAD_OFFSET
     utc_end = datetime.combine(end_date, time(23, 59, 59)) - KUNGRAD_OFFSET
 
-    hourly = _load_masked_hourly(well_id, utc_start, utc_end)
+    hourly = _load_masked_hourly(well_id, utc_start, utc_end, verified_only=verified_only)
     if hourly.empty:
         return []
 

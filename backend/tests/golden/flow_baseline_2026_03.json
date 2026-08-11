@@ -12,43 +12,43 @@
         "p_tube": {
           "n": 42856,
           "n_nan": 0,
-          "mean": 19.591337,
+          "mean": 19.382053,
           "median": 19.720397,
-          "min": 3.698455,
+          "min": 0.230317,
           "max": 38.920363,
-          "sum": 839606.337
+          "sum": 830637.2575
         },
         "p_line": {
           "n": 42856,
           "n_nan": 0,
-          "mean": 17.129826,
-          "median": 16.885111,
-          "min": 13.994887,
-          "max": 20.18459,
-          "sum": 734115.8389
+          "mean": 17.001619,
+          "median": 16.890122,
+          "min": 2.299657,
+          "max": 20.171162,
+          "sum": 728621.3924
         },
         "dp": {
           "n": 42856,
           "n_nan": 0,
-          "mean": 2.461511,
-          "median": 2.414078,
-          "min": -13.332438,
+          "mean": 2.380434,
+          "median": 2.434082,
+          "min": -16.672756,
           "max": 24.665983,
-          "sum": 105490.4981
+          "sum": 102015.8651
         },
         "flow_rate": {
           "n": 42856,
           "n_nan": 0,
-          "mean": 20.097802,
-          "median": 20.957832,
+          "mean": 19.839338,
+          "median": 20.931967,
           "min": 0.0,
           "max": 49.080841,
-          "sum": 861311.3974
+          "sum": 850234.6504
         },
-        "flow_zero_count": 559,
-        "cumulative_final": 621.9817,
-        "summary_cumulative_flow": 621.982,
-        "summary_median_flow": 20.958,
+        "flow_zero_count": 951,
+        "cumulative_final": 613.0786,
+        "summary_cumulative_flow": 613.079,
+        "summary_median_flow": 20.933,
         "summary_downtime_hours": 7.42,
         "purge_cycles": 7
       },
@@ -58,43 +58,43 @@
         "p_tube": {
           "n": 42856,
           "n_nan": 0,
-          "mean": 19.591337,
+          "mean": 19.382047,
           "median": 19.7,
-          "min": 3.8,
+          "min": 1.0,
           "max": 38.8,
-          "sum": 839606.3178
+          "sum": 830636.9897
         },
         "p_line": {
           "n": 42856,
           "n_nan": 0,
-          "mean": 17.129826,
+          "mean": 17.00162,
           "median": 16.9,
-          "min": 14.0,
+          "min": 3.0,
           "max": 20.3,
-          "sum": 734115.8281
+          "sum": 728621.4111
         },
         "dp": {
           "n": 42856,
           "n_nan": 0,
-          "mean": 2.46151,
+          "mean": 2.380427,
           "median": 2.4,
-          "min": -12.9,
+          "min": -15.9,
           "max": 24.6,
-          "sum": 105490.4897
+          "sum": 102015.5786
         },
         "flow_rate": {
           "n": 42856,
           "n_nan": 0,
-          "mean": 20.095109,
-          "median": 20.958598,
+          "mean": 19.84068,
+          "median": 20.954388,
           "min": 0.0,
           "max": 53.844452,
-          "sum": 861195.9994
+          "sum": 850292.1617
         },
-        "flow_zero_count": 552,
-        "cumulative_final": 621.8492,
-        "summary_cumulative_flow": 621.849,
-        "summary_median_flow": 20.959,
+        "flow_zero_count": 929,
+        "cumulative_final": 613.0707,
+        "summary_cumulative_flow": 613.071,
+        "summary_median_flow": 20.948,
         "summary_downtime_hours": 7.42,
         "purge_cycles": 7
       }
@@ -197,94 +197,94 @@
     "4": {
       "number": 61,
       "smooth_true": {
-        "data_points": 42589,
-        "choke_mm": 12.0,
+        "data_points": 42836,
+        "choke_mm": 8.0,
         "p_tube": {
-          "n": 42589,
+          "n": 42836,
           "n_nan": 0,
-          "mean": 17.951038,
-          "median": 17.270417,
+          "mean": 17.943976,
+          "median": 17.251955,
           "min": 0.862679,
           "max": 34.269806,
-          "sum": 764516.7762
+          "sum": 768648.1762
         },
         "p_line": {
-          "n": 42589,
+          "n": 42836,
           "n_nan": 0,
-          "mean": 16.987215,
+          "mean": 16.979802,
           "median": 16.2,
           "min": 0.875081,
           "max": 34.271977,
-          "sum": 723468.5155
+          "sum": 727346.8155
         },
         "dp": {
-          "n": 42589,
+          "n": 42836,
           "n_nan": 0,
-          "mean": 0.963823,
-          "median": 1.074778,
+          "mean": 0.964174,
+          "median": 1.073587,
           "min": -17.229071,
           "max": 9.556746,
-          "sum": 41048.2607
+          "sum": 41301.3607
         },
         "flow_rate": {
-          "n": 42589,
+          "n": 42836,
           "n_nan": 0,
-          "mean": 18.243761,
-          "median": 19.193649,
+          "mean": 8.109291,
+          "median": 8.529078,
           "min": 0.0,
-          "max": 65.327621,
-          "sum": 776983.5179
+          "max": 29.034498,
+          "sum": 347369.6082
         },
         "flow_zero_count": 1978,
-        "cumulative_final": 565.6778,
-        "summary_cumulative_flow": 565.678,
-        "summary_median_flow": 19.193,
+        "cumulative_final": 251.4166,
+        "summary_cumulative_flow": 251.417,
+        "summary_median_flow": 8.529,
         "summary_downtime_hours": 4.53,
         "purge_cycles": 4
       },
       "smooth_false": {
-        "data_points": 42589,
-        "choke_mm": 12.0,
+        "data_points": 42836,
+        "choke_mm": 8.0,
         "p_tube": {
-          "n": 42589,
+          "n": 42836,
           "n_nan": 0,
-          "mean": 17.951038,
+          "mean": 17.943976,
           "median": 17.3,
           "min": 1.1,
           "max": 34.2,
-          "sum": 764516.746
+          "sum": 768648.146
         },
         "p_line": {
-          "n": 42589,
+          "n": 42836,
           "n_nan": 0,
-          "mean": 16.987215,
+          "mean": 16.979802,
           "median": 16.2,
           "min": 1.0,
           "max": 34.2,
-          "sum": 723468.4793
+          "sum": 727346.7793
         },
         "dp": {
-          "n": 42589,
+          "n": 42836,
           "n_nan": 0,
-          "mean": 0.963823,
+          "mean": 0.964174,
           "median": 1.1,
           "min": -18.6,
           "max": 17.670492,
-          "sum": 41048.2667
+          "sum": 41301.3667
         },
         "flow_rate": {
-          "n": 42589,
+          "n": 42836,
           "n_nan": 0,
-          "mean": 18.270288,
-          "median": 19.184592,
+          "mean": 8.121008,
+          "median": 8.526485,
           "min": 0.0,
-          "max": 67.280194,
-          "sum": 778113.2813
+          "max": 29.902308,
+          "sum": 347871.5177
         },
         "flow_zero_count": 1794,
-        "cumulative_final": 566.5224,
-        "summary_cumulative_flow": 566.522,
-        "summary_median_flow": 19.185,
+        "cumulative_final": 251.7784,
+        "summary_cumulative_flow": 251.778,
+        "summary_median_flow": 8.526,
         "summary_downtime_hours": 3.85,
         "purge_cycles": 3
       }

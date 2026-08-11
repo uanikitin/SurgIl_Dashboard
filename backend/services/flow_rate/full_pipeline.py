@@ -49,6 +49,7 @@ def compute_full_flow(
     critical_ratio: float = 0.5,
     exclude_periods: str = "",
     dp_threshold: float = 0.1,
+    apply_masks: bool = True,
 ) -> dict:
     """
     Полный расчёт дебита для одной скважины за период.
@@ -123,7 +124,7 @@ def compute_full_flow(
             f"за период {dt_start_iso}..{dt_end_iso}"
         )
 
-    choke = get_choke_mm(well_id)
+    choke = get_choke_mm(well_id, at=dt_end_iso)
     if choke is None:
         raise ValueError(
             f"Штуцер (choke_diam_mm) не найден для well_id={well_id}. "
@@ -133,33 +134,38 @@ def compute_full_flow(
     # 2. Очистка + заполнение коротких пропусков (≤ max_fill_min мин)
     df = clean_pressure(df, max_fill_min=max_fill_min)
 
-    # 3. Verified-маски (ДО сдвига UTC → Кунград)
-    try:
-        from backend.services.pressure_mask_service import (
-            load_active_masks, apply_masks as _apply_masks,
-        )
-        ms = datetime.fromisoformat(dt_start_iso) if isinstance(dt_start_iso, str) else dt_start_iso
-        me = datetime.fromisoformat(dt_end_iso) if isinstance(dt_end_iso, str) else dt_end_iso
-        masks = load_active_masks(well_id, ms, me)
-        log.info(
-            "[full_pipeline] well=%d period=%s..%s loaded %d masks",
-            well_id, ms.isoformat()[:16], me.isoformat()[:16], len(masks),
-        )
-        if masks:
-            for m in masks:
-                log.info(
-                    "  mask id=%s method=%s sensor=%s period=%s..%s",
-                    m["id"], m["correction_method"], m["affected_sensor"],
-                    m["dt_start"].isoformat()[:16] if m["dt_start"] else "?",
-                    m["dt_end"].isoformat()[:16] if m["dt_end"] else "?",
-                )
-            df, _mc = _apply_masks(df, masks)
-            log.info(
-                "[full_pipeline] well=%d applied %d pressure masks, %d points corrected",
-                well_id, len(masks), _mc,
+    # 3. Маски (ДО сдвига UTC → Кунград).
+    # apply_masks=False — диагностический режим «как прислал датчик», L1 вместо
+    # L2. Дефолт True: L2 = источник истины для дебита и отчётов (CODEMAP §0a).
+    if not apply_masks:
+        log.info("[full_pipeline] well=%d маски НЕ применяются (apply_masks=False)", well_id)
+    else:
+        try:
+            from backend.services.pressure_mask_service import (
+                load_active_masks, apply_masks as _apply_masks,
             )
-    except Exception as e:
-        log.warning("[full_pipeline] failed to apply pressure masks: %s", e, exc_info=True)
+            ms = datetime.fromisoformat(dt_start_iso) if isinstance(dt_start_iso, str) else dt_start_iso
+            me = datetime.fromisoformat(dt_end_iso) if isinstance(dt_end_iso, str) else dt_end_iso
+            masks = load_active_masks(well_id, ms, me)
+            log.info(
+                "[full_pipeline] well=%d period=%s..%s loaded %d masks",
+                well_id, ms.isoformat()[:16], me.isoformat()[:16], len(masks),
+            )
+            if masks:
+                for m in masks:
+                    log.info(
+                        "  mask id=%s method=%s sensor=%s period=%s..%s",
+                        m["id"], m["correction_method"], m["affected_sensor"],
+                        m["dt_start"].isoformat()[:16] if m["dt_start"] else "?",
+                        m["dt_end"].isoformat()[:16] if m["dt_end"] else "?",
+                    )
+                df, _mc = _apply_masks(df, masks)
+                log.info(
+                    "[full_pipeline] well=%d applied %d pressure masks, %d points corrected",
+                    well_id, len(masks), _mc,
+                )
+        except Exception as e:
+            log.warning("[full_pipeline] failed to apply pressure masks: %s", e, exc_info=True)
 
     # 4. UTC → Кунград (+5h) для отображения и согласования с events
     df.index = df.index + timedelta(hours=5)

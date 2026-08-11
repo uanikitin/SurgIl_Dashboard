@@ -26,6 +26,14 @@
 % Строка «Всего» ставится вплотную под таблицей (без большого отступа longtable)
 \setlength{\LTpost}{0pt}
 
+% Ширина таблицы работ = сумма колонок + tabcolsep (2 на колонку) + вертикальные
+% линейки. Нужна для блока подписей внутри \endlastfoot: он вставляется ячейкой
+% \multicolumn на всю таблицу, и его parbox обязан совпадать с ней по ширине.
+\newlength{\worktabwd}
+\setlength{\worktabwd}{23.0cm}
+\addtolength{\worktabwd}{20\tabcolsep}
+\addtolength{\worktabwd}{11\arrayrulewidth}
+
 % Колонтитул на всех страницах: номер+дата СФ слева, номер страницы справа
 \pagestyle{fancy}
 \fancyhf{}
@@ -84,16 +92,26 @@ Bank code: 00842 \quad OKONH: 11232 \quad TIN: 300 829 145
 \vspace{0.3em}
 
 % ==========================================================
-% Таблица работ. Реализована ДВУМЯ longtable, разделёнными \newpage:
-%   T1 — все группы, кроме последней;
-%   T2 — последняя группа + «Всего», затем блок подписей.
-% Зачем: подписи высокие (≈пол-страницы), поэтому почти всегда не влезают рядом с
-% таблицей. Форсированный \newpage перед последней группой гарантирует, что на
-% странице с подписями есть: шапка НОМЕРОВ колонок (\endfirsthead T2) + строки
-% ДАННЫХ последней группы + «Всего». Если групп всего одна — T1 нет, \newpage нет.
-\BLOCK{ set head_groups = fin_groups[:-1] }
-\BLOCK{ set last_group = fin_groups[-1] }
-\BLOCK{ if head_groups }
+% Таблица работ — ОДНА longtable, без форсированных \newpage (правило P1: страницы
+% заполняются подряд, пустых страниц нет).
+% В \endlastfoot вынесены: ПОСЛЕДНЯЯ группа работ + строка «Всего» + блок подписей.
+% longtable печатает lastfoot как единый неразрывный блок сразу за телом таблицы,
+% поэтому подписи не могут оторваться от таблицы (P2), а «Всего» не может остаться
+% на странице в одиночестве — с ним всегда идут строки последней группы (P4).
+% Последняя группа уходит в foot только если групп больше одной (иначе тело
+% longtable оказалось бы пустым).
+% На странице-продолжении повторяется только строка номеров колонок (\endhead, P3).
+% НЕ возвращать сюда \newpage: он и давал пустые страницы.
+\BLOCK{ macro grouprows(g) }
+\BLOCK{ for r in g.rows }
+\BLOCK{ if loop.first }\VAR{r.n} & \multirow{\VAR{g.rows|length}}{5.0cm}{\centering \VAR{g.title|tex}}\BLOCK{ else }\VAR{r.n} & \BLOCK{ endif } & \VAR{r.well|tex} & \VAR{r.period|tex} & \VAR{ r.unit|replace('скв ', '')|tex } & \VAR{r.qty} & \VAR{r.price|tex} & \VAR{r.amount|tex} & \VAR{r.vat|tex} & \VAR{r.total|tex}\BLOCK{ if not loop.last }\\*
+\cline{1-1}\cline{3-10}
+\BLOCK{ else }\\
+\BLOCK{ endif }
+\BLOCK{ endfor }
+\BLOCK{ endmacro }
+\BLOCK{ set body_groups = fin_groups[:-1] if fin_groups|length > 1 else fin_groups }
+\BLOCK{ set foot_group = fin_groups[-1] if fin_groups|length > 1 else none }
 \begin{longtable}{|C{0.7cm}|C{5.2cm}|C{1.5cm}|C{2.9cm}|C{1.7cm}|C{1.0cm}|R{2.4cm}|R{2.6cm}|R{2.4cm}|R{2.6cm}|}
 \hline
 \textbf{№} & \textbf{Наименование работ / Name of work} & \textbf{№ скважины/ well No} &
@@ -108,70 +126,46 @@ Bank code: 00842 \quad OKONH: 11232 \quad TIN: 300 829 145
 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 10\\
 \hline
 \endhead
-\BLOCK{ for g in head_groups }
-\BLOCK{ if not loop.first }\specialrule{1.1pt}{0pt}{0pt}\BLOCK{ endif }
-\BLOCK{ for r in g.rows }
-\BLOCK{ if loop.first }\VAR{r.n} & \multirow{\VAR{g.rows|length}}{5.0cm}{\centering \VAR{g.title|tex}}\BLOCK{ else }\VAR{r.n} & \BLOCK{ endif } & \VAR{r.well|tex} & \VAR{r.period|tex} & \VAR{ r.unit|replace('скв ', '')|tex } & \VAR{r.qty} & \VAR{r.price|tex} & \VAR{r.amount|tex} & \VAR{r.vat|tex} & \VAR{r.total|tex}\BLOCK{ if not loop.last }\\*
-\cline{1-1}\cline{3-10}
-\BLOCK{ else }\\
+\BLOCK{ if foot_group }
+\specialrule{1.1pt}{0pt}{0pt}
+\VAR{ grouprows(foot_group) }
 \BLOCK{ endif }
-\BLOCK{ endfor }
-\BLOCK{ endfor }
-\hline
-\end{longtable}
-\newpage
-\BLOCK{ endif }
-% ===== T2: последняя группа + «Всего» + подписи =====
-\begin{longtable}{|C{0.7cm}|C{5.2cm}|C{1.5cm}|C{2.9cm}|C{1.7cm}|C{1.0cm}|R{2.4cm}|R{2.6cm}|R{2.4cm}|R{2.6cm}|}
-\hline
-\BLOCK{ if not head_groups }\textbf{№} & \textbf{Наименование работ / Name of work} & \textbf{№ скважины/ well No} &
-\textbf{Период / Period} & \textbf{Единица / unit} & \textbf{К-во/ quantity} &
-\textbf{Цена за ед/ Price per unit} & \textbf{Стоимость работ/ Cost of work} &
-\textbf{НДС/VAT 12\%} & \textbf{Стоимость работ с учетом НДС/ Cost work with excise tax and VAT}\\
-\hline
-\BLOCK{ endif }1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 10\\
-\hline
-\endfirsthead
-\hline
-1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 10\\
-\hline
-\endhead
-\BLOCK{ set g = last_group }
-\BLOCK{ for r in g.rows }
-\BLOCK{ if loop.first }\VAR{r.n} & \multirow{\VAR{g.rows|length}}{5.0cm}{\centering \VAR{g.title|tex}}\BLOCK{ else }\VAR{r.n} & \BLOCK{ endif } & \VAR{r.well|tex} & \VAR{r.period|tex} & \VAR{ r.unit|replace('скв ', '')|tex } & \VAR{r.qty} & \VAR{r.price|tex} & \VAR{r.amount|tex} & \VAR{r.vat|tex} & \VAR{r.total|tex}\BLOCK{ if not loop.last }\\*
-\cline{1-1}\cline{3-10}
-\BLOCK{ else }\\*
-\BLOCK{ endif }
-\BLOCK{ endfor }
 \specialrule{1.1pt}{0pt}{0pt}
 \multicolumn{7}{|r|}{\textbf{Всего/Total}} & \textbf{\VAR{total_amount|tex}} & \textbf{\VAR{total_vat|tex}} & \textbf{\VAR{total_with_vat|tex}}\\
 \hline
-\end{longtable}
-
-\vspace{1.4em}
+\multicolumn{10}{@{}l@{}}{\parbox{\worktabwd}{%
+\vspace{0.9em}
 \begin{center}\textbf{ПОДПИСИ СТОРОН / SIGNATURES OF THE PARTIES}\end{center}
-
-\vspace{0.6em}
+\vspace{0.4em}
 \noindent
-\begin{minipage}[t]{0.49\textwidth}
+\begin{minipage}[t]{0.49\worktabwd}
 \begin{center}
-The Contractor (Исполнитель)\\[2.4em]
+The Contractor (Исполнитель)\\[1.8em]
 \BLOCK{ for s in sign_contractor }
 \rule{7cm}{0.4pt}\\
 \VAR{s.name_ru|tex} (\VAR{s.name_en|tex})\\
-\VAR{s.position_ru|tex} / \VAR{s.position_en|tex}\\[2.4em]
+\VAR{s.position_ru|tex} / \VAR{s.position_en|tex}\BLOCK{ if not loop.last }\\[1.8em]
+\BLOCK{ endif }
 \BLOCK{ endfor }
 \end{center}
 \end{minipage}\hfill
-\begin{minipage}[t]{0.49\textwidth}
+\begin{minipage}[t]{0.49\worktabwd}
 \begin{center}
-The Customer (Заказчик)\\[2.4em]
+The Customer (Заказчик)\\[1.8em]
 \BLOCK{ for s in sign_customer }
 \rule{7cm}{0.4pt}\\
 \VAR{s.name_ru|tex} (\VAR{s.name_en|tex})\\
-\VAR{s.position_ru|tex} / \VAR{s.position_en|tex}\\[2.4em]
+\VAR{s.position_ru|tex} / \VAR{s.position_en|tex}\BLOCK{ if not loop.last }\\[1.8em]
+\BLOCK{ endif }
 \BLOCK{ endfor }
 \end{center}
 \end{minipage}
+}}\\
+\endlastfoot
+\BLOCK{ for g in body_groups }
+\BLOCK{ if not loop.first }\specialrule{1.1pt}{0pt}{0pt}\BLOCK{ endif }
+\VAR{ grouprows(g) }
+\BLOCK{ endfor }
+\end{longtable}
 
 \end{document}

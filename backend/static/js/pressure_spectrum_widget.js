@@ -28,7 +28,11 @@
     if (list) list.innerHTML = '<span style="color:#9ca3af;">Загрузка списка…</span>';
     if (!_state.wellId) return;
     try {
-      const r = await fetch('/api/customer-daily/blocks?well_id=' + _state.wellId + '&kinds=pressure_spectrum');
+      // Список для сравнения — только спектры ТЕКУЩЕГО цикла. Без этого в
+      // блок 2026 г. подмешивались спектры 2024 г. с другого захода.
+      // Цикл не выбран → как раньше, все спектры скважины.
+      const _cyc = window.wzCycleId ? ('&cycle_id=' + window.wzCycleId) : '';
+      const r = await fetch('/api/customer-daily/blocks?well_id=' + _state.wellId + '&kinds=pressure_spectrum' + _cyc);
       const j = await r.json();
       _state.available = (j.blocks || []).filter((b) => b.data_snapshot && b.data_snapshot.signals);
       _psRenderCompareList();
@@ -213,7 +217,11 @@
     const title = `Спектр распределения давления (${per.from || ''} — ${per.to || ''})`
       + (hasOverlays ? ' — сравнение' : '');
     try {
-      const resp = await fetch('/api/customer-daily/blocks', {
+      // Явная привязка к текущему циклу. Без неё сервер падает на
+      // resolve_cycle_id по дате, а у спектра date_from нет (период лежит в
+      // params.period) → блок уезжал в последний цикл скважины и «пропадал».
+      const _cycQ = window.wzCycleId ? ('?cycle_id=' + window.wzCycleId) : '';
+      const resp = await fetch('/api/customer-daily/blocks' + _cycQ, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

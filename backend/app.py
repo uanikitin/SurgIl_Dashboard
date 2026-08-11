@@ -114,6 +114,9 @@ app.include_router(work_plan_module.router)
 from backend.routers import doc_control as doc_control_module
 app.include_router(doc_control_module.router)
 
+from backend.routers import extra_production as extra_production_module
+app.include_router(extra_production_module.router)
+
 app.include_router(documents_pages_router)
 app.include_router(pressure_router)
 
@@ -176,6 +179,9 @@ app.include_router(observation_router)
 # Отчёты за произвольный период
 from backend.routers.period_report import router as period_report_router
 app.include_router(period_report_router)
+
+from backend.routers.service_cycles import router as service_cycles_router
+app.include_router(service_cycles_router)
 
 # Widget API (SwiftBar, etc.)
 from backend.routers.widget_api import router as widget_api_router
@@ -3704,47 +3710,188 @@ async def api_update_choke(
     current_user: str = Depends(get_current_admin),
 ):
     """
-    Обновить/установить диаметр штуцера (choke_diam_mm) для скважины.
-    Если well_construction строка существует — UPDATE, иначе INSERT.
+    Установить диаметр штуцера (choke_diam_mm), действующий с даты valid_from.
+
+    Штуцер меняют, и расчёт дебита за прошлый период должен идти по штуцеру
+    того периода. Поэтому история ведётся строками well_construction с разными
+    data_as_of: запись действует с data_as_of до следующей записи.
+
+    valid_from не передан → сегодня.
+    Строка на эту дату уже есть → правим её штуцер.
+    Строки нет → добавляем новую, копируя остальные параметры конструкции
+    из ближайшей предыдущей записи (иначе страница скважины и /technical-data,
+    читающие «последнюю строку» целиком, покажут пустые горизонт/НКТ/глубины).
     """
     body = await request.json()
     choke = body.get("choke_diam_mm")
+    valid_from = (body.get("valid_from") or "").strip() or None
 
     well = db.query(Well).filter(Well.id == well_id).first()
     if not well:
         raise HTTPException(status_code=404, detail="Скважина не найдена")
     well_no = str(well.number).strip()
 
-    existing = db.execute(
+    if valid_from is None:
+        valid_from = date.today().isoformat()
+    try:
+        valid_from = date.fromisoformat(valid_from).isoformat()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Некорректная дата (ожидается ГГГГ-ММ-ДД)")
+
+    same_date = db.execute(
         text("""
             SELECT id FROM well_construction
-            WHERE well_no = :wno
-            ORDER BY data_as_of DESC NULLS LAST, id DESC
+            WHERE TRIM(well_no) = :wno AND data_as_of = :vf
+            ORDER BY id DESC
             LIMIT 1
         """),
-        {"wno": well_no},
+        {"wno": well_no, "vf": valid_from},
     ).fetchone()
 
-    if existing:
+    if same_date:
         db.execute(
             text("""
                 UPDATE well_construction
                 SET choke_diam_mm = :choke, updated_at = NOW()
                 WHERE id = :cid
             """),
-            {"choke": choke, "cid": existing[0]},
+            {"choke": choke, "cid": same_date[0]},
         )
     else:
-        db.execute(
+        # Копируем конструкцию из ближайшей предыдущей записи (если она есть)
+        inserted = db.execute(
             text("""
-                INSERT INTO well_construction (well_no, choke_diam_mm, data_as_of)
-                VALUES (:wno, :choke, CURRENT_DATE)
+                INSERT INTO well_construction (
+                    well_no, horizon, prod_casing_diam_mm, prod_casing_depth_m,
+                    current_bottomhole_m, perf_intervals_m, tubing_diam_mm,
+                    tubing_shoe_depth_m, packer_depth_m, adapter_depth_m,
+                    pattern_stuck_depth_m, choke_diam_mm, data_as_of
+                )
+                SELECT
+                    :wno, s.horizon, s.prod_casing_diam_mm, s.prod_casing_depth_m,
+                    s.current_bottomhole_m, s.perf_intervals_m, s.tubing_diam_mm,
+                    s.tubing_shoe_depth_m, s.packer_depth_m, s.adapter_depth_m,
+                    s.pattern_stuck_depth_m, :choke, :vf
+                FROM (
+                    SELECT * FROM well_construction
+                    WHERE TRIM(well_no) = :wno AND data_as_of <= :vf
+                    ORDER BY data_as_of DESC NULLS LAST, id DESC
+                    LIMIT 1
+                ) s
+                RETURNING id
             """),
-            {"wno": well_no, "choke": choke},
-        )
+            {"wno": well_no, "choke": choke, "vf": valid_from},
+        ).fetchone()
+
+        if inserted is None:
+            # Предыдущей записи нет — заводим первую, только со штуцером
+            db.execute(
+                text("""
+                    INSERT INTO well_construction (well_no, choke_diam_mm, data_as_of)
+                    VALUES (:wno, :choke, :vf)
+                """),
+                {"wno": well_no, "choke": choke, "vf": valid_from},
+            )
 
     db.commit()
-    return {"ok": True, "choke_diam_mm": choke}
+    return {"ok": True, "choke_diam_mm": choke, "valid_from": valid_from}
+
+
+@app.get("/api/well/{well_id}/choke/history")
+def api_choke_history(
+    well_id: int,
+    db: Session = Depends(get_db),
+    current_user: str = Depends(get_current_user),
+):
+    """История штуцера: строки well_construction с непустым choke_diam_mm."""
+    well = db.query(Well).filter(Well.id == well_id).first()
+    if not well:
+        raise HTTPException(status_code=404, detail="Скважина не найдена")
+
+    rows = db.execute(
+        text("""
+            SELECT id, choke_diam_mm, data_as_of
+            FROM well_construction
+            WHERE TRIM(well_no) = :wno AND choke_diam_mm IS NOT NULL
+            ORDER BY data_as_of ASC NULLS FIRST, id ASC
+        """),
+        {"wno": str(well.number).strip()},
+    ).fetchall()
+
+    return {"ok": True, "items": [
+        {
+            "id": r[0],
+            "choke_diam_mm": float(r[1]),
+            "valid_from": r[2].isoformat() if r[2] else None,
+        }
+        for r in rows
+    ]}
+
+
+@app.delete("/api/well/{well_id}/choke/{row_id}")
+def api_choke_history_delete(
+    well_id: int,
+    row_id: int,
+    db: Session = Depends(get_db),
+    current_user: str = Depends(get_current_admin),
+):
+    """
+    Убрать запись штуцера из истории.
+
+    Строка well_construction не удаляется — в ней лежат горизонт, НКТ, глубины
+    и к ней привязаны интервалы перфорации. Обнуляем только choke_diam_mm.
+    """
+    well = db.query(Well).filter(Well.id == well_id).first()
+    if not well:
+        raise HTTPException(status_code=404, detail="Скважина не найдена")
+
+    res = db.execute(
+        text("""
+            UPDATE well_construction
+            SET choke_diam_mm = NULL, updated_at = NOW()
+            WHERE id = :rid AND TRIM(well_no) = :wno
+        """),
+        {"rid": row_id, "wno": str(well.number).strip()},
+    )
+    if res.rowcount == 0:
+        raise HTTPException(status_code=404, detail="Запись не найдена")
+
+    db.commit()
+    return {"ok": True}
+
+
+@app.patch("/api/well/{well_id}/choke/{row_id}")
+async def api_choke_history_set_date(
+    well_id: int,
+    row_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: str = Depends(get_current_admin),
+):
+    """Поправить дату, с которой действует запись штуцера."""
+    body = await request.json()
+    try:
+        valid_from = date.fromisoformat((body.get("valid_from") or "").strip()).isoformat()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Некорректная дата (ожидается ГГГГ-ММ-ДД)")
+
+    well = db.query(Well).filter(Well.id == well_id).first()
+    if not well:
+        raise HTTPException(status_code=404, detail="Скважина не найдена")
+
+    res = db.execute(
+        text("""
+            UPDATE well_construction
+            SET data_as_of = :vf, updated_at = NOW()
+            WHERE id = :rid AND TRIM(well_no) = :wno
+        """),
+        {"vf": valid_from, "rid": row_id, "wno": str(well.number).strip()},
+    )
+    if res.rowcount == 0:
+        raise HTTPException(status_code=404, detail="Запись не найдена")
+
+    db.commit()
+    return {"ok": True, "valid_from": valid_from}
 
 
 @app.post("/well/{well_id}/notes/save")

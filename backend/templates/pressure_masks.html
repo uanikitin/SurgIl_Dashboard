@@ -278,6 +278,7 @@
           <option value="interpolate">Линейная интерполяция</option>
           <option value="delta_reconstruct">По хорошему датчику + dP</option>
           <option value="seasonal_reconstruct">Сезонная реконструкция (STL)</option>
+          <option value="spectral_reconstruct">Спектральная реконструкция (FFT)</option>
           <option value="exclude">Исключить (NaN)</option>
           <option value="zero_all">Простой (все = 0)</option>
           <option value="note">Только метка (без коррекции)</option>
@@ -287,15 +288,111 @@
         <div id="pmMethodHint" style="font-size:11px; color:#6b7280; margin-top:4px; line-height:1.4;"></div>
       </div>
       <div class="field" id="pmNoiseGroup" style="display:none;">
-        <label>Шум: <span id="pmNoiseLabel">1.0x</span></label>
-        <input type="range" id="pmNoiseFactor" min="0" max="3" step="0.1" value="1.0"
-          style="width:100%;" title="Множитель шума: 0 = гладкая, 1 = естественный, 2-3 = усиленный">
+        <label>Амплитуда шума: <span id="pmNoiseLabel">1.0x</span></label>
+        <input type="range" id="pmNoiseFactor" min="0" max="5" step="0.1" value="1.0"
+          style="width:100%;">
+        <div style="font-size:10px;color:#6b7280;margin-top:2px;">
+          0 = гладко · 1 = естественный (≈0.2-0.5 атм) · 2-5 = усиленный
+        </div>
       </div>
       <div id="pmSeasonalGroup" style="display:none;">
         <div class="field">
+          <label>Период волн (часы): <span id="pmSeasonalPeriodLabel">6</span></label>
+          <input type="range" id="pmSeasonalPeriod" min="1" max="12" step="1" value="6"
+            style="width:100%;">
+          <div style="font-size:10px;color:#6b7280;margin-top:2px;">
+            1ч = быстрые колебания · 6ч = типичные волны · 12ч = медленные
+          </div>
+        </div>
+        <div class="field">
+          <label>Сила сезонности: <span id="pmSeasonalStrengthLabel">1.0</span></label>
+          <input type="range" id="pmSeasonalStrength" min="0" max="2.0" step="0.1" value="1.0"
+            style="width:100%;">
+          <div style="font-size:10px;color:#6b7280;margin-top:2px;">
+            0 = без волн · 1.0 = как в эталоне · 2.0 = усиленные волны
+          </div>
+        </div>
+        <div class="field">
+          <label>Макс. шум (атм): <span id="pmNoiseFloorLabel">0.5</span></label>
+          <input type="range" id="pmNoiseFloor" min="0.0" max="1.0" step="0.05" value="0.5"
+            style="width:100%;">
+          <div style="font-size:10px;color:#6b7280;margin-top:2px;">
+            Верхний предел случайного шума поверх сезонности
+          </div>
+        </div>
+        <div class="field" style="display:none;">
+          <label>Частота шума: <span id="pmNoiseFreqLabel">средняя</span></label>
+          <input type="range" id="pmNoiseFreq" min="0" max="100" step="5" value="50"
+            style="width:100%;">
+          <div style="font-size:10px;color:#6b7280;margin-top:2px;">
+            0 = плавный дрейф · 50 = среднее · 100 = быстрые колебания
+          </div>
+        </div>
+        <div class="field">
           <label>Смещение (атм): <span id="pmOffsetLabel">0.0</span></label>
           <input type="range" id="pmOffset" min="-3" max="3" step="0.1" value="0"
-            style="width:100%;" title="Сдвиг реконструированной кривой вверх/вниз">
+            style="width:100%;">
+          <div style="font-size:10px;color:#6b7280;margin-top:2px;">
+            Сдвиг всей реконструированной кривой вверх/вниз
+          </div>
+        </div>
+        <div class="field" style="grid-column: 1 / -1; margin-top:8px; padding-top:8px; border-top:1px solid #e5e7eb;">
+          <label style="font-weight:500;">Эталонное окно (опционально)</label>
+          <div style="display:flex;gap:12px;margin-top:4px;">
+            <div style="flex:1;">
+              <label style="font-size:11px;color:#6b7280;">С</label>
+              <input type="datetime-local" id="pmRefStart" style="width:100%;font-size:12px;">
+            </div>
+            <div style="flex:1;">
+              <label style="font-size:11px;color:#6b7280;">По</label>
+              <input type="datetime-local" id="pmRefEnd" style="width:100%;font-size:12px;">
+            </div>
+            <button type="button" id="pmRefClear" class="btn btn-outline" style="align-self:flex-end;font-size:11px;padding:4px 8px;">Сбросить</button>
+          </div>
+          <div style="font-size:10px;color:#6b7280;margin-top:2px;">
+            Выберите участок с хорошими данными для копирования амплитуды шума. Оставьте пустым для автоматики.
+          </div>
+        </div>
+      </div>
+      <!-- Spectral Reconstruct controls -->
+      <div id="pmSpectralGroup" style="display:none;">
+        <div class="field">
+          <label>Частотных полос: <span id="pmNumBandsLabel">3</span></label>
+          <input type="range" id="pmNumBands" min="2" max="5" step="1" value="3"
+            style="width:100%;">
+          <div style="font-size:10px;color:#6b7280;margin-top:2px;">
+            2 = грубо · 3 = стандарт · 5 = детально
+          </div>
+        </div>
+        <div class="field">
+          <label>Амплитуда: <span id="pmAmplitudeScaleLabel">1.0</span></label>
+          <input type="range" id="pmAmplitudeScale" min="0.1" max="2.0" step="0.1" value="1.0"
+            style="width:100%;">
+          <div style="font-size:10px;color:#6b7280;margin-top:2px;">
+            0.5 = сглаженно · 1.0 = как в эталоне · 2.0 = усиленно
+          </div>
+        </div>
+        <div class="field" style="grid-column: 1 / -1; margin-top:8px; padding-top:8px; border-top:1px solid #e5e7eb;">
+          <label style="font-weight:500;">Эталонное окно</label>
+          <div style="display:flex;gap:8px;align-items:center;margin-top:4px;">
+            <div style="flex:1;">
+              <label style="font-size:11px;color:#6b7280;">С</label>
+              <input type="datetime-local" id="pmSpectralRefStart" style="width:100%;font-size:12px;">
+            </div>
+            <div style="flex:1;">
+              <label style="font-size:11px;color:#6b7280;">По</label>
+              <input type="datetime-local" id="pmSpectralRefEnd" style="width:100%;font-size:12px;">
+            </div>
+            <div style="display:flex;flex-direction:column;gap:2px;">
+              <button type="button" id="pmSpectralRefAuto" class="btn btn-outline"
+                style="font-size:10px;padding:3px 8px;" title="Авто-выбор окна перед пропуском">Авто</button>
+              <button type="button" id="pmSpectralRefSelect" class="btn btn-outline"
+                style="font-size:10px;padding:3px 8px;" title="Выбрать мышкой на графике">Мышкой</button>
+            </div>
+          </div>
+          <div style="font-size:10px;color:#6b7280;margin-top:2px;">
+            Авто — ширина = длина пропуска. Мышкой — два клика на графике.
+          </div>
         </div>
       </div>
       <div class="field wide">
@@ -305,8 +402,13 @@
     </div>
     <div class="pm-detail-actions">
       <input type="hidden" id="pmMaskId" value="">
+      <button class="btn btn-primary" id="pmPreview" title="Показать реконструкцию на графике">Превью</button>
       <button class="btn btn-success" id="pmSaveMask">Сохранить маску</button>
       <button class="btn btn-outline" id="pmCancelMask">Отмена</button>
+      <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:#6b7280;margin-left:12px;">
+        <input type="checkbox" id="pmAutoPreview" checked>
+        Авто-превью
+      </label>
       <button class="btn btn-outline danger" id="pmDeleteMask" style="margin-left:auto; color:#dc2626; border-color:#fca5a5; display:none;">Удалить</button>
     </div>
   </div>

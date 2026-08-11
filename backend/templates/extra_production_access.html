@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Доступ · Дополнительная добыча{% endblock %}
+{% block content %}
+<div style="max-width:420px;margin:60px auto;background:#fff;border:1px solid #e5e7eb;
+            border-radius:12px;padding:28px 26px;">
+  <h1 style="font-size:19px;margin:0 0 6px;">Дополнительная добыча газа</h1>
+  <p style="font-size:13px;color:#6b7280;margin:0 0 18px;">
+    Страница закрыта паролем. Введите пароль, выданный администратором.
+  </p>
+
+  {% if error %}
+  <div style="background:#fee2e2;color:#991b1b;border-radius:8px;padding:8px 12px;
+              font-size:13px;margin:0 0 14px;">Неверный пароль</div>
+  {% endif %}
+
+  <form method="post" action="/extra-production/access">
+    <input type="password" name="password" required autofocus autocomplete="current-password"
+           placeholder="Пароль"
+           style="width:100%;padding:10px;border:1px solid #d1d5db;border-radius:8px;
+                  font-size:14px;box-sizing:border-box;">
+    <button type="submit"
+            style="width:100%;margin-top:12px;padding:10px;background:#0f766e;color:#fff;
+                   border:none;border-radius:8px;font-size:14px;cursor:pointer;">
+      Открыть</button>
+  </form>
+
+  <p style="font-size:12px;color:#9ca3af;margin:16px 0 0;">
+    Доступ действует 12 часов и открывает только эту страницу.
+    Изменение цены, курса и пересчёт остаются за администратором.
+  </p>
+</div>
+{% endblock %}

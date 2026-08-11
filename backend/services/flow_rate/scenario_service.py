@@ -215,7 +215,7 @@ def run_scenario_calculation(
         )
 
     # 2. Штуцер
-    choke = scenario.choke_mm or get_choke_mm(scenario.well_id)
+    choke = scenario.choke_mm or get_choke_mm(scenario.well_id, at=dt_end)
     if choke is None:
         raise ValueError(
             f"Штуцер (choke_diam_mm) не найден для well_id={scenario.well_id}. "

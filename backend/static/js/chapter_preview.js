@@ -129,6 +129,11 @@
         try {
           const url = new URL(config.preview_endpoint, window.location.origin);
           url.searchParams.set('well_id', wellId);
+          // Цикл исследования (заход на скважину) — контекст мастера.
+          // Без него панель показывает блоки прошлых циклов.
+          const _cyc = (typeof config.get_cycle_id === 'function')
+            ? config.get_cycle_id() : null;
+          if (_cyc) url.searchParams.set('cycle_id', _cyc);
           // Cache-buster чтобы браузер не использовал кэшированный ответ
           url.searchParams.set('_t', Date.now());
           // НЕ передаём chapter в URL — фильтрация только на клиенте,
@@ -172,6 +177,15 @@
             try {
               const iu = new URL('/api/adaptation-report/observation-intro', window.location.origin);
               iu.searchParams.set('well_id', wellId);
+              // Период наблюдения ТЕКУЩЕГО цикла. Без него сервер берёт этап
+              // из well_status (последний заход) — §3.1 и таблица датчиков
+              // показывали даты чужого цикла.
+              let _od = null;
+              if (typeof config.get_pdf_extra_body === 'function') {
+                try { _od = config.get_pdf_extra_body(); } catch (e) { _od = null; }
+              }
+              if (_od && _od.obs_from) iu.searchParams.set('obs_from', _od.obs_from);
+              if (_od && _od.obs_to) iu.searchParams.set('obs_to', _od.obs_to);
               const ir = await fetch(iu.toString());
               if (ir.ok) { const ij = await ir.json(); if (ij && ij.ok) obsIntro = ij.intro; }
             } catch (e) { /* без §3.1/§3.2 */ }
@@ -221,6 +235,10 @@
           if (config.kinds && config.kinds.length) {
             url.searchParams.set('kinds', config.kinds.join(','));
           }
+          // Цикл исследования — см. комментарий в client_render-ветке выше.
+          const _cyc2 = (typeof config.get_cycle_id === 'function')
+            ? config.get_cycle_id() : null;
+          if (_cyc2) url.searchParams.set('cycle_id', _cyc2);
           resp = await fetch(url.toString());
         }
         if (!resp.ok) throw new Error('HTTP ' + resp.status);

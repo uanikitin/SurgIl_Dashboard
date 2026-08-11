@@ -38,6 +38,13 @@ class Settings(BaseSettings):
     VIEW_PASSWORD: str = "userpass"
 
 
+    # 🔐 Отдельный пароль на страницу «Дополнительная добыча» (/extra-production).
+    # Нужен, чтобы дать доступ человеку без учётной записи (например куратору):
+    # он вводит только этот пароль и видит ТОЛЬКО эту страницу.
+    # Пустое значение → пускаем по ADMIN_PASSWORD. Задай своё в .env, чтобы не
+    # передавать наружу админский пароль от всего дашборда.
+    EXTRA_PRODUCTION_PASSWORD: str = ""
+
     MASTER_ADMIN_USERNAME: str = "admin"
     MASTER_ADMIN_PASSWORD: str = "admin123"   # ЗАДАЙ ЛЮБОЙ ПАРОЛЬ
     MASTER_ADMIN_EMAIL: str = "ua.nikitin@gmail.com"

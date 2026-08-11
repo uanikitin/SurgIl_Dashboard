@@ -47,3 +47,4 @@ from .well_service_cycle import WellServiceCycle
 from .segment_override import SegmentOverride
 from .monthly_report_status import MonthlyReportStatus
 from .document_checklist import DocumentChecklist
+from .daily_production import DailyProduction

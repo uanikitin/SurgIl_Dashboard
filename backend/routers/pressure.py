@@ -422,15 +422,34 @@ def _chart_from_sqlite(
 def _get_sensor_start(well_id: int) -> Optional[datetime]:
     """
     Возвращает самую раннюю дату установки датчика на скважину (UTC).
-    Если нет записей в sensor_installations — возвращает None.
+    Если записей об установке нет — возвращает None.
+
+    Берём МИНИМУМ по ДВУМ реестрам, а не по одному `sensor_installations`.
+    ЗАЧЕМ: `sensor_installations` — частичный (32 записи, 12 скважин), тогда как
+    рабочий реестр оборудования `equipment_installation` покрывает 42 скважины
+    (123 установки датчиков). Когда в частичном реестре дата ПОЗЖЕ фактической,
+    график давления обрезался по ней и молча прятал реальные измерения:
+    скв.89 — данные с 02.10.2025, а на графике только с 03.11.2025, то есть
+    31 сутки и 44 398 замеров не показывались. Дебит при этом рисовался, потому
+    что `/api/flow-rate/calculate` такой обрезки не делает — отсюда жалоба
+    «дебит есть, давления нет» (2026-08-04). Затронуто 5 скважин: 89, 82, 128,
+    124, 81.
     """
     try:
         with pg_engine.connect() as conn:
             row = conn.execute(
                 text("""
-                    SELECT MIN(installed_at)
-                    FROM sensor_installations
-                    WHERE well_id = :well_id
+                    SELECT MIN(installed_at) FROM (
+                        SELECT installed_at
+                        FROM sensor_installations
+                        WHERE well_id = :well_id
+                        UNION ALL
+                        SELECT ei.installed_at
+                        FROM equipment_installation ei
+                        JOIN equipment e ON e.id = ei.equipment_id
+                                        AND e.equipment_type = 'Датчик давления'
+                        WHERE ei.well_id = :well_id
+                    ) t
                 """),
                 {"well_id": well_id},
             ).fetchone()
@@ -596,7 +615,10 @@ def _chart_from_pg(
                 mask_df["measured_at"] = pd.to_datetime(mask_df["measured_at"])
                 mask_df = mask_df.set_index("measured_at").sort_index()
 
-                mask_df, mask_corrected = _apply_masks(mask_df, active_masks)
+                # fill_index_gaps=True: создаём отсутствующие timestamp'ы внутри масок
+                # Это необходимо, когда в сырых данных есть пропуски (ночью датчик не передаёт),
+                # иначе график будет иметь разрывы даже после применения маски.
+                mask_df, mask_corrected = _apply_masks(mask_df, active_masks, fill_index_gaps=True)
                 masks_applied = mask_corrected > 0
 
                 # Перестраиваем raw_rows из скорректированного DataFrame
@@ -654,17 +676,17 @@ def _chart_from_pg(
             result["masks_applied"] = True
             result["mask_corrected_points"] = mask_corrected
 
-        # ── Сырой overlay (без фильтров и масок) — для визуального сравнения ──
+        # ── Сырой overlay (те же фильтры, но БЕЗ масок) — для визуального сравнения ──
         if include_raw and raw_rows_original:
             raw_filtered = filter_pressure_pair(
                 p_tube=[r[1] for r in raw_rows_original],
                 p_line=[r[2] for r in raw_rows_original],
                 timestamps=[r[0].strftime("%Y-%m-%d %H:%M:%S") if isinstance(r[0], datetime) else str(r[0]) for r in raw_rows_original],
-                filter_zeros=False,
-                filter_spikes=False,
-                fill_mode="none",
+                filter_zeros=filter_zeros,
+                filter_spikes=filter_spikes,
+                fill_mode=fill_mode,
                 max_gap_min=max_gap,
-                spike_threshold=0.0,
+                spike_threshold=spike_threshold,
             )
             raw_aggregated = aggregate_filtered(
                 p_tube=raw_filtered["p_tube"],

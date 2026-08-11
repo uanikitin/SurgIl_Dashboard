@@ -224,7 +224,9 @@ def period_paths(well_id: int, report_id: int, profile: str = "full",
 
 
 def params_signature(chapter: str, req: dict) -> dict:
-    keys = _PARAMS_KEYS_BY_CHAPTER.get(chapter, ())
+    # cycle_id — во ВСЕХ главах: он фильтрует блоки на входе сборки, поэтому
+    # кэш главы, собранной для другого цикла, валидным считать нельзя.
+    keys = _PARAMS_KEYS_BY_CHAPTER.get(chapter, ()) + ("cycle_id",)
     return {k: _jsonify(req.get(k)) for k in keys}
 
 
@@ -272,11 +274,40 @@ def _read_meta(meta_path: Path) -> dict | None:
         return None
 
 
+def _pdf_is_readable(path: Path) -> bool:
+    """Файл кэша — действительно читаемый PDF, а не обрезок.
+
+    ЗАЧЕМ: существования файла недостаточно. Если сборка главы оборвалась
+    (перезапуск сервера, падение xelatex до записи), на диске остаётся
+    неполный PDF, а мета-файл рядом продолжает совпадать по сигнатурам —
+    кэш считается валидным. Общая сборка подключает такой файл через
+    \\includepdf и падает с «Unable to load picture» / «File ended
+    prematurely», причём КАЖДЫЙ раз, пока сигнатура не изменится: главы по
+    отдельности собираются, а полный отчёт — нет (скв.103, 2026-08-04).
+    Проверка дешёвая: заголовок и наличие завершающего %%EOF.
+    """
+    try:
+        size = path.stat().st_size
+        if size < 1024:
+            return False
+        with path.open("rb") as f:
+            if f.read(5) != b"%PDF-":
+                return False
+            f.seek(max(0, size - 2048))
+            return b"%%EOF" in f.read()
+    except OSError:
+        return False
+
+
 def is_chapter_cache_valid(db: Session, well_id: int, chapter: str, req: dict,
                            profile: str = "full", brief_segments: bool = True,
                            lang: str = "ru") -> bool:
     pdf_path, meta_path = chapter_paths(well_id, chapter, profile, brief_segments, lang)
     if not pdf_path.exists() or not meta_path.exists():
+        return False
+    if not _pdf_is_readable(pdf_path):
+        log.warning("Кэш главы %s скв.%s повреждён (%s) — пересобираем",
+                    chapter, well_id, pdf_path)
         return False
     meta = _read_meta(meta_path)
     if meta is None:
@@ -337,6 +368,10 @@ def is_period_cache_valid(db: Session, well_id: int, report_id: int,
                           lang: str = "ru") -> bool:
     pdf_path, meta_path = period_paths(well_id, report_id, profile, brief_segments, lang)
     if not pdf_path.exists() or not meta_path.exists():
+        return False
+    if not _pdf_is_readable(pdf_path):
+        log.warning("Кэш периода %s скв.%s повреждён (%s) — пересобираем",
+                    report_id, well_id, pdf_path)
         return False
     meta = _read_meta(meta_path)
     if meta is None:

@@ -54,3 +54,33 @@ Telegram Events.session.sql
 Без названия.json
 venv/
 .claude/.hook-state/
+
+# ── Производные артефакты и рабочие каталоги (не код) ───────────────
+# Правило: уже отслеживаемые файлы это НЕ трогает (git ignore не действует
+# на то, что уже в индексе) — скрываются только НОВЫЕ, чтобы не разбирать
+# их вручную перед каждым коммитом.
+
+# Сгенерированные документы: пересобираются приложением по запросу
+backend/static/generated/docx/
+backend/static/generated/xlsx/
+backend/static/generated/backup_*.json
+
+# Дубли iCloud-синхронизации: «имя 2.py», «имя 2.md», «имя 2.docx»
+* 2.*
+* 2
+*.bak
+
+# Каталоги инструментов и точек восстановления
+.codemap-venv/
+.understand-anything/
+.backup_before_chapter_render/
+.restore_points/
+analysis/
+
+# Производные графа кода (graphify пересобирает командой из CLAUDE.md)
+graphify-out/converted/
+graphify-out/.graphify_*
+
+# Разовые выгрузки и отладочные картинки в корне
+/*.xlsx
+spectral_test_result.png

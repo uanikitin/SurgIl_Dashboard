@@ -109,6 +109,32 @@ def _choke_segments(db: Session, well_id: int, d1: date, d2: date) -> list[tuple
     return [(s, e) for s, e in segments if s <= e]
 
 
+# Пик памяти пайплайна ~6× объёма данных: вся история одной скважины
+# (599 тыс. точек) давала 511 МБ RSS и роняла инстанс по памяти. Режем на
+# квартальные чанки с паддингом на стыках.
+#
+# Размер чанка и паддинг подобраны сверкой с расчётом за весь отрезок
+# (скв. 14/33/46/7, вся история, дата заморожена): 3 мес ±14 сут дают полное
+# совпадение на трёх скважинах из четырёх и 0.01 тыс.м³ на одних сутках
+# скв. 7. Меньше чанк — больше расхождение (1 мес ±7 сут: −0.20% на скв. 7),
+# потому что маски-реконструкции (seasonal/spectral) считаются по всему окну
+# и зависят от его длины; паддинг это не лечит, помогает только длина чанка.
+_CHUNK_PAD_DAYS = 14
+_CHUNK_MONTHS = 3
+
+
+def _month_chunks(d1: date, d2: date):
+    """Разбить [d1, d2] на чанки по `_CHUNK_MONTHS` (границы включительно)."""
+    cur = d1
+    while cur <= d2:
+        y, m = cur.year, cur.month + _CHUNK_MONTHS
+        y += (m - 1) // 12
+        m = (m - 1) % 12 + 1
+        end = min(date(y, m, 1) - timedelta(days=1), d2)
+        yield cur, end
+        cur = end + timedelta(days=1)
+
+
 def _daily_volumes(db: Session, well_id: int, d1: date, d2: date,
                    apply_masks: bool = True) -> list[tuple[date, float]]:
     """Фактическая добыча за каждые сутки диапазона, тыс.м³.
@@ -124,33 +150,43 @@ def _daily_volumes(db: Session, well_id: int, d1: date, d2: date,
     `apply_masks=False` — считать по сырым показаниям датчика, без ручных
     масок оператора (L1 вместо L2). Дефолт True — L2 источник истины
     (CODEMAP §0a), режим без масок нужен только для сверки.
+
+    Расчёт идёт чанками по `_CHUNK_MONTHS` месяцев — ради памяти; на суточные
+    объёмы это практически не влияет, см. комментарий у `_month_chunks`.
     """
     from backend.services.flow_rate.full_pipeline import compute_full_flow
     from backend.services.flow_rate.scenario_service import aggregate_to_daily
 
     out: list[tuple[date, float]] = []
     for seg_from, seg_to in _choke_segments(db, well_id, d1, d2):
-        utc_start = datetime.combine(seg_from, datetime.min.time()) - KUNGRAD_OFFSET
-        utc_end = (datetime.combine(seg_to, datetime.min.time())
-                   + timedelta(days=1) - KUNGRAD_OFFSET)
-        try:
-            full = compute_full_flow(
-                well_id=well_id,
-                dt_start=utc_start.isoformat(),
-                dt_end=utc_end.isoformat(),
-                apply_masks=apply_masks,
+        for ch_from, ch_to in _month_chunks(seg_from, seg_to):
+            # Паддинг не выходит за отрезок штуцера: compute_full_flow берёт
+            # штуцер на конец периода, выход за границу дал бы чужой диаметр.
+            calc_from = max(seg_from, ch_from - timedelta(days=_CHUNK_PAD_DAYS))
+            calc_to = min(seg_to, ch_to + timedelta(days=_CHUNK_PAD_DAYS))
+            utc_start = datetime.combine(calc_from, datetime.min.time()) - KUNGRAD_OFFSET
+            utc_end = (datetime.combine(calc_to, datetime.min.time())
+                       + timedelta(days=1) - KUNGRAD_OFFSET)
+            try:
+                full = compute_full_flow(
+                    well_id=well_id,
+                    dt_start=utc_start.isoformat(),
+                    dt_end=utc_end.isoformat(),
+                    apply_masks=apply_masks,
+                )
+            except ValueError:
+                continue  # нет данных давления на отрезке — суток просто не будет
+            df = full.get("df")
+            if df is None or df.empty:
+                continue
+            # Индекс df — уже Кунградское время (compute_full_flow, docstring).
+            # Сутки паддинга отбрасываем — они посчитаны только ради краёв.
+            out.extend(
+                (row["result_date"], round(float(row["cumulative_flow"]), 2))
+                for row in aggregate_to_daily(df)
+                if row.get("cumulative_flow") is not None
+                and ch_from <= row["result_date"] <= ch_to
             )
-        except ValueError:
-            continue  # нет данных давления на отрезке — суток просто не будет
-        df = full.get("df")
-        if df is None or df.empty:
-            continue
-        # Индекс df — уже Кунградское время (compute_full_flow, docstring).
-        out.extend(
-            (row["result_date"], round(float(row["cumulative_flow"]), 2))
-            for row in aggregate_to_daily(df)
-            if row.get("cumulative_flow") is not None
-        )
     return out
 
 
